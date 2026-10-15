@@ -28,10 +28,10 @@
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "tests/tooling/test_validate_docs_enumeration.py::test_empty_judged_set/empty_index/not_a_work_tree/missing_git/all_tracked_files_missing_from_disk_fails_closed (all red pre-change, exit 2 + one 'cannot enumerate --' stderr line); undecodable name: tests/tooling/test_repo_files.py",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-10-15T17:09:47.530752+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
