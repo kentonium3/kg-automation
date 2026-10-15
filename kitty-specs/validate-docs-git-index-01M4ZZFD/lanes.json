@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "mission_slug": "validate-docs-git-index-01M4ZZFD",
+  "mission_id": "01M4ZZFD9W78KXGZM6W298NABS",
+  "mission_branch": "kitty/mission-validate-docs-git-index-01M4ZZFD",
+  "target_branch": "fix/validate-docs-git-index",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "tests/tooling/test_repo_files.py",
+        "tooling/scripts/check_doc_links.py",
+        "tooling/scripts/repo_files.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "tests/docs_standards/test_adr_template.py",
+        "tests/docs_standards/test_validator_scoping.py",
+        "tests/tooling/test_validate_docs_portal_drift.py",
+        "tests/tooling/validator_repo.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tests"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "tests/tooling/test_validate_docs_enumeration.py",
+        "tooling/scripts/validate_docs.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-10-15T15:32:35.060535+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "7ffc8ebd258134224a69b33beeffdb3724734439"
+}
