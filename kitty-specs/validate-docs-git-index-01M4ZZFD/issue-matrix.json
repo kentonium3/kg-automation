@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#557": {
+      "evidence_ref": "context-only citation in plan.md Charter Check ('see #557', mid-line so the classifier gated it); tooling-only mission, no audited surface, no rebaseline owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#959": {
       "evidence_ref": "context-only citation in spec.md ('see #959', mid-sentence so the classifier gated it); this mission owes #959 no work",
       "fr": null,
