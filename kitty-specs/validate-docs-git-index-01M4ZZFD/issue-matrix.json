@@ -37,7 +37,7 @@
       "wp": null
     },
     "#963": {
-      "evidence_ref": "mission's own issue; WP01 (e7c462db) delivers the shared lister, WP03 delivers the validate_docs switch that closes it",
+      "evidence_ref": "WP03 d0f50f37 (lane-c): validate_docs enumerates tracked Markdown via repo_files.tracked_markdown; approved by reviewer-renata (event 01M508E2X87RZTC1SSAKARJZ9G). Judged set == 137-file baseline; .tmp-home probe no longer flagged.",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": null,
       "title": null,
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP03"
     }
   },
