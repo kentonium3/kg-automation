@@ -98,3 +98,8 @@ kitty-ops/ops-index.jsonl
 # intentionally tracked (audited 2026-07-22).
 scripts/**/state/
 build/
+# spec-kitty's decision service keeps a persistent lock sidecar inside each
+# mission folder (decisions/index.json.lock, see spec-kitty/spec-kitty#5925).
+# It is runtime state, not mission content; untracked it blocks every
+# dirty-tree gate (record-analysis DIRTY_WORKTREE, 2026-10-15).
+kitty-specs/*/decisions/index.json.lock
