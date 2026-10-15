@@ -61,7 +61,8 @@
       "last_transition_at": "2026-10-15T16:41:54.092382+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review: shared validator_repo helper; 3 fixture families migrated, setup/invocation only, no assert changed; counts identical vs unchanged validator (3/52/9); docs_standards keeps 1 pre-existing unrelated failure (test_adr_corpus cp1252); lint 15->12, none new"
+        "Ready for review: shared validator_repo helper; 3 fixture families migrated, setup/invocation only, no assert changed; counts identical vs unchanged validator (3/52/9); docs_standards keeps 1 pre-existing unrelated failure (test_adr_corpus cp1252); lint 15->12, none new",
+        "Review passed: setup/invocation-only migration of 3 validator fixture families onto tests/tooling/validator_repo.py; zero assert lines changed; counts 3/52/9 identical vs e7c462db against unchanged validator; FR-006 control passes; docs_standards only pre-existing test_adr_corpus cp1252 failure (same at base); ruff 15->12, none new; scope = owned_files only; no file overlap with WP01/WP03. Nits (non-blocking): helper docstring and fixture comments describe index-judging/fail-closed behaviour in present tense though it lands in WP03; helper copies unconditionally rather than 'if exists' (fail-loud, acceptable)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
