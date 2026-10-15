@@ -14,7 +14,6 @@ Three scenarios are covered:
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,17 +21,16 @@ from textwrap import dedent
 
 import pytest
 
-# Resolve script paths from the live repo. The tests do not invoke the live
-# scripts against the live tree; they ``cwd`` into ``tmp_path`` so the
-# scripts walk the synthetic tree instead.
-REPO_ROOT = Path(__file__).resolve().parents[2]
-VALIDATE_DOCS_SRC = REPO_ROOT / 'tooling' / 'scripts' / 'validate_docs.py'
-# validate_docs.py imports this sibling for the doc-status taxonomy (#987 WP01).
-DOC_TAXONOMY_SRC = REPO_ROOT / 'tooling' / 'scripts' / 'doc_taxonomy.py'
-# The taxonomy source is now REQUIRED, not optional: running on built-in
-# fallbacks would enforce rules that differ from the ones on disk (#987 FR-005).
-ALLOWED_VALUES_SRC = REPO_ROOT / 'docs' / 'design' / 'standards' / 'allowed-values.json'
-BUILD_FILTER_SRC = REPO_ROOT / 'tooling' / 'scripts' / 'build_runbook_filter.py'
+# The tests do not invoke the live scripts against the live tree: they copy the
+# scripts into a git-initialized ``tmp_path`` and ``cwd`` into it, so the
+# validator judges the synthetic repo. ``validator_repo`` owns that setup;
+# validate_docs.py needs doc_taxonomy.py (#987 WP01) and the taxonomy source is
+# REQUIRED, not optional (#987 FR-005), so both are always copied.
+from tests.tooling.validator_repo import (
+    DEFAULT_SCRIPTS,
+    make_validator_repo,
+    run_validator,
+)
 
 RUN_HINT = 'run: python tooling/scripts/build_runbook_filter.py --write'
 
@@ -46,14 +44,12 @@ def _seed_repo(tmp_path: Path, *, with_portal: bool, with_runbooks: bool = True)
     deterministic expected block.
     """
     # tooling/scripts copy — the drift check shells out to build_runbook_filter.
-    scripts_dir = tmp_path / 'tooling' / 'scripts'
-    scripts_dir.mkdir(parents=True)
-    shutil.copy2(VALIDATE_DOCS_SRC, scripts_dir / 'validate_docs.py')
-    shutil.copy2(DOC_TAXONOMY_SRC, scripts_dir / 'doc_taxonomy.py')
-    standards_dir = tmp_path / 'docs' / 'design' / 'standards'
-    standards_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ALLOWED_VALUES_SRC, standards_dir / 'allowed-values.json')
-    shutil.copy2(BUILD_FILTER_SRC, scripts_dir / 'build_runbook_filter.py')
+    # A git repo, because validate_docs judges the index (#963); see validator_repo.
+    make_validator_repo(
+        tmp_path,
+        scripts=DEFAULT_SCRIPTS + ('build_runbook_filter.py',),
+        standards=('allowed-values.json',),
+    )
 
     docs = tmp_path / 'docs'
     runbooks = docs / 'runbooks'
@@ -114,12 +110,7 @@ def _seed_repo(tmp_path: Path, *, with_portal: bool, with_runbooks: bool = True)
 
 
 def _run_validate(cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, 'tooling/scripts/validate_docs.py'],
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-    )
+    return run_validator(cwd)
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +168,12 @@ def test_portal_block_tampered_fails_with_run_hint(tmp_path):
 
 def test_portal_absent_skips_drift_check(tmp_path):
     repo = _seed_repo(tmp_path, with_portal=False, with_runbooks=False)
+    # One judged document, so the scan is not vacuous and does not exit 2 (#963).
+    (repo / 'docs').mkdir(parents=True, exist_ok=True)
+    (repo / 'docs' / 'good.md').write_text(
+        '---\ntitle: Good\ndoc_type: runbook\nstatus: draft\n---\n\n# Good\n',
+        encoding='utf-8',
+    )
     # Sanity: no portal on disk.
     assert not (repo / 'docs' / 'DEVELOPER_PORTAL.md').exists()
 

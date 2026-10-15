@@ -23,12 +23,12 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.tooling.validator_repo import make_validator_repo, run_validator
 
 REPO = Path(__file__).resolve().parents[2]
 TEMPLATE = REPO / "docs" / "_templates" / "decision.md"
@@ -61,14 +61,9 @@ def rendered() -> str:
 
 @pytest.fixture
 def repo(tmp_path):
-    (tmp_path / "tooling" / "scripts").mkdir(parents=True)
-    for name in ("validate_docs.py", "doc_taxonomy.py"):
-        shutil.copy(REPO / "tooling" / "scripts" / name, tmp_path / "tooling" / "scripts" / name)
-    std = tmp_path / "docs" / "design" / "standards"
-    std.mkdir(parents=True)
-    shutil.copy(STANDARDS / "allowed-values.json", std / "allowed-values.json")
-    (std / "validator-policy.json").write_text(STRICT_POLICY, encoding="utf-8")
-    return tmp_path
+    # A git repository, because the validator judges the git index (#963);
+    # see tests/tooling/validator_repo.py.
+    return make_validator_repo(tmp_path, standards=("allowed-values.json",), policy_text=STRICT_POLICY)
 
 
 def test_template_exists():
@@ -83,10 +78,7 @@ def test_rendered_adr_passes_the_real_validator(repo, rendered):
     """The claim that matters: a document made from this template conforms,
     checked by the validator itself with decision_log PROMOTED."""
     (repo / "docs" / "adr.md").write_text(rendered, encoding="utf-8")
-    r = subprocess.run(
-        [sys.executable, "tooling/scripts/validate_docs.py"],
-        cwd=repo, capture_output=True, text=True,
-    )
+    r = run_validator(repo)
     assert r.returncode == 0, f"stdout={r.stdout}\nstderr={r.stderr}"
     assert "WARN" not in r.stdout, r.stdout
 

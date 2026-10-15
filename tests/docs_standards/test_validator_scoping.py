@@ -8,12 +8,11 @@ are what the pre-commit hook and CI actually consume.
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+
+from tests.tooling.validator_repo import make_validator_repo, run_validator
 
 REPO = Path(__file__).resolve().parents[2]
 VALIDATOR = REPO / "tooling" / "scripts" / "validate_docs.py"
@@ -27,21 +26,16 @@ STRICT_POLICY = json.dumps(
 
 @pytest.fixture
 def repo(tmp_path):
-    """A minimal synthetic repo the validator will accept as its ROOT."""
-    (tmp_path / "tooling" / "scripts").mkdir(parents=True)
-    for name in ("validate_docs.py", "doc_taxonomy.py"):
-        shutil.copy(REPO / "tooling" / "scripts" / name, tmp_path / "tooling" / "scripts" / name)
-    (tmp_path / "docs" / "design" / "standards").mkdir(parents=True)
-    for name in ("allowed-values.json", "validator-policy.json"):
-        shutil.copy(STANDARDS / name, tmp_path / "docs" / "design" / "standards" / name)
-    return tmp_path
+    """A minimal synthetic repo the validator will accept as its ROOT.
+
+    A git repository, because the validator judges the git index (#963); see
+    tests/tooling/validator_repo.py.
+    """
+    return make_validator_repo(tmp_path)
 
 
 def run(repo: Path):
-    return subprocess.run(
-        [sys.executable, "tooling/scripts/validate_docs.py"],
-        cwd=repo, capture_output=True, text=True,
-    )
+    return run_validator(repo)
 
 
 def doc(**kw):
@@ -119,6 +113,11 @@ def test_spec_kitty_trees_are_never_frontmatter_validated(repo):
     """C-001/SC-005. NOTE the rule is 'never frontmatter-validate', NOT 'never
     walk' — see the secret-scan test below, which must keep passing."""
     bad = doc(doc_type="not-a-real-type", status="not-a-real-status")
+    # dist/ is gitignored in the real repository; the scan reads the index, so an
+    # ignored dist/ is never judged. A tracked dist/ file is (FR-005, #963).
+    write(repo, ".gitignore", "/dist/\n")
+    # One judged document, so the scan is not vacuous and does not exit 2 (#963).
+    write(repo, "docs/good.md", doc())
     for d in ("kitty-specs", ".kittify", ".agents", ".claude", ".codex", "dist"):
         write(repo, f"{d}/thing.md", bad)
     r = run(repo)
@@ -135,6 +134,8 @@ def test_secret_scanning_still_covers_kitty_specs(repo):
     # previous fix — allowlisting the whole file — meant a REAL secret added here
     # later would bypass both the hook and CI.
     synthetic = "AKIA" + "IOSFODNN7" + "EXAMPLE"
+    # One judged document, so the scan is not vacuous and does not exit 2 (#963).
+    write(repo, "docs/good.md", doc())
     write(repo, "kitty-specs/leak.md", f"token: {synthetic}\n")
     r = run(repo)
     assert r.returncode == 1
@@ -558,6 +559,8 @@ def test_body_text_that_looks_like_the_key_does_not_trigger_validation(repo):
     proved nothing (re-review finding).
     """
     write(repo, "docs/design/standards/validator-policy.json", STRICT_POLICY)
+    # One judged document, so the scan is not vacuous and does not exit 2 (#963).
+    write(repo, "docs/good.md", doc())
     write(repo, f"{SKIPPED_CATEGORY}/notes.md",
           "---\ntitle: T\ndoc_type: note\nstatus: not-a-real-status\n---\n\n"
           "# T\n\nAn example of ADR frontmatter:\n\n```yaml\ndoc_type: decision\n```\n")
@@ -570,6 +573,8 @@ def test_a_skipped_document_with_no_frontmatter_is_not_probed_into_findings(repo
     """Probing must not manufacture 'Missing YAML front-matter' for documents
     nobody asked us to validate."""
     write(repo, "docs/design/standards/validator-policy.json", STRICT_POLICY)
+    # One judged document, so the scan is not vacuous and does not exit 2 (#963).
+    write(repo, "docs/good.md", doc())
     write(repo, f"{SKIPPED_CATEGORY}/plain.md", "# Just a heading, no frontmatter\n")
     r = run(repo)
     assert r.returncode == 0, r.stdout

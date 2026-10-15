@@ -22,6 +22,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.tooling.validator_repo import git
+
 REPO = Path(__file__).resolve().parents[2]
 ADR_DIR = REPO / "docs" / "design" / "architecture" / "adr"
 sys.path.insert(0, str(REPO / "tooling" / "scripts"))
@@ -239,6 +241,10 @@ def test_whole_corpus_passes_the_validator_with_the_check_promoted(tmp_path):
         )
     shutil.copytree(REPO / "docs", tmp_path / "docs")
     shutil.copytree(REPO / "tooling", tmp_path / "tooling")
+    # The validator judges the git index (#963), so the copy must be a repository
+    # with the copied corpus staged.
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
     policy = tmp_path / "docs" / "design" / "standards" / "validator-policy.json"
     d = json.loads(policy.read_text())
     d["blockers"] = sorted(set(d["blockers"]) | {"decision_log"})

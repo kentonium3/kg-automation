@@ -57,9 +57,16 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
+
+# Sibling import, resolved from this file's directory so it works both when run
+# as a script and when loaded by path (tests use spec_from_file_location, which
+# does not put the script directory on sys.path). Same pattern as validate_docs.
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from repo_files import tracked_markdown
 
 # Both markdown link forms, with an optional "title" and optional #anchor.
 # Group 1 = <angle-bracket> target, group 2 = bare target.
@@ -102,61 +109,18 @@ def is_excluded_content(path: Path) -> bool:
 
 
 def repo_markdown_files(root: Path) -> list[Path]:
-    """Markdown the repository owns, as git defines it, root-relative.
+    """Markdown the repository owns, as git defines it, minus excluded content.
 
-    `git ls-files --cached` -- the index -- rather than a tree walk, because the
-    walk had to be told what to ignore by a hand-maintained name list, and that
-    list drifted: it named neither `.codex-tmp-home/` (39 findings) nor
-    `.kittify/` (13), so a scan on a developer machine reported 52 broken links
-    that CI could not see. The question "is this repo content?" already has an
-    authoritative answer in .gitignore; asking git removes the second, drifting
-    copy of it.
-
-    Deliberately NOT `--others --exclude-standard`. `--exclude-standard` also
-    consults `.git/info/exclude` and the user's global `core.excludesFile` --
-    per-clone state that is never committed (this clone has 11 such entries) --
-    so including untracked files would reintroduce the per-machine variance this
-    function exists to remove. That reason stands on its own; an earlier draft
-    also cited "measured, --others adds zero files", which was measured on a
-    clean tree and so could not have come out any other way.
-
-    The trade this makes, stated because nothing else names it: the gate now
-    checks the INDEX, so a markdown file written but not yet `git add`-ed is not
-    scanned. A broken link in a brand-new doc surfaces once it is staged rather
-    than the moment it is saved.
+    The listing is `repo_files.tracked_markdown()` -- the git index, shared with
+    validate_docs.py; its docstring carries the reasoning (#959). This checker
+    applies only its own scope on top: `is_excluded_content`.
 
     Raises RuntimeError if git cannot answer. It must not fall back to walking --
     that silently restores the 52 phantom findings -- and must not return [],
     which would make the caller unable to tell "no broken links" from "could not
     enumerate".
     """
-    try:
-        proc = subprocess.run(
-            ["git", "ls-files", "--cached", "-z", "--", "*.md"],
-            cwd=root, capture_output=True, check=False,
-        )
-    except OSError as exc:  # git absent
-        raise RuntimeError(f"cannot enumerate repo markdown in {root}: {exc}") from exc
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f"git ls-files failed in {root}: "
-            f"{proc.stderr.decode('utf-8', 'replace').strip()}"
-        )
-    names = [n for n in proc.stdout.decode("utf-8", "replace").split("\0") if n]
-    if not names:
-        # `git ls-files` exits 0 with empty stdout inside a work tree whose index
-        # holds no match -- so a bare returncode check would let the gate report
-        # "verified clean" on a repo it never actually read. This repo can never
-        # legitimately have zero tracked markdown, so treat it as a failed
-        # enumeration rather than a clean result (Engineering Principle 14).
-        raise RuntimeError(
-            f"git ls-files returned no markdown in {root} -- refusing to report "
-            "a clean scan for a repository that could not be enumerated"
-        )
-    # The index can name a file deleted from the working tree. It has no content
-    # to scan, so it is skipped here explicitly rather than being swallowed by the
-    # OSError handler in broken_links().
-    return [Path(n) for n in names if (root / n).is_file() and not is_excluded_content(Path(n))]
+    return [p for p in tracked_markdown(root) if not is_excluded_content(p)]
 
 
 def walk_markdown_files(root: Path) -> list[Path]:

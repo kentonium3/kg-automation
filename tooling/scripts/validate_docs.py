@@ -80,6 +80,7 @@ ALLOWED_FILE = ROOT / 'docs' / 'design' / 'standards' / 'allowed-values.json'
 # with nothing to indicate it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from doc_taxonomy import TaxonomyError, load_taxonomy  # noqa: E402
+from repo_files import tracked_markdown
 
 try:
     TAXONOMY = load_taxonomy(ALLOWED_FILE)
@@ -126,21 +127,22 @@ def load_secret_allowlist():
 EXCLUDE_SECRET_SCAN = load_secret_allowlist() or {'tooling/scripts/validate_docs.py'}
 
 # ---------- Helpers ----------
-SKIP_DIRS = {'.git', 'node_modules', '.venv', '_templates', '.obsidian',
-             '.obsidian-shared', '_templater-scripts', 'archive', '.kittify',
-             'kitty-specs', '.agents', '.claude', '.codex', '.codex-tmp-home',
-             '.gemini', '.github', 'scripts', 'research', 'diagnostics',
-             '.pytest_cache', 'temp', 'tests', '.worktrees', 'dist'}
-# 'dist' is gitignored generated output. spec-kitty 3.2.6 projects managed tool
-# surfaces into dist/spec-kitty-plugins/ (see kentonium3/kg-automation#962); those
-# files can never be committed, so holding them to our frontmatter contract only
-# blocks commits. Deliberately NOT added to SECRET_SCAN_SKIP_DIRS below.
+# Scope POLICY: tracked content deliberately not frontmatter-validated (a path
+# segment matching any name is skipped). Untracked artifacts -- a scratch $HOME,
+# a tool cache, gitignored dist/ output -- never need listing here, because the
+# frontmatter scan reads the git index, not the working tree (#959, #963).
+OUT_OF_SCOPE_DIRS = {'.agents', '.claude', '.codex', '.gemini', '.github',
+                     '.kittify', '.obsidian', '.obsidian-shared',
+                     '_templater-scripts', '_templates', 'archive',
+                     'diagnostics', 'kitty-specs', 'research', 'scripts',
+                     'tests'}
 
 # Directories the SECRET scanner skips. NOTE: 'archive' is intentionally
 # NOT in this set — archived docs are still committed to the public repo
 # and must be scanned. A 2026-04-08 leak of a Google API key into
 # docs/archive/openclaw-runtime-state-audit.md remained undetected for a
-# month because the secret scanner reused SKIP_DIRS.
+# month because the secret scanner reused the frontmatter skip set (then
+# SKIP_DIRS, now OUT_OF_SCOPE_DIRS).
 SECRET_SCAN_SKIP_DIRS = {'.git', 'node_modules', '.venv', '.kittify',
                          '.codex-tmp-home', '.pytest_cache', 'temp', '.worktrees',
                          '__pycache__'}  # gitignored build artifacts; .pyc bytecode false-positives (#619)
@@ -507,7 +509,7 @@ REQUIRED = ['title', 'doc_type', 'status']
 #: Categories under docs/ that are skipped for general frontmatter validation
 #: but still hold real documents. A `doc_type: decision` file here is governed
 #: like any other (#987 post-merge review F1) — the migrated RFC lives in
-#: docs/design/research/, which is in SKIP_DIRS, so it was unguarded.
+#: docs/design/research/, which is in OUT_OF_SCOPE_DIRS, so it was unguarded.
 #:
 #: The exemption is deliberately narrow: it applies only under docs/, so the
 #: spec-kitty-owned trees (kitty-specs/, .kittify/, .agents/, .claude/,
@@ -543,10 +545,23 @@ def _is_decision_doc_in_skipped_category(md):
     return fm_probe.get('doc_type') == 'decision'
 
 
-for md in ROOT.rglob('*.md'):
-    if any(seg in md.parts for seg in SKIP_DIRS) and not _is_decision_doc_in_skipped_category(md):
-        continue
+# Judge the tracked Markdown in the git index (#963). Fail closed (exit 2,
+# before any finding or OK) when the index cannot be read, or when nothing is
+# left to judge: a clean result over zero files would be vacuous.
+try:
+    _tracked = tracked_markdown(ROOT)
+except RuntimeError as exc:
+    print(f"validate_docs: cannot enumerate -- {exc}", file=sys.stderr)
+    sys.exit(2)
+_judged = [ROOT / rel for rel in _tracked
+           if not any(seg in rel.parts for seg in OUT_OF_SCOPE_DIRS)
+           or _is_decision_doc_in_skipped_category(ROOT / rel)]
+if not _judged:
+    print("validate_docs: cannot enumerate -- no tracked Markdown left to judge after scope "
+          f"({len(_tracked)} tracked)", file=sys.stderr)
+    sys.exit(2)
 
+for md in _judged:
     fm = front_matter(md)
     if not isinstance(fm, dict):
         continue
@@ -595,7 +610,7 @@ for md in ROOT.rglob('*.md'):
         check_decision_log(md, fm, md.read_text(encoding='utf-8', errors='ignore'))
 
 # ---------- 2) Secret scan ----------
-# Uses SECRET_SCAN_SKIP_DIRS (narrower than SKIP_DIRS) — scans archive/,
+# Uses SECRET_SCAN_SKIP_DIRS (narrower than OUT_OF_SCOPE_DIRS) — scans archive/,
 # kitty-specs/, .github/, scripts/, and similar that frontmatter validation
 # skips. Anything committed to the public repo must be scanned.
 for p in ROOT.rglob('*'):
