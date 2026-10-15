@@ -24,6 +24,7 @@
   "purpose_context": "The pre-commit docs validator decides which Markdown files to check by walking the folder tree and skipping a hand-kept list of directory names. Any untracked folder the list does not name, such as generated tool output, makes it fail on files that can never be committed; in September 2026 that blocked every commit in the repository. This mission switches it to the list of files git actually tracks, as was already done for the link checker, while keeping the deliberate exclusions intact. It is run on Windows to exercise the spec-kitty workflow there.",
   "purpose_tldr": "Make the docs validator judge only files git tracks, so a stray generated folder on one machine can no longer block every commit.",
   "slug": "validate-docs-git-index-01M4ZZFD",
+  "status_phase": "1",
   "target_branch": "fix/validate-docs-git-index",
   "topology": "lanes",
   "vcs": "git",
