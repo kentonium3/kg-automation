@@ -2,7 +2,7 @@
   "mission_slug": "validate-docs-git-index-01M4ZZFD",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -58,10 +58,10 @@
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "tests/docs_standards/test_validator_scoping.py::test_secret_scanning_still_covers_kitty_specs passes; tests/tooling/test_validate_docs_enumeration.py::test_staged_mode_does_not_enumerate; SECRET_SCAN_SKIP_DIRS/secret loop/secret_scan_staged byte-identical (reviewer md5)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-10-15T17:10:18.041366+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     }
   ],
