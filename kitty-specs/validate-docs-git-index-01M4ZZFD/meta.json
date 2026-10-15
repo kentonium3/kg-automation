@@ -11,5 +11,7 @@
   "purpose_tldr": "Make the docs validator judge only files git tracks, so a stray generated folder on one machine can no longer block every commit.",
   "slug": "validate-docs-git-index-01M4ZZFD",
   "target_branch": "fix/validate-docs-git-index",
-  "topology": "lanes"
+  "topology": "lanes",
+  "vcs": "git",
+  "vcs_locked_at": "2026-10-15T15:45:01.984933+00:00"
 }
