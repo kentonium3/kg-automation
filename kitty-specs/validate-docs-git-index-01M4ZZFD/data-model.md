@@ -24,6 +24,6 @@ No persistent data. The entities are the sets the validator reasons about.
 |---|---|---|
 | OK | 0 | Listing succeeded; no blocking findings |
 | Findings | 1 | Listing succeeded; at least one blocking finding |
-| Cannot enumerate | 2 | Listing failed: git missing or erroring, empty result, or not a work tree. Reached before any OK output. |
+| Cannot enumerate | 2 | Listing failed (git missing or erroring, empty result, an undecodable name, not a work tree), or the judged set is empty after the existence filter and scope. Reached before any OK output. |
 
 Exit 2 also remains the code for the validator's existing fatal configuration errors (invalid policy or taxonomy files).
