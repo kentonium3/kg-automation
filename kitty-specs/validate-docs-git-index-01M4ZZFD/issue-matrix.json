@@ -1,7 +1,7 @@
 {
   "rows": {
     "#1075": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "context-only citation in spec.md ('see #1075', mid-sentence so the classifier gated it); this mission owes #1075 no work",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,7 +9,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#959": {
