@@ -1,7 +1,7 @@
 {
-  "event_count": 13,
-  "last_event_id": "01M507245CRVJ3087A5VT9V3J0",
-  "materialized_at": "2026-10-15T16:41:54.092382+00:00",
+  "event_count": 15,
+  "last_event_id": "01M507DJ7CNVVYZDSKP2G41KKZ",
+  "materialized_at": "2026-10-15T16:48:08.772327+00:00",
   "mission_number": "",
   "mission_slug": "validate-docs-git-index-01M4ZZFD",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 1
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -81,11 +81,15 @@
       }
     },
     "WP03": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M50333AGDQ3JW3CWCFE3YPJF",
-      "last_transition_at": "2026-10-15T15:32:31.696736+00:00"
+      "implementer_of_record": "claude",
+      "lane": "in_progress",
+      "last_event_id": "01M507DJ7CNVVYZDSKP2G41KKZ",
+      "last_transition_at": "2026-10-15T16:48:08.772327+00:00",
+      "shell_pid": 34436,
+      "shell_pid_created_at": "1792082876.833493"
     }
   }
 }
