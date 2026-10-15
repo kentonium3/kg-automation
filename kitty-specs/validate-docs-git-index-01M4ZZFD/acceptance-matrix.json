@@ -38,10 +38,10 @@
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "judged set == research/baseline-judged-files.txt (137, incl. decision RFC) under the production predicate; tests/tooling/test_validate_docs_enumeration.py::test_scope_exclusion_is_preserved, ::test_decision_readmission_is_preserved; finding format byte-identical",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-10-15T17:09:57.647482+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
