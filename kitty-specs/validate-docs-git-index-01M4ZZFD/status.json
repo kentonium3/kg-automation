@@ -91,6 +91,9 @@
       "last_event_id": "01M507ZZ5Z8WPF8CEEXH6GK8ST",
       "last_transition_at": "2026-10-15T16:58:12.031044+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: index enumeration + OUT_OF_SCOPE_DIRS (16) + exit 2 fail-closed; 16 new tests red-first 9/7 as predicted; halves proved (a: 7 red, b: 2 red); suites 361 passed + 1 pre-existing cp1252 failure; judged set == 137 baseline; hook 2.3s; .tmp-home probe clean. Scope deviation (Kent-approved): setup-only fixture fixes in test_validator_scoping.py, test_validate_docs_portal_drift.py (WP02) and test_adr_corpus.py (unowned) -- see d0f50f37 message."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 34436,
