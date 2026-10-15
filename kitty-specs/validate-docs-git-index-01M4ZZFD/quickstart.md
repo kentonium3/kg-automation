@@ -5,10 +5,10 @@ Run from the repository root. On Windows, use the repo venv at `.venv/Scripts/py
 ## Tests
 
 ```bash
-.venv/Scripts/python.exe -m pytest -q tests/tooling/test_doc_links.py tests/tooling/test_validate_docs_portal_drift.py tests/tooling/test_validate_docs_enumeration.py
+.venv/Scripts/python.exe -m pytest -q tests/tooling/test_doc_links.py tests/tooling/test_validate_docs_portal_drift.py tests/tooling/test_validate_docs_enumeration.py tests/docs_standards/
 ```
 
-All must pass on Windows (office3) and in Linux CI (NFR-001). Baseline before the change: `test_doc_links.py` and `test_validate_docs_portal_drift.py`, 18 passed.
+All must pass on Windows (office3) and in Linux CI (NFR-001). FR-006's positive control is `tests/docs_standards/test_validator_scoping.py::test_secret_scanning_still_covers_kitty_specs`.
 
 ## Live verification (integration gate, form (a))
 
@@ -19,14 +19,15 @@ bash .githooks/pre-commit; echo "exit=$?"                    # expect: all three
 
 ## FR-004 file-set comparison
 
-Re-run the R-3 method (`research.md`) on the changed code. The judged set must still be the 136 files measured on 2026-10-15, give or take files added to or removed from the index since then. Report any difference.
+Compare the changed validator's judged set against the frozen reference `research/baseline-judged-files.txt` (137 paths, measured before any change with `research/fileset_compare.py`). Account for any difference by files added to or removed from the index since then; report anything else.
 
 ## SC-001 spot check (the original outage)
 
 ```bash
-mkdir -p dist/probe && printf '# no frontmatter\n' > dist/probe/x.md   # dist/ is gitignored
-python tooling/scripts/validate_docs.py; echo "exit=$?"                 # expect exit=0, no finding for dist/
-rm -rf dist/probe
+# .tmp-home/ is gitignored but in NEITHER skip set, so this probe goes red before the change (`dist` is already skipped, so a dist probe is vacuous)
+mkdir -p .tmp-home/probe && printf '# no frontmatter\n' > .tmp-home/probe/x.md
+python tooling/scripts/validate_docs.py; echo "exit=$?"                 # after the change: exit=0, no finding for .tmp-home/
+rm -rf .tmp-home/probe
 ```
 
 ## After consolidate

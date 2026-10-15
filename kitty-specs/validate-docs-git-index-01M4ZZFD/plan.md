@@ -22,7 +22,7 @@
 **Project Type**: single (repository tooling scripts).
 **Performance Goals**: the whole pre-commit doc gate stays under 5 s on office3 (NFR-002; 2.3 s measured on 2026-10-14). One `git ls-files` call replaces an `rglob` over the tree, so no slowdown is expected.
 **Constraints**: scope policy unchanged (C-001); secret scan untouched (C-002), including `--staged`; tooling only, no deploy and no audited surface (C-003); no third copy of the listing (C-004).
-**Scale/Scope**: about 136 Markdown files judged today (baseline below); 3 source files and 2–3 test files touched.
+**Scale/Scope**: 137 Markdown files judged today (baseline below); 3 source files, 3 existing test fixtures and 1 new test module touched.
 
 ## Charter Check
 
@@ -44,7 +44,7 @@ Post-design re-check (after Phase 1): no new gaps. The design adds one module wi
 
 ## Baseline (measured 2026-10-15, before any change)
 
-Walk-based set (current `SKIP_DIRS`) and index-based set (planned: tracked files minus the 16 scope exclusions) on this checkout: **136 files each, 136 in common, 0 differences**. `SKIP_DIRS`' 24 names split into **16 scope exclusions** (`.agents .claude .codex .gemini .github .kittify .obsidian .obsidian-shared _templater-scripts _templates archive diagnostics kitty-specs research scripts tests`) and **8 untracked-artifact names** (`.codex-tmp-home .git .pytest_cache .venv .worktrees dist node_modules temp`). Method: `research.md` §R-3.
+Walk-based set (current `SKIP_DIRS`) and index-based set (planned: tracked files minus the 16 scope exclusions) on this checkout: **137 files each, 137 in common, 0 differences** (including 1 decision document re-admitted from `docs/design/research/`; first measured as 136 without the re-admission, corrected after the post-plan review). `SKIP_DIRS`' 24 names split into **16 scope exclusions** (`.agents .claude .codex .gemini .github .kittify .obsidian .obsidian-shared _templater-scripts _templates archive diagnostics kitty-specs research scripts tests`) and **8 untracked-artifact names** (`.codex-tmp-home .git .pytest_cache .venv .worktrees dist node_modules temp`). Method and frozen reference: `research.md` §R-3, `research/baseline-judged-files.txt`.
 
 ## Project Structure
 
@@ -74,6 +74,9 @@ tests/tooling/
 ├── test_doc_links.py                    # unchanged behaviour; still passes
 ├── test_validate_docs_portal_drift.py   # fixture gains git init/add
 └── test_validate_docs_enumeration.py    # NEW: FR-001..FR-006 + edge cases
+tests/docs_standards/
+├── test_validator_scoping.py            # fixture gains git init/add (includes the secret-scan control)
+└── test_adr_template.py                 # fixture gains git init/add
 ```
 
 **Structure Decision**: single project; repository tooling under `tooling/scripts/` with tests under `tests/tooling/`, matching the existing layout. The new module sits beside its two callers, not in `scripts/lib/`, per the helper-script conventions: both consumers are in `tooling/`.
@@ -90,22 +93,50 @@ No charter violations to justify.
 
 - **Purpose**: one place that answers "which Markdown files does git track here?", failing closed, so both validators share it (C-004).
 - **Relevant requirements**: FR-001, FR-003, C-004
-- **Affected surfaces**: `tooling/scripts/repo_files.py` (new), `tooling/scripts/check_doc_links.py` (`repo_markdown_files` delegates; its docstring rationale moves with the logic)
+- **Affected surfaces**: `tooling/scripts/repo_files.py` (new); `tooling/scripts/check_doc_links.py` (`repo_markdown_files` delegates; its docstring rationale moves with the logic)
 - **Sequencing/depends-on**: none
-- **Risks**: `check_doc_links` behaviour must not change. Its own tests (`test_doc_links.py`, including `test_gitignored_scratch_is_not_scanned` and the empty/failed-listing cases at `:220`/`:243`) are the guard and must stay green unmodified.
+- **Import strategy (review F4)**: `check_doc_links.py` adds its own directory to `sys.path` before `import repo_files`, mirroring `validate_docs.py:81`. That way both direct script execution and the `spec_from_file_location`/`exec_module` loader in `tests/tooling/test_doc_links.py:26-30` resolve the sibling. Verify both from a fresh process with no incidental path setup.
+- **Decoding (review F8)**: decode `git ls-files -z` output as **strict** UTF-8; an undecodable name raises `RuntimeError` instead of being silently replaced and then dropped. This is the one deliberate behaviour change to `check_doc_links`: an edge it currently mishandles silently.
+- **Preserved checker behaviour (review F6)**: output ordering, root-relative `Path`s, `is_excluded_content`, the deleted-from-worktree filter, `RuntimeError` text, and CLI exit/output (`check_doc_links.py:133-159,211-239`). Add separate checker tests for missing git, non-zero git, an initialized empty index, and a deleted working file. Today one test (`test_doc_links.py:229-243`) covers whichever of these its environment hits.
+- **Risks**: `check_doc_links`' existing tests must stay green unmodified.
 
 ### IC-02 — validate_docs enumerates from the index
 
-- **Purpose**: switch the frontmatter loop (`validate_docs.py:546`) from `ROOT.rglob('*.md')` to the shared lister, and split `SKIP_DIRS` into the named scope set plus nothing else.
-- **Relevant requirements**: FR-001, FR-002, FR-004, FR-005, C-001, C-002
-- **Affected surfaces**: `tooling/scripts/validate_docs.py` (`SKIP_DIRS` at `:129`, the loop at `:546`, `_is_decision_doc_in_skipped_category` unchanged, the secret scan at `:601` untouched)
+- **Purpose**: switch the frontmatter loop (`validate_docs.py:546`) from `ROOT.rglob('*.md')` to the shared lister, and split `SKIP_DIRS` into the named scope set (16 names) with the 8 artifact names dropped.
+- **Relevant requirements**: FR-001, FR-002, FR-003, FR-004, FR-005, C-001, C-002
+- **Affected surfaces**: `tooling/scripts/validate_docs.py` (`SKIP_DIRS` at `:129`, the loop at `:546`, `_is_decision_doc_in_skipped_category` unchanged, the secret scan at `:601` and `--staged` dispatch at `:251` untouched)
 - **Sequencing/depends-on**: IC-01
-- **Risks**: the decision-document special case reads `md.relative_to(ROOT)`; index paths are root-relative, so the join must keep that working. Exit-code semantics: a listing failure must be exit 2 and must be reached before any "OK" output.
+- **Placement (review F9)**: enumeration happens at the frontmatter loop, **after** the `--staged` dispatch (`:251-253`), so the secret-scan-only mode never depends on enumeration.
+- **Zero-judged guard (review F2)**: the validator distinguishes three sets: *raw* (index), *existing* (present in the working tree) and *judged* (after scope and the decision re-admission). An empty raw list, or an empty judged set, exits **2** before any OK output (US3). This guard lives in `validate_docs`; the checker keeps its current semantics.
+- **Root semantics (review F7)**: keep `ROOT = Path('.')` (cwd) semantics. Do not switch to the checker's script-derived root (`check_doc_links.py:216`): the validator's subprocess fixtures depend on cwd.
+- **Completeness limits (review F7)**: sparse checkouts (absent files are unreadable, so not judged; nothing left means exit 2), submodules (not judged; none exist today), linked worktrees (each judges its own index). Documented in the contract and covered by tests.
+- **Risks**: the decision special case keys on `md.relative_to(ROOT)`; with `md = ROOT / <index path>` that still holds.
 
 ### IC-03 — Tests and evidence
 
-- **Purpose**: prove FR-001…FR-006 non-vacuously and keep the existing suite green on Windows and Linux.
+- **Purpose**: prove FR-001…FR-006 non-vacuously and keep every existing validator test green on Windows and Linux.
 - **Relevant requirements**: FR-001…FR-006, NFR-001, NFR-002, SC-001…SC-004
-- **Affected surfaces**: `tests/tooling/test_validate_docs_enumeration.py` (new), `tests/tooling/test_validate_docs_portal_drift.py` (fixture gains `git init`/`git add`)
+- **Affected surfaces**: `tests/tooling/test_validate_docs_enumeration.py` (new); the **three** existing validator fixture families (review F1): `tests/tooling/test_validate_docs_portal_drift.py::_seed_repo` (`:40-56`), `tests/docs_standards/test_validator_scoping.py::repo` (`:28-37`) and `tests/docs_standards/test_adr_template.py::repo` (`:62-71`). Each must copy `repo_files.py`, `git init` its `tmp_path`, and stage documents **after** the test creates them (a shared fixture helper keeps this to one copy).
 - **Sequencing/depends-on**: IC-01, IC-02. The red-first tests can be written before IC-02 lands.
-- **Risks**: Windows: `git` on `PATH` inside pytest subprocesses, CRLF working copies, and `/` paths from git versus `Path.parts`. Committer identity in temp repos needs `-c user.name/-c user.email` (no global identity on CI runners). Half-by-half proof for the compound change: revert the enumeration switch and the `SKIP_DIRS` split in turn; each must turn a test red.
+- **Non-vacuous outage probe (review F5)**: use a gitignored directory that is in **neither** skip set (a fixture-local `.gitignore` entry such as `ignored-probe/`), not `dist`, which is already skipped. Pair it with an untracked non-ignored file and a staged bad document as the positive control.
+- **Half-by-half proof (review F5)**: (a) revert only the enumeration switch → the ignored-probe test turns red; (b) revert only the artifact-name drop → a structural test (the skip set contains no artifact names) **and** a force-added bad file under `dist/` (tracked despite `.gitignore`) turn red.
+- **Secret-scan evidence (review F9)**: run `tests/docs_standards/test_validator_scoping.py::test_secret_scanning_still_covers_kitty_specs` as FR-006's positive control, and add a `--staged` test in a repo with no tracked Markdown, proving it is independent of enumeration.
+- **Portability (review F8)**: exact returned paths for a name with a space and a non-ASCII character, plus an actual finding on such a file; explicit LF and CRLF fixtures; missing-git simulated by running `sys.executable` with an isolated `PATH`, not shell-specific stubs; temp-repo commits with `-c user.name/-c user.email`.
+- **Baseline**: the frozen pre-change reference is `research/baseline-judged-files.txt` (137 paths), measured with `research/fileset_compare.py` using the full admission predicate.
+- **Risks**: `git` on `PATH` inside pytest subprocesses on Windows; CRLF working copies; `/` paths from git versus `Path.parts`.
+
+## Post-plan review dispositions (Codex, read-only, 2026-10-15)
+
+`codex exec -s read-only` (codex-cli 0.162.0-alpha.17.2) on `529e4a47`, verdict "revise plan first". All 9 findings were verified against the cited code and **accepted**:
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | blocker | Two more validator fixture families copy the script without git | Accepted: IC-03 covers all three |
+| F2 | blocker | All-missing or all-excluded listings can still end in OK | Accepted: zero-judged guard (IC-02), spec FR-003 and US3-2 amended |
+| F3 | should-fix | Baseline omitted the decision re-admission | Accepted: recomputed with the full predicate → 137, frozen reference saved |
+| F4 | should-fix | Sibling import breaks the test loader | Accepted: IC-01 import strategy |
+| F5 | should-fix | `dist` probe is vacuous; half-by-half needs an independent artifact-split test | Accepted: IC-03 probe and proof |
+| F6 | should-fix | Checker failure modes not independently tested | Accepted: IC-01 adds four tests |
+| F7 | should-fix | Sparse, submodule and worktree limits; keep cwd root | Accepted: IC-02 and spec edge cases |
+| F8 | should-fix | Lossy decode can silently drop non-ASCII names | Accepted: strict decode, portability tests |
+| F9 | should-fix | Secret-scan control and `--staged` independence missing | Accepted: IC-02 placement, IC-03 tests |

@@ -22,8 +22,9 @@ All findings measured on office3 (Windows 11, Git for Windows 2.55.0, `core.auto
 
 ## R-3 — Baseline file set (FR-004 / SC-002)
 
-- **Method**: parse `SKIP_DIRS` from `validate_docs.py` with `ast` (the module runs on import), then compute (a) the current set, `Path('.').rglob('*.md')` minus any path with a `SKIP_DIRS` segment, and (b) the planned set, `git ls-files --cached -z -- '*.md'`, existing files only, minus any path with a scope-exclusion segment.
-- **Result**: both sets have 136 files, 136 in common, 0 differences in either direction.
+- **Method**: `research/fileset_compare.py` parses `SKIP_DIRS` and `DECISION_SCAN_EXCLUDE` from `validate_docs.py` with `ast` (the module runs on import). It applies the **full admission predicate**: a path is judged if it has no skip segment, **or** it is a `doc_type: decision` file under `docs/` outside `archive`/`_templates`. It computes (a) the current set over `Path('.').rglob('*.md')` with `SKIP_DIRS`, and (b) the planned set over `git ls-files --cached -z -- '*.md'` (existing files only) with the 16 scope exclusions.
+- **Result**: both sets have **137** files, 137 in common, 0 differences in either direction. One of them is a decision re-admission: `docs/design/research/felix-workspace-api-vs-gog-681.md`.
+- **Correction (post-plan review F3)**: the first measurement (136) left out the decision re-admission. The frozen pre-change reference is `research/baseline-judged-files.txt`; the after-change check compares against that file, not a recomputation.
 - **Implication**: on a clean checkout the switch is set-preserving, so FR-004 is a ratchet, as the spec labels it. The positive control (an in-scope bad file reported, the same file under an excluded directory not) is what keeps it non-vacuous.
 
 ## R-4 — Fail-closed exit code
@@ -43,7 +44,7 @@ All findings measured on office3 (Windows 11, Git for Windows 2.55.0, `core.auto
 - `git ls-files` prints `/`-separated paths on Windows too. `Path(ROOT) / name` and `Path(name).parts` treat `/` as a separator on Windows, so the segment checks work unchanged.
 - `core.autocrlf=true` checks Markdown out as CRLF. The frontmatter reader (`front_matter`) already passes on CRLF files (the current validator runs clean on this checkout), and enumeration does not read content, so line endings do not affect it.
 - Fixture repos created under `tmp_path` inherit the system `core.autocrlf=true`. The tests must assert on findings, not on byte content, so they do not depend on the line-ending mode.
-- Paths with spaces or non-ASCII: the `-z` output avoids git's quoting (`core.quotePath`) of non-ASCII names. An edge-case test covers a name with a space and a non-ASCII character.
+- Paths with spaces or non-ASCII: the `-z` output avoids git's quoting (`core.quotePath`) of non-ASCII names, but the current code decodes with `errors='replace'` (`check_doc_links.py:145`). A replaced character makes the path nonexistent, and the existence filter then drops it silently (post-plan review F8). **Decision**: decode strictly as UTF-8 (the encoding git uses for paths on all three platforms) and raise `RuntimeError` on failure. Tests assert exact returned paths and an actual finding on a space-and-non-ASCII name.
 
 ## R-7 — Out of scope, recorded
 
@@ -53,3 +54,23 @@ All findings measured on office3 (Windows 11, Git for Windows 2.55.0, `core.auto
 ## R-8 — Dependencies / supply chain
 
 No dependency is added, upgraded or removed. The listing uses the standard library and the `git` CLI, which the repository already depends on. DIRECTIVE_051 controls therefore have nothing to evaluate, and no adversarial-squad pass is required.
+
+## R-9 — Every validator fixture family (post-plan review F1)
+
+Three test fixtures copy `validate_docs.py` into a non-git `tmp_path` and run it by subprocess, so all three hit the new fail-closed path unless they initialize git:
+
+| Fixture | Location | Copies |
+|---|---|---|
+| `_seed_repo` | `tests/tooling/test_validate_docs_portal_drift.py:40-56` | `validate_docs.py`, `doc_taxonomy.py`, `build_runbook_filter.py`, standards |
+| `repo` | `tests/docs_standards/test_validator_scoping.py:28-37` | `validate_docs.py`, `doc_taxonomy.py`, standards |
+| `repo` | `tests/docs_standards/test_adr_template.py:62-71` | `validate_docs.py`, `doc_taxonomy.py`, standards, strict policy |
+
+**Decision**: each also copies `repo_files.py`, runs `git init`, and stages the documents a test creates before running the validator. A small shared helper does this so the stage-after-create step is one implementation. `test_validator_scoping.py::test_secret_scanning_still_covers_kitty_specs` (`:129`) is FR-006's existing positive control.
+
+## R-10 — Completeness limits of index enumeration (post-plan review F7)
+
+- **Sparse checkout**: tracked files absent from the working tree cannot be read, so they are not judged. If nothing remains to judge, the validator exits 2. The repository does not use sparse checkout (`core.sparseCheckout` unset).
+- **Submodules**: the parent index lists a submodule as one gitlink, not its files, so submodule contents are not judged. A tree walk would have visited them. The repository has no `.gitmodules`.
+- **Linked worktrees** (spec-kitty lanes): `git ls-files` with `cwd` at the worktree root lists that worktree's own index.
+- **Shallow clones** (CI): the index is complete in a shallow clone; a smoke run covers it.
+- **Root**: keep `ROOT = Path('.')` cwd semantics (`validate_docs.py:27`); the checker's script-derived root (`check_doc_links.py:216`) is not adopted.

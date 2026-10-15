@@ -57,7 +57,7 @@ If the validator cannot get the list of tracked files, because git is unavailabl
 **Acceptance Scenarios**:
 
 1. **Given** the tracked-file list cannot be read, **When** the validator runs, **Then** it exits non-zero with a message that names the cause.
-2. **Given** the tracked-file list comes back empty inside a checkout, **When** the validator runs, **Then** it exits non-zero rather than reporting OK.
+2. **Given** the tracked-file list comes back empty inside a checkout, or every listed file is missing from the working tree or excluded by scope, **When** the validator runs, **Then** it exits non-zero rather than reporting OK.
 3. **Given** the validator is run outside any git checkout, **When** it runs, **Then** it exits non-zero with a clear message.
 
 ---
@@ -69,6 +69,9 @@ If the validator cannot get the list of tracked files, because git is unavailabl
 - Working files checked out with CRLF line endings (Windows default) are judged the same as LF ones.
 - A linked worktree (a spec-kitty lane) judges its own tracked files.
 - A decision document in an otherwise-skipped category stays covered by its existing special case.
+- A sparse checkout, where tracked files are absent from the working tree: absent files cannot be read and are not judged. If that leaves nothing to judge, the validator fails rather than reporting OK.
+- Submodule contents are not judged; the repository has no submodules today, and the parent index lists a submodule only as a single entry.
+- The secret-scan-only `--staged` mode behaves exactly as today, including in a checkout with no tracked Markdown.
 
 ## Requirements *(mandatory)*
 
@@ -78,7 +81,7 @@ If the validator cannot get the list of tracked files, because git is unavailabl
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | Judge only tracked Markdown | As a contributor, I want the frontmatter check to judge only Markdown files in the git index (including staged files) so that machine-local files never affect the verdict. | High | Open | [build] | no |
 | FR-002 | Untracked and ignored directories are invisible | As a contributor, I want a gitignored or untracked directory of frontmatter-less Markdown to leave the result unchanged so that a generated directory cannot block commits; proved by a test that fails before the change and passes after. | High | Open | [build] | no |
-| FR-003 | Fail closed on an unreadable or empty file list | As a contributor, I want the validator to exit non-zero with a message when the tracked-file list cannot be read or is empty, so that the gate never reports OK on an empty check. | High | Open | [build] | no |
+| FR-003 | Fail closed on an unreadable or empty file list | As a contributor, I want the validator to exit non-zero with a message when the tracked-file list cannot be read, is empty, contains a name it cannot decode, or leaves zero files to judge after scope is applied, so that the gate never reports OK on an empty check. | High | Open | [build] | no |
 | FR-004 | Deliberate exclusions preserved | As the maintainer, I want the set of files judged on a clean checkout to be identical before and after the change, so that no exclusion or inclusion is lost. | High | Open | [ratchet] | yes — paired with a same-fixture positive control: a tracked bad-frontmatter file in scope is reported and the same file under an excluded directory is not |
 | FR-005 | Two lists, two jobs | As the maintainer, I want the untracked-artifact directory names (including `dist`) removed from the frontmatter check's skip set, and the deliberate exclusions kept as a separately named set, so that the policy is visible and the drifting half is gone. | Medium | Open | [build] | no |
 | FR-006 | Secret scan unchanged | As the maintainer, I want the secret scan's behaviour unchanged, so that this mission cannot narrow what it catches. | Medium | Open | [ratchet] | yes — paired with an existing secret-scan test as the positive control |

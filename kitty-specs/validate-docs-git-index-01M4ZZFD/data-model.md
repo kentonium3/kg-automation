@@ -16,7 +16,7 @@ No persistent data. The entities are the sets the validator reasons about.
 
 ### JudgedFile
 - **What**: a TrackedMarkdownFile that is not excluded by ScopeExclusion, or is re-admitted by the decision-document special case.
-- **Invariant (FR-004)**: on a clean checkout, the set of JudgedFiles equals the set the tree walk judged before the change (136 files on 2026-10-15).
+- **Invariant (FR-004)**: on a clean checkout, the set of JudgedFiles equals the set the tree walk judged before the change (137 files on 2026-10-15, frozen in `research/baseline-judged-files.txt`).
 
 ## Validation outcome (state)
 
