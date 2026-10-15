@@ -23,6 +23,31 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-10-15T14:36:39.834413Z",
+      "decision_id": "01M4ZZWT0TNPGS06HSM8P7KFRK",
+      "final_answer": "Confirm both: (1) shared tracked-file lister module in tooling/scripts/, each validator applies its own scope; (2) fail closed with exit 2 outside git, fixture tests git-init temp repos, no walk-mode flag",
+      "input_key": "engineering_alignment",
+      "mission_id": "01M4ZZFD9W78KXGZM6W298NABS",
+      "mission_slug": "validate-docs-git-index-01M4ZZFD",
+      "opened_by": "cli",
+      "options": [
+        "Confirm both",
+        "Change (1) shared lister location",
+        "Change (2) test fixture strategy",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Confirm the engineering alignment: (1) extract a shared tracked-file lister into tooling/scripts/ used by both validators, each applying its own scope; (2) validator fails closed (exit 2) outside git, and fixture tests git-init their temp repos rather than gaining a walk-mode flag.",
+      "rationale": null,
+      "resolved_at": "2026-10-15T15:13:39.943072Z",
+      "resolved_by": null,
+      "slot_key": "plan.architecture.engineering-alignment",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01M4ZZFD9W78KXGZM6W298NABS",
