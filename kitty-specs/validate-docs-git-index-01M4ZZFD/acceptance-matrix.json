@@ -48,10 +48,10 @@
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "tests/tooling/test_validate_docs_enumeration.py::test_force_added_dist_file_is_judged, ::test_scope_set_is_policy_only (both red pre-change; half-(b) revert turns only these red)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-10-15T17:10:07.824031+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
