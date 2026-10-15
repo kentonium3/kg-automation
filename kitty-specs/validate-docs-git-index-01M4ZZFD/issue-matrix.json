@@ -13,7 +13,7 @@
       "wp": null
     },
     "#959": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "context-only citation in spec.md ('see #959', mid-sentence so the classifier gated it); this mission owes #959 no work",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     }
   },
