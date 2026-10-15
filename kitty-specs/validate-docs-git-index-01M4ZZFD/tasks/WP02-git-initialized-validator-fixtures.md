@@ -9,6 +9,9 @@ requirement_refs:
 planning_base_branch: fix/validate-docs-git-index
 merge_target_branch: fix/validate-docs-git-index
 branch_strategy: Planning artifacts for this mission were generated on fix/validate-docs-git-index. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into fix/validate-docs-git-index unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-validate-docs-git-index-01M4ZZFD
+base_commit: f8dc01904e683e2163b2942ba6c3470e506a0a6a
+created_at: '2026-10-15T16:33:13.206384+00:00'
 subtasks:
 - T005
 - T006
