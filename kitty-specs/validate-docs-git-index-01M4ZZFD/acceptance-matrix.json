@@ -18,10 +18,10 @@
       "criterion_id": "FR-002",
       "description": "Verify FR-002 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "tests/tooling/test_validate_docs_enumeration.py::test_ignored_directory_is_invisible (red pre-change); live .tmp-home probe exit 0 on office3 (exit 1 pre-change)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-10-15T17:09:37.012335+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
