@@ -97,7 +97,8 @@ protocols are linked, not inlined.
   is gone. Following it was a measured failure on 2026-10-20: this file still prescribed it, and
   a session created a local tracker issue that the canonical runbook had retired.
 - Workarounds are recorded in the registry `~/repos/spec-kitty-qa/docs/spec-kitty-issues.md`
-  (a row per open upstream issue that needs one), which is team-facing copy and gated as such.
+  (a row per open upstream issue that needs one). The registry is reference for agents, not
+  team-facing copy: commit and merge rows without Kent's review (Kent, 2026-11-29).
 - kg-automation's own non-spec-kitty work still uses the `.github/ISSUE_TEMPLATE/` forms (bug /
   feature / infra / docs-debt / research / rfc).
 
