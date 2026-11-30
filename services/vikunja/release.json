@@ -1,29 +1,29 @@
 {
   "schema_version": 1,
-  "release_version": "v2.8.0-rrule.6",
-  "source_revision": "eca70b58cb02f418adbac8310819ad589b20ea18",
+  "release_version": "v2.8.0-rrule.7",
+  "source_revision": "9213eb66ace0cb7be3e5f779832d7cdbb9167d0b",
   "archive": {
-    "path": "/data/services/vikunja/release-artifacts/88bae4968c42/vikunja-v2.8.0-rrule.6-docker-linux-amd64.tar.gz",
-    "sha256": "88bae4968c42447054877e4ce29029e84ad2ecb761a163a117ca549d0686582a",
-    "size": 49303577
+    "path": "/data/services/vikunja/release-artifacts/cf25e6b96b60/vikunja-v2.8.0-rrule.7-docker-linux-amd64.tar.gz",
+    "sha256": "cf25e6b96b60cb8adb63a244eb2e167319770105772806dfd2bf34a5d3c5d8e8",
+    "size": 49334483
   },
   "image": {
-    "config_digest": "sha256:84d4dd44e13217c326d4f2edb72686fdc01e8c8e5944d5b4fd3bacbc0365d15a",
-    "index_digest": "sha256:dc978fee677e906e48b2df29118f453b199866d035c93351ef5082ecb0840e78",
+    "config_digest": "sha256:1830649248203bf866a1f94ee3d52c7bc2bb90b7c0c11a67df24b8535f8ef06b",
+    "index_digest": "sha256:5776a63e7e827233b0943bd8f10ce320533f1b2c5e80161d85a4f92d503478b5",
     "platform": "linux/amd64",
     "user": "1000"
   },
   "tags": {
-    "release": "office2.local/vikunja:v2.8.0-rrule.6",
+    "release": "office2.local/vikunja:v2.8.0-rrule.7",
     "active": "office2.local/vikunja:active"
   },
   "rollback": {
-    "image_id": "sha256:9f0ca3d3c214337f39e2f9d9a7fe30132727ac5caadcd6a5714f11dc5928326f",
-    "ref": "office2.local/vikunja:v2.8.0-rrule.5",
+    "image_id": "sha256:84d4dd44e13217c326d4f2edb72686fdc01e8c8e5944d5b4fd3bacbc0365d15a",
+    "ref": "office2.local/vikunja:v2.8.0-rrule.6",
     "archive": {
-      "path": "/data/services/vikunja/release-artifacts/88bae4968c42/vikunja-v2.8.0-rrule.5-docker-linux-amd64.tar.gz",
-      "sha256": "2a1ede0259b67129cbefda7d4aa1360df0e29d0b2877deb37b4f7b1d61dad8ad",
-      "size": 53733447
+      "path": "/data/services/vikunja/release-artifacts/cf25e6b96b60/vikunja-v2.8.0-rrule.6-docker-linux-amd64.tar.gz",
+      "sha256": "88bae4968c42447054877e4ce29029e84ad2ecb761a163a117ca549d0686582a",
+      "size": 49303577
     }
   },
   "service": {
@@ -38,12 +38,12 @@
     "activation": "/data/services/vikunja/activation",
     "private_logs": "/data/services/vikunja/failures",
     "office4_sources": {
-      "archive": "/home/kgale/.local/state/vikunja-acceptance-31YVSX/rrule6/download.q1jQ/vikunja-v2.8.0-rrule.6-docker-linux-amd64.tar.gz",
-      "rollback_archive": "/home/kgale/.local/state/vikunja-acceptance-31YVSX/r7172/release/artifacts/download.APEa/vikunja-v2.8.0-rrule.5-docker-linux-amd64.tar.gz"
+      "archive": "/home/kgale/.local/state/vikunja-acceptance-31YVSX/rrule7/download.qTvJ/vikunja-v2.8.0-rrule.7-docker-linux-amd64.tar.gz",
+      "rollback_archive": "/home/kgale/.local/state/vikunja-acceptance-31YVSX/rrule6/download.q1jQ/vikunja-v2.8.0-rrule.6-docker-linux-amd64.tar.gz"
     }
   },
   "baseline": {
-    "path": "services/vikunja/baselines/v2.8.0-rrule.5.json",
-    "sha256": "300b7effe1d34ab861a3420853212703d28cac4eaa5ea2b9cea408d0b2f1d0b3"
+    "path": "services/vikunja/baselines/v2.8.0-rrule.6.json",
+    "sha256": "7b918d084a41ca717e9c58e65c290b8ee2b299d5e9f79972aaf6f62ad75bfe28"
   }
 }
