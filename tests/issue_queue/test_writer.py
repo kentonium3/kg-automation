@@ -788,6 +788,39 @@ def test_pending_preview_unknown_parent_outcome_refuses_without_adoption() -> No
         assert len(api.writes) == before and api.comments == comments
 
 
+def test_selected_nonmember_receipt_edits_do_not_invalidate_completed_group() -> None:
+    api = API(5)
+    api.issues[5]["state"] = "closed"
+    classified = api.snapshot("event", 4)
+    apply(api.github(), api.policy, classified, bundle(classified))
+    source = api.snapshot("group", None)
+    apply(api.github(), api.policy, source, bundle(source, groups=[group()]))
+    before = api.snapshot("group", None)
+    api.comments[4][0]["body"] += "\nAuthenticated administrative receipt edit."
+    api.issues[4]["updated_at"] = "2026-11-30T18:00:00Z"
+    writes = len(api.writes)
+    for _ in range(2):
+        fresh = api.snapshot("group", None)
+        assert {i["number"]: i["fingerprint"] for i in fresh["targets"]} == {
+            i["number"]: i["fingerprint"] for i in before["targets"]
+        }
+        assert eligible_snapshot(fresh, api.policy)["targets"] == []
+        assert not needs_apply(fresh, api.policy)
+        assert (
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )["changed"]
+            == 0
+        )
+        assert len(api.writes) == writes
+    # Summary-only timestamp changes remain a conservative evidence signal.
+    api.issues[5]["updated_at"] = "2026-11-30T18:00:00Z"
+    assert needs_apply(api.snapshot("group", None), api.policy)
+
+
 def test_completed_group_guard_reconsiders_a_new_selected_target_window() -> None:
     api = API(6)
     original = api.snapshot("group", None)

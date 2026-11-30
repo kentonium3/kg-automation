@@ -534,10 +534,19 @@ def _summary_hash(issue: dict[str, Any]) -> str:
 
 
 def _candidate_hash(snapshot: dict[str, Any], row: dict[str, Any]) -> str:
+    # Complete selected targets have independent body/comment/history hashes.
+    # Their receipt-only updated_at changes add no evidence. Summary-only
+    # candidates retain the timestamp as a conservative change signal.
+    complete_targets = {i["number"] for i in snapshot["targets"] if _complete(i)}
     excluded = {*row["members"], row["parent"]}
     return canonical_hash(
         sorted(
-            (i["number"], _summary_hash(i))
+            (
+                i["number"],
+                _summary_hash(
+                    {**i, "updated_at": None} if i["number"] in complete_targets else i
+                ),
+            )
             for i in snapshot["candidates"]
             if i["number"] not in excluded
         )

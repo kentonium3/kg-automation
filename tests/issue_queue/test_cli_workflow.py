@@ -62,7 +62,7 @@ def hosted(
 
 
 def pipeline(
-    tmp_path: Path, api: API, *, takeover: bool = False
+    tmp_path: Path, api: API, *, takeover: bool = False, issue_number: int = 1
 ) -> tuple[Path, Path, list[str]]:
     snapshot = tmp_path / "snapshot.json"
     bundle = tmp_path / "proposal.json"
@@ -76,7 +76,7 @@ def pipeline(
                 "--mode",
                 "event",
                 "--issue",
-                "1",
+                str(issue_number),
                 "--runtime-revision",
                 "b" * 40,
                 "--output",
@@ -87,7 +87,12 @@ def pipeline(
         )
         == 0
     )
-    model = HTTP([classifier(evidence=["issue:1"]), organizer(evidence=["issue:1"])])
+    model = HTTP(
+        [
+            classifier(evidence=[f"issue:{issue_number}"]),
+            organizer(evidence=[f"issue:{issue_number}"]),
+        ]
+    )
     assert (
         cli.main(
             ["infer", "--snapshot", str(snapshot), "--output", str(bundle), *flags],
@@ -292,6 +297,128 @@ def test_group_cli_skips_unchanged_inference_but_reconsiders_new_context(
         == 0
     )
     assert len(api.writes) == before
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        "selected-body",
+        "selected-comment",
+        "selected-history",
+        "candidate-body",
+        "candidate-timestamp",
+    ],
+)
+def test_group_cli_receipt_only_selected_candidate_edits_skip_two_replays(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str | None,
+) -> None:
+    api = API(5)
+    api.issues[5]["state"] = "closed"
+    snapshot, bundle, _ = pipeline(tmp_path, api, issue_number=4)
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+
+    def collect_group() -> None:
+        assert (
+            cli.main(
+                [
+                    "collect",
+                    "--repository",
+                    "example/project",
+                    "--mode",
+                    "group",
+                    "--runtime-revision",
+                    "b" * 40,
+                    "--output",
+                    str(snapshot),
+                ],
+                github_request=api,
+            )
+            == 0
+        )
+
+    collect_group()
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(bundle)],
+            inference_request=HTTP([{"groups": [group()]}]),
+        )
+        == 0
+    )
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    original = api.snapshot("group", None)
+    assert {i["number"] for i in original["targets"]} == {1, 2, 3, 4, 6}
+    # Issue 4 is selected full evidence, but not a group member or its parent.
+    api.comments[4][0]["body"] += "\nAuthenticated administrative receipt edit."
+    api.issues[4]["updated_at"] = "2026-11-30T18:00:00Z"
+    fresh = api.snapshot("group", None)
+    assert {i["number"]: i["fingerprint"] for i in fresh["targets"]} == {
+        i["number"]: i["fingerprint"] for i in original["targets"]
+    }
+    if change == "selected-body":
+        api.issues[4]["body"] = "Substantive new symptoms on the selected report."
+    elif change == "selected-comment":
+        api.comments[4].append(
+            {
+                "id": 9999,
+                "body": "Additional human symptom evidence.",
+                "user": {"login": "maintainer", "type": "User"},
+                "created_at": "2026-11-30T18:00:00Z",
+            }
+        )
+    elif change == "selected-history":
+        api.label(4, "P1", actor="maintainer")
+        api.label(4, "P1", actor="maintainer", remove=True)
+    elif change == "candidate-body":
+        api.issues[5]["body"] = "New context on a summary-only comparison."
+    elif change == "candidate-timestamp":
+        api.issues[5]["updated_at"] = "2026-11-30T18:00:00Z"
+    else:
+        for key in list(os.environ):
+            if key.startswith(("ANTHROPIC_", "ACTIONS_ID_TOKEN_")):
+                monkeypatch.delenv(key)
+    before = len(api.writes)
+    for _ in range(2 if change is None else 1):
+        collect_group()
+        from scripts.issue_queue.writer import needs_apply
+
+        assert needs_apply(
+            json.loads(snapshot.read_text())["snapshot"], api.policy
+        ) is (change is not None)
+        model = HTTP([{"groups": []}])
+        assert (
+            cli.main(
+                ["infer", "--snapshot", str(snapshot), "--output", str(bundle)],
+                inference_request=model,
+            )
+            == 0
+        )
+        assert json.loads(bundle.read_text())["usage"]["calls"] == int(
+            change is not None
+        )
+        assert bool(model.calls) is (change is not None)
+        assert (
+            cli.main(
+                ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+                github_request=api,
+            )
+            == 0
+        )
+        assert len(api.writes) == before
 
 
 def test_cli_marks_no_work_in_actions_outputs_and_writes_safe_summary(
