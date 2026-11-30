@@ -758,9 +758,11 @@ def test_archive_revision_label_policy(tmp_path, exception, label):
 
 def test_current_release_accepts_published_config_shape(tmp_path):
     rec = core.load_release(_ROOT / "services/vikunja/release.json")
-    assert rec["image"]["revision_label_absent"] is True
+    # Since v2.8.0-rrule.6 the published image carries the revision label, pinned to the
+    # record's source revision; the record therefore omits revision_label_absent.
+    assert "revision_label_absent" not in rec["image"]
     cfg = _fixture("config.json")
-    del cfg["config"]["Labels"]  # published image has no revision label
+    cfg["config"]["Labels"][core.REVISION_LABEL] = rec["source_revision"]
     path, synthetic = _build_archive(tmp_path, config=cfg)
     # Only synthetic byte identities replace the real pins; never read production artifacts.
     rec["archive"] = synthetic["archive"]

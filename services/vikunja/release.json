@@ -11,8 +11,7 @@
     "config_digest": "sha256:84d4dd44e13217c326d4f2edb72686fdc01e8c8e5944d5b4fd3bacbc0365d15a",
     "index_digest": "sha256:dc978fee677e906e48b2df29118f453b199866d035c93351ef5082ecb0840e78",
     "platform": "linux/amd64",
-    "user": "1000",
-    "revision_label_absent": true
+    "user": "1000"
   },
   "tags": {
     "release": "office2.local/vikunja:v2.8.0-rrule.6",
