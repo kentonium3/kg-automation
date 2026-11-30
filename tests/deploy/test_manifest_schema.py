@@ -101,3 +101,36 @@ def test_unknown_property_still_fails_additional_properties_false(
     data["not_a_real_field"] = "nope"
     with pytest.raises(ValidationError):
         validator.validate(data)
+
+
+# ---------------------------------------------------------------------------
+# rebaseline block: hold provenance (#1164)
+# ---------------------------------------------------------------------------
+
+
+def _applied_with_rebaseline(block: dict) -> dict:
+    data = _minimal_manifest()
+    data.update(apply_mode="manifest", applied_at="2026-11-30T12:00:00Z", rebaseline=block)
+    return data
+
+
+def test_rebaseline_block_accepts_hold_provenance(validator: Draft202012Validator) -> None:
+    validator.validate(_applied_with_rebaseline({
+        "outcome": "completed", "at_utc": "2026-11-30T12:05:00Z",
+        "held_then_cleared": True, "held_since_utc": "2026-11-30T12:00:00Z",
+    }))
+
+
+def test_rebaseline_block_still_rejects_unknown_keys(validator: Draft202012Validator) -> None:
+    with pytest.raises(ValidationError):
+        validator.validate(_applied_with_rebaseline({
+            "outcome": "completed", "at_utc": "2026-11-30T12:05:00Z", "held_for": 3,
+        }))
+
+
+def test_rebaseline_block_types_hold_provenance(validator: Draft202012Validator) -> None:
+    with pytest.raises(ValidationError):
+        validator.validate(_applied_with_rebaseline({
+            "outcome": "completed", "at_utc": "2026-11-30T12:05:00Z",
+            "held_then_cleared": "yes",
+        }))

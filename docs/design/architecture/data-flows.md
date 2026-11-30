@@ -760,6 +760,36 @@ only with proof (source inside the checkout, destination under the surface's
 the tick. Contract:
 [`kitty-specs/deploy-runtime-installed-report-01M4ZP8E/contracts/installed-report.md`](<../../../kitty-specs/deploy-runtime-installed-report-01M4ZP8E/contracts/installed-report.md>).
 
+### Felix-deployer rebaseline episode hold and deferred stamp (#1164)
+
+```
+read-only audit → rebaseline.reconcile → rebaseline-pending.json (episode fields, awaiting_stamp)
+final outcome → rebaseline-stamp-pending.json → _tick stamps deploys/applied/<NNNN>-<name>.yaml → git commit → ack_stamp
+```
+
+Local state on office2, owned by the rebaseline engine (`rebaseline.py`); the
+tick never writes either file. Drift outside the expected set opens an
+**episode** in the pending token (`episode_since_utc`, `episode_unexpected`)
+and is held as `unexpected_held` for 15 minutes from that first observation.
+The start never moves while the episode is open; only a clean audit closes it.
+Held baselines are recorded in `pinned_unexpected` for the token's life, and
+`expected_drift.py` (the #862 push filter) subtracts them, so a held baseline
+is never push-suppressed.
+
+Applied records on non-final ticks queue in the token's `awaiting_stamp`. On a
+final outcome the engine merges the targets and their `rebaseline:` block
+(with `held_then_cleared` / `held_since_utc` when an episode cleared) into
+`/data/services/felix-deployer/state/rebaseline-stamp-pending.json` with an
+atomic write, and only then updates the token: it deletes the token on
+`completed` or `cleared_clean`, and on `unexpected_drift` or `failed` keeps it
+and clears only its `awaiting_stamp`. The tick stamps the records in
+one commit, then calls `ack_stamp()` for the records it committed; failed
+targets stay. Every tick retries a leftover file after the git pull, before the
+queue (so the stamp commit sits on top of the post-pull head), and a record already
+carrying the annotation is acknowledged without a commit. Nothing leaves the
+host. Contract:
+[`kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/contracts/rebaseline-lifecycle-v2-delta.md`](<../../../kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/contracts/rebaseline-lifecycle-v2-delta.md>).
+
 ### Unified Alert Bus — Shared Emit (#701, ledger #706)
 
 ```

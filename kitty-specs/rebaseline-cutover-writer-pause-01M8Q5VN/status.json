@@ -1,0 +1,127 @@
+{
+  "event_count": 31,
+  "last_event_id": "01M8QDP5E978G0ZAMMF9DAC3WT",
+  "materialized_at": "2026-11-30T23:47:19.625610+00:00",
+  "mission_number": "129",
+  "mission_slug": "rebaseline-cutover-writer-pause-01M8Q5VN",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 3,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M8QDP16M9K28BKA6427M7K9T",
+      "last_transition_at": "2026-11-30T23:47:15.284622+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Episode window (held/escalate/fail-closed), E_eff pinning, awaiting_stamp + stamp-pending file (merge/ack), set-keyed alert_key, expected_drift pinned subtraction; 37 new episode tests + 3 expected_drift tests; deploy suite 2057 passed",
+        "Review passed (reviewer-renata, Claude Fable 5.2; implementer Claude Opus 5.5 python-pedro). Full make test green at b0c580c75 (11229 passed); 20k-sequence fuzz: 0 late/early/absorbed; 7/7 mutants killed. Non-blocking follow-ups: window vs 5-min timer margin (NFR-001 edge), write_token failure holds forever, future-skew clamp on inconclusive path."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/rebaseline-cutover-writer-pause-01M8Q5VN-coord/kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/tasks/WP01-engine-episode-window/review-cycle-1.md",
+        "reference": "review-cycle://rebaseline-cutover-writer-pause-01M8Q5VN/WP01-engine-episode-window/review-cycle-1.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3239751,
+      "shell_pid_created_at": "1796078786.77",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M8QDP39SVG48M2ME7GMH0B4S",
+      "last_transition_at": "2026-11-30T23:47:17.433844+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: tick passes applied paths to reconcile, held logged/no alert, stamp-pending-driven durable idempotent stamping (C4 kept), set-keyed dedupe via rebaseline.record_alert, schema hold-provenance keys; tick-path alert coverage restored",
+        "Review cycle 1 rework (9795049f5). BLOCKING fixed: _stamp_pending_records acks an equal rebaseline block only when git status --porcelain shows it clean vs HEAD (new _is_committed_clean; git failure = not clean); equal-but-dirty records skip the rewrite and join the stamp commit, acked only after it succeeds. Added reviewer's reproducing test (red: KeyError rebaseline on HEAD, now green) + same-fixture control (equal+clean acks, no new commit, status call asserted); _Git fake gained a status verb. NIT fixed: notify.py docstring+comment now name rebaseline.record_alert. Non-blocking 1-3 left as is per orchestrator (C4 exposure pre-existing v1; retry-after-advance and missing-file ack accepted). Gate: make test 11248 passed/834 skipped/1 xfailed; validate_docs OK; validate_architecture_data --strict 0 findings; ruff: no new findings on changed files (14 pre-existing).",
+        "Review cycle 2 passed. Reviewer: reviewer-renata on Claude Fable 5.2 (claude-fable-5-2), 2026-11-30; implementer python-pedro on Claude Opus 5.5. Reviewed 9795049f5 (lane HEAD 7f71a50f4, no code delta). Cycle-1 Issue 1 fixed on the tick path: equal-but-uncommitted stamp joins the stamp commit and is acked only after it succeeds; reproducing test green, and red when _is_committed_clean is mutated to return True (mutation reverted). Real git: status --porcelain reports staged-only (M ), modified ( M), MM and untracked (??) as non-empty, so none is classed clean. C4 unchanged (stamp SHA appended before watermark). Gate: make test 11248 passed, 834 skipped, 1 xfailed; validate_docs OK; validate_architecture_data OK (0 findings). Anti-pattern checklist 1-8 PASS (6 now PASS). rebaseline.py out-of-map edit rationale as recorded in cycle 1."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/rebaseline-cutover-writer-pause-01M8Q5VN-coord/kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/tasks/WP02-tick-wiring-dedupe-schema/review-cycle-2.md",
+        "reference": "review-cycle://rebaseline-cutover-writer-pause-01M8Q5VN/WP02-tick-wiring-dedupe-schema/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 4011615,
+      "shell_pid_created_at": "1796081744.15",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M8QDP5E978G0ZAMMF9DAC3WT",
+      "last_transition_at": "2026-11-30T23:47:19.625610+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: runbooks (15-min episode window, fail-closed, pinned, deferred stamp), arch docs + inventory, verify entrypoint + tests, verification-only manifest (no expected_baselines)",
+        "Cycle 1 rework (4b8d18d81). B1: security-baseline reset removed from the pre-authorized go list and added to 'stay with Kent' (Baseline reset bullet); section 7 now says if the next tick after resume does not log completed/cleared_clean (unexpected_drift persists or failed/rebaseline_failed): stop, do not reset, report to Kent with alert+audit evidence per security-baseline-ops 'do not auto-reset; investigate'. N1: data-flows.md now says token deleted on completed/cleared_clean, kept with only awaiting_stamp cleared on unexpected_drift/failed (matches rebaseline.py _finalize callers). N2: added test_apply_runs_by_file_path_from_any_cwd — subprocess, neutral cwd, no PYTHONPATH, asserts rebaseline not importable before the script bootstrap, redirects DEFAULT_STATE_DIR to an absent temp dir; shown red with the felix-deployer sys.path insert removed. N3: section 7 says completed (or cleared_clean). Coordinator add-on (WP02 review): data-flows.md and security-baseline-ops.md now say stamp-pending retry runs after the git pull, before the queue. Gates after final edit: WP tests 18 passed; make test 11247 passed/834 skipped/1 xfailed; validate_docs OK; validate_architecture_data OK (0 findings); ruff clean.",
+        "Review cycle 2 passed. Reviewer: reviewer-renata on Claude Fable 5.2 (claude-fable-5-2), 2026-11-30; implementer python-pedro on Claude Opus 5.5. Reviewed 4b8d18d81 against contract rev 3. B1 fixed: baseline reset removed from the go list, added as a Kent-only item, section 7 says stop / do not reset / report; no session-run reset remains in vikunja-release-cutover.md. N1: implementer is right and cycle-1 wording was wrong - rebaseline.py deletes the token only on completed and cleared_clean, keeps it on unexpected_drift and failed (delete_token=outcome==completed in rebaseline_and_verify); data-flows.md matches. N2: --apply by-path test is non-vacuous (driver exits 1 with ModuleNotFoundError when the script's sys.path bootstrap is removed) and redirects DEFAULT_STATE_DIR to an absent tmp dir, never /data. N3 fixed. 'After the git pull, before the queue' matches WP02 _tick.py on lane-b; contract line 48 says 'at the start of every tick' - looser, not contradictory. Gate: make test 11247 passed, 834 skipped, 1 xfailed; validate_docs OK; validate_architecture_data OK (0 findings). Checklist: 1 PASS (manifest entrypoint), 2 PASS, 3 PASS, 4 PASS, 5 PASS, 6 PASS, 7 PASS (no file shared with WP01/WP02), 8 N/A. Out-of-ownership quickstart.md change in range is the planning commit 1feaa4b34 from the mission branch merge, not WP03 work."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/rebaseline-cutover-writer-pause-01M8Q5VN-coord/kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/tasks/WP03-docs-and-deploy/review-cycle-2.md",
+        "reference": "review-cycle://rebaseline-cutover-writer-pause-01M8Q5VN/WP03-docs-and-deploy/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3958310,
+      "shell_pid_created_at": "1796081451.46",
+      "subtasks": {
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done"
+      }
+    }
+  }
+}

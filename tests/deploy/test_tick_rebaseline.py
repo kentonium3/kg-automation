@@ -1669,19 +1669,40 @@ def test_malformed_registry_degrades_and_tick_returns_zero(
 
 
 def test_build_rebaseline_annotation_per_outcome():
-    a = tick._build_rebaseline_annotation("completed", {"baseline_count": 14})
-    assert a["outcome"] == "completed" and a["baseline_count"] == 14 and a["at_utc"]
+    # Amended by #1164 (v2 delta, "#688 (record stamp) — amended"): the tick no
+    # longer builds the annotation; the engine does, at the final outcome, and
+    # hands it over through the stamp-pending file.  Same per-outcome contract.
+    at = "2026-11-30T12:00:00Z"
+    a = rebaseline._build_annotation({"outcome": "completed", "baseline_count": 14}, at, {})
+    assert a["outcome"] == "completed" and a["baseline_count"] == 14 and a["at_utc"] == at
 
-    f = tick._build_rebaseline_annotation("failed", {"error_summary": "boom"})
+    f = rebaseline._build_annotation({"outcome": "failed", "error_summary": "boom"}, at, {})
     assert f["outcome"] == "failed" and f["error_summary"] == "boom"
 
-    u = tick._build_rebaseline_annotation(
-        "unexpected_drift", {"unexpected": ["openclaw-cron.txt"]}
+    u = rebaseline._build_annotation(
+        {"outcome": "unexpected_drift", "unexpected": ["openclaw-cron.txt"]}, at, {}
     )
     assert u["unexpected"] == ["openclaw-cron.txt"]
 
-    n = tick._build_rebaseline_annotation("not_required", {})
+    n = rebaseline._build_annotation({"outcome": "not_required"}, at, {})
     assert n["outcome"] == "not_required" and set(n) == {"outcome", "at_utc"}
+
+
+def _engine_final_reconcile(result: dict):
+    """A stub ``reconcile`` that behaves like the engine at a final outcome.
+
+    Amended by #1164 ("#688 (record stamp) — amended"): the tick stamps exactly
+    the engine's stamp-pending batch, so a stub must hand the applied records
+    over the same way the real engine does (merge into stamp-pending first).
+    """
+    def _reconcile(**kw):
+        targets = [str(pathlib.Path(p)) for p in kw.get("applied_record_paths", [])]
+        out = dict(result, stamp_targets=targets)
+        if targets:
+            annotation = rebaseline._build_annotation(out, "2026-11-30T12:00:00Z", {})
+            assert rebaseline._merge_stamp_pending(out["outcome"], targets, annotation, None)
+        return out
+    return _reconcile
 
 
 def _write_valid_applied_record(path: pathlib.Path) -> None:
@@ -1754,7 +1775,8 @@ def test_reconcile_outcome_stamped_onto_applied_record(
     monkeypatch.setattr(_apply_lib, "dry_run_then_apply_gate", lambda *a, **kw: _OkResult())
     monkeypatch.setattr(rebaseline, "observe", lambda *a, **kw: {"outcome": "not_required"})
     monkeypatch.setattr(
-        rebaseline, "reconcile", lambda **kw: {"outcome": "completed", "baseline_count": 14}
+        rebaseline, "reconcile",
+        _engine_final_reconcile({"outcome": "completed", "baseline_count": 14}),
     )
 
     rc = tick.run_tick(repo_root=fake_repo_with_manifest, log_dir=log_dir)
@@ -1801,7 +1823,10 @@ def test_record_stamp_failure_never_crashes_tick(
 
     monkeypatch.setattr(_apply_lib, "dry_run_then_apply_gate", lambda *a, **kw: _OkResult())
     monkeypatch.setattr(rebaseline, "observe", lambda *a, **kw: {"outcome": "not_required"})
-    monkeypatch.setattr(rebaseline, "reconcile", lambda **kw: {"outcome": "completed"})
+    monkeypatch.setattr(
+        rebaseline, "reconcile",
+        _engine_final_reconcile({"outcome": "completed"}),
+    )
 
     def _boom(*a, **kw):
         raise RuntimeError("stamp exploded")
@@ -1901,7 +1926,10 @@ def test_stamp_commit_failure_restores_paths(
 
     monkeypatch.setattr(_apply_lib, "dry_run_then_apply_gate", lambda *a, **kw: _OkResult())
     monkeypatch.setattr(rebaseline, "observe", lambda *a, **kw: {"outcome": "not_required"})
-    monkeypatch.setattr(rebaseline, "reconcile", lambda **kw: {"outcome": "completed"})
+    monkeypatch.setattr(
+        rebaseline, "reconcile",
+        _engine_final_reconcile({"outcome": "completed"}),
+    )
 
     rc = tick.run_tick(repo_root=fake_repo_with_manifest, log_dir=log_dir)
     assert rc == 0
@@ -2064,8 +2092,13 @@ def test_0029_replay_control_without_a_report_is_unexpected_drift(monkeypatch, r
     _gate_returning(monkeypatch, (True, {"phase": "complete"}))
     entries = _run(w, log_dir, monkeypatch, _Audit([UNIT_CONTENTS]))
     rec = next(e for e in entries if e.get("event") == "rebaseline_reconcile")
-    assert rec["outcome"] == "unexpected_drift" and rec["unexpected"] == [UNIT_CONTENTS]
-    assert w["alerts"], "the false alert is what #1072 removes"
+    # Amended by #1164 (v2 delta C2 step 4, WP01): the first observation of an
+    # unexpected set is now HELD for CONFIRM_WINDOW_SECONDS before it alerts.
+    # The control still shows what #1072 removes: without a report the drift is
+    # classified unexpected (held), not completed. Escalation and the alert
+    # after the window are covered by tests/deploy/test_rebaseline_episode.py
+    # and WP02's tick-path tests.
+    assert rec["outcome"] == "unexpected_held"
 
 
 def test_0029_replay_reported_install_completes(monkeypatch, reported_world, log_dir):

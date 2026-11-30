@@ -186,6 +186,7 @@ def dispatch_rebaseline_alert(
     head_sha: str,
     *,
     registry: dict | None = None,
+    dedupe_key: str | None = None,
 ) -> LibResult:
     """Dispatch one alert for a rebaseline off-happy-path event (C5) via the bus.
 
@@ -194,7 +195,7 @@ def dispatch_rebaseline_alert(
     already been emitted, returns a no-op ``LibResult(ok=True, ...)``.
 
     On success, mutates ``token["alerts_emitted"]`` in place so the caller
-    (``_tick``) can persist the updated token via ``rebaseline.write_token``.
+    (``_tick``) can persist the emitted key via ``rebaseline.record_alert``.
 
     Args:
         event_key: one of ``"rebaseline_failed"``, ``"unexpected_drift"``,
@@ -205,17 +206,23 @@ def dispatch_rebaseline_alert(
         head_sha: current HEAD SHA (included in body for triage).
         registry: injectable audited-surfaces registry (for
             ``rebaseline_command`` in body). Falls back to no command line.
+        dedupe_key: the ``alerts_emitted`` entry that dedupes this alert;
+            defaults to *event_key*.  ``unexpected_drift`` passes the engine's
+            set key (``unexpected_drift:<sorted baselines>``, #1164 C5), so a
+            different set alerts once more and a legacy bare marker never
+            suppresses a set-keyed alert.
 
     Returns a ``LibResult``. Delivery errors surface as ``ok=False``; they are
     **never raised** to the caller (the bus is fail-safe).
     """
     # Dedupe: skip if already emitted for this token.
+    key = dedupe_key or event_key
     alerts_emitted: list[str] = list(token.get("alerts_emitted", []))
-    if event_key in alerts_emitted:
+    if key in alerts_emitted:
         return LibResult(
             ok=True,
-            summary=f"rebaseline alert deduplicated: {event_key}",
-            details={"event_key": event_key, "deduplicated": True},
+            summary=f"rebaseline alert deduplicated: {key}",
+            details={"event_key": event_key, "dedupe_key": key, "deduplicated": True},
         )
 
     result = emit(
@@ -248,9 +255,9 @@ def dispatch_rebaseline_alert(
         )
 
     # Success: mark event as emitted on the mutable token dict.
-    # The caller (_tick) holds the same reference and will persist it via
-    # rebaseline.write_token. Mutating here is the single dedupe write.
-    alerts_emitted.append(event_key)
+    # The caller (_tick) persists the emitted key via rebaseline.record_alert;
+    # the tick never writes the token itself.
+    alerts_emitted.append(key)
     token["alerts_emitted"] = alerts_emitted
 
     return LibResult(
@@ -258,6 +265,7 @@ def dispatch_rebaseline_alert(
         summary=f"rebaseline alert sent: {event_key}",
         details={
             "event_key": event_key,
+            "dedupe_key": key,
             "title": f"felix-deployer rebaseline: {event_key}",
         },
     )

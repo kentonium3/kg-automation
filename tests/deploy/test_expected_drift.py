@@ -42,7 +42,7 @@ def _load_expected_drift():
 
 ed = _load_expected_drift()
 
-_NOW = _dt.datetime(2026, 7, 23, 12, 0, 0, tzinfo=_dt.timezone.utc)
+_NOW = _dt.datetime(2026, 7, 23, 12, 0, 0, tzinfo=_dt.UTC)
 
 
 def _iso(dt: _dt.datetime) -> str:
@@ -189,7 +189,7 @@ def test_filter_alerts_cli_roundtrip(tmp_path):
     The subprocess computes freshness against REAL wall-clock now (it can't see the
     test's injected _NOW), so the token's pending_since_utc must be real-now-relative.
     """
-    real_now = _dt.datetime.now(tz=_dt.timezone.utc)
+    real_now = _dt.datetime.now(tz=_dt.UTC)
     token = tmp_path / "rebaseline-pending.json"
     token.write_text(
         json.dumps(
@@ -296,3 +296,35 @@ def test_a_future_token_is_rejected_even_with_a_fresh_fold(tmp_path, monkeypatch
 def test_a_malformed_expected_list_suppresses_nothing(tmp_path, monkeypatch, expected):
     _write_token(tmp_path, monkeypatch, _fresh_payload(expected_baselines=expected))
     assert ed.fresh_expected_baselines(now=_NOW) == set()
+
+
+# ---------------------------------------------------------------------------
+# #1164 (WP01 / T006) — pinned_unexpected is never suppressed (C-001, FR-009)
+# ---------------------------------------------------------------------------
+
+
+def test_pinned_unexpected_is_subtracted(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch, _fresh_payload(
+        expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+        pinned_unexpected=["openclaw-cron.txt"],
+    ))
+    assert ed.fresh_expected_baselines(now=_NOW) == {"docker-containers.txt"}
+
+
+def test_pinned_control_without_field_suppresses_both(tmp_path, monkeypatch):
+    """Positive control: the same token without pinned_unexpected."""
+    _write_token(tmp_path, monkeypatch, _fresh_payload(
+        expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+    ))
+    assert ed.fresh_expected_baselines(now=_NOW) == {
+        "docker-containers.txt", "openclaw-cron.txt"}
+
+
+@pytest.mark.parametrize("bad", ["openclaw-cron.txt", 7, {"a": 1}, [1, 2], None])
+def test_malformed_pinned_subtracts_nothing_and_never_raises(tmp_path, monkeypatch, bad):
+    _write_token(tmp_path, monkeypatch, _fresh_payload(
+        expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+        pinned_unexpected=bad,
+    ))
+    assert ed.fresh_expected_baselines(now=_NOW) == {
+        "docker-containers.txt", "openclaw-cron.txt"}

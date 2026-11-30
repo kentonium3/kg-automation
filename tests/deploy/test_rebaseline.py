@@ -46,8 +46,6 @@ import sys
 from typing import Any
 from unittest.mock import MagicMock
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # Module loader — same pattern as test_notify.py
 # ---------------------------------------------------------------------------
@@ -667,6 +665,20 @@ class TestReconcile:
             audit_runner=_drift_unexpected_runner,
             registry=_REGISTRY,
         )
+        # Amended by #1164, v2 delta C2 step 4: the first observation of an
+        # unexpected set opens an episode and is HELD (no alert) until the
+        # episode has lasted CONFIRM_WINDOW_SECONDS.
+        assert result["outcome"] == rbl.OUTCOME_UNEXPECTED_HELD
+        assert "ssh-keys.txt" in result.get("unexpected", [])
+        # An episode already past the window escalates (v2 delta C2 step 4).
+        token = rbl.read_token(token_path)
+        token["episode_since_utc"] = "2000-01-01T00:00:00Z"
+        rbl.write_token(token, token_path)
+        result = rbl.reconcile(
+            token_path=token_path,
+            audit_runner=_drift_unexpected_runner,
+            registry=_REGISTRY,
+        )
         assert result["outcome"] == rbl.OUTCOME_UNEXPECTED_DRIFT
         # FR-009: do NOT reset.
         assert token_path.exists(), "token must be kept on unexpected_drift"
@@ -717,7 +729,7 @@ class TestReconcile:
         token_path = tmp_path / "token.json"
         # Pending since 25 hours ago.
         old_since = (
-            _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=25)
+            _dt.datetime.now(_dt.UTC) - _dt.timedelta(hours=25)
         ).strftime("%Y-%m-%dT%H:%M:%SZ")
         rbl.write_token(_token_with_openclaw(pending_since=old_since), token_path)
 
@@ -734,7 +746,7 @@ class TestReconcile:
         """Stale alert is emitted at most once (dedup via alerts_emitted)."""
         token_path = tmp_path / "token.json"
         old_since = (
-            _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=25)
+            _dt.datetime.now(_dt.UTC) - _dt.timedelta(hours=25)
         ).strftime("%Y-%m-%dT%H:%M:%SZ")
         token = _token_with_openclaw(pending_since=old_since)
         token["alerts_emitted"] = ["stale"]  # already alerted
@@ -782,7 +794,8 @@ class TestReconcile:
             audit_runner=counting_runner,
             registry=_REGISTRY,
         )
-        assert result["outcome"] == rbl.OUTCOME_UNEXPECTED_DRIFT
+        # Amended by #1164, v2 delta C2 step 4: first observation is held.
+        assert result["outcome"] == rbl.OUTCOME_UNEXPECTED_HELD
         # Only one audit call — no rebaseline attempt.
         assert call_tracker[0] == 1
 
@@ -1165,7 +1178,7 @@ class TestGraceRule:
         """A token older than the grace window + D=∅ → cleared_clean."""
         token_path = tmp_path / "token.json"
         old = (
-            _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=1000)
+            _dt.datetime.now(_dt.UTC) - _dt.timedelta(seconds=1000)
         ).strftime("%Y-%m-%dT%H:%M:%SZ")
         rbl.write_token(_token_with_openclaw(pending_since=old), token_path)
 

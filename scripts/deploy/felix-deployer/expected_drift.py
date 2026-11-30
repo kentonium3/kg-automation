@@ -31,13 +31,17 @@ Env:
     EXPECTED_DRIFT_TOKEN_PATH    # override the token path (tests / live-verify);
                                  # unset -> felix-deployer's default token path.
 """
+# ruff: noqa: EXE001 - run as `python3 expected_drift.py` by audit.sh; mode is irrelevant
 from __future__ import annotations
 
 import datetime as _dt
+import logging
 import os
 import pathlib
 import re
 import sys
+
+_log = logging.getLogger(__name__)
 
 # A baseline-drift alert record header, as emitted by audit.sh's alert():
 #   "[ALERT] <name> changed since baseline: <first diff line>"
@@ -49,7 +53,7 @@ _BASELINE_ALERT_RE = re.compile(r"^\[ALERT\] (\S+) changed since baseline:")
 AUDIT_SUPPRESS_WINDOW_SECONDS = 900
 
 
-def _override_token_path() -> "pathlib.Path | None":
+def _override_token_path() -> pathlib.Path | None:
     """Return the env-overridden token path, or ``None`` to use the default.
 
     ``EXPECTED_DRIFT_TOKEN_PATH`` lets tests and live-verify point at a temp token
@@ -59,7 +63,7 @@ def _override_token_path() -> "pathlib.Path | None":
     return pathlib.Path(override) if override else None
 
 
-def fresh_expected_baselines(now: "_dt.datetime | None" = None) -> "set[str]":
+def fresh_expected_baselines(now: _dt.datetime | None = None) -> set[str]:
     """Return baseline names with fresh, expected in-flight drift.
 
     Never raises. Returns an empty set on any error, or when the token is absent,
@@ -88,10 +92,10 @@ def fresh_expected_baselines(now: "_dt.datetime | None" = None) -> "set[str]":
         if not isinstance(expected, list) or not all(isinstance(b, str) and b for b in expected):
             return set()
 
-        now_dt = now if now is not None else _dt.datetime.now(tz=_dt.timezone.utc)
+        now_dt = now if now is not None else _dt.datetime.now(tz=_dt.UTC)
 
         def _fresh(stamp: object) -> bool:
-            since_dt = _dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+            since_dt = _dt.datetime.fromisoformat(str(stamp))
             age_seconds = (now_dt - since_dt).total_seconds()
             # Reject stale (older than the short window) AND future-dated stamps.
             return 0 <= age_seconds <= AUDIT_SUPPRESS_WINDOW_SECONDS
@@ -106,7 +110,7 @@ def fresh_expected_baselines(now: "_dt.datetime | None" = None) -> "set[str]":
         if not isinstance(folded, dict):
             return set()
         # A future-dated token is rejected outright, before any fold override.
-        since_dt = _dt.datetime.fromisoformat(str(pending_since).replace("Z", "+00:00"))
+        since_dt = _dt.datetime.fromisoformat(str(pending_since))
         if (now_dt - since_dt).total_seconds() < 0:
             return set()
         token_fresh = _fresh(pending_since)
@@ -122,16 +126,37 @@ def fresh_expected_baselines(now: "_dt.datetime | None" = None) -> "set[str]":
                     fresh = isinstance(stamp, str) and bool(stamp) and _fresh(stamp)
                 else:
                     fresh = token_fresh
-            except Exception:  # noqa: BLE001 - this baseline pages as usual
+            except Exception:  # noqa: BLE001, S112 - this baseline pages as usual
                 continue
             if fresh:
                 out.add(str(b))
-        return out
+        return out - _pinned_unexpected(token)
     except Exception:  # noqa: BLE001 - fail-safe: any error -> empty (page as usual)
         return set()
 
 
-def filter_alert_lines(lines: "list[str]", expected: "set[str]") -> "list[str]":
+def _pinned_unexpected(token: dict) -> set[str]:
+    """Baselines the rebaseline engine is holding as unexpected (#1164, C-001).
+
+    A pinned baseline is never suppressed, even if a later fold added it to
+    ``expected_baselines``: the engine treats it as unexpected for the token's
+    life (FR-009), so the daily audit must still page for it. A malformed
+    field subtracts nothing (logged; stderr is discarded by audit.sh). Never
+    raises.
+    """
+    try:
+        pinned = token.get("pinned_unexpected")
+        if pinned is None:
+            return set()
+        if isinstance(pinned, list) and all(isinstance(b, str) and b for b in pinned):
+            return set(pinned)
+        _log.warning("expected_drift: malformed pinned_unexpected=%r — subtracting nothing", pinned)
+        return set()
+    except Exception:  # noqa: BLE001 - read-only helper: on error subtract nothing
+        return set()
+
+
+def filter_alert_lines(lines: list[str], expected: set[str]) -> list[str]:
     """Return the alert lines to PUSH, dropping whole records for expected baselines.
 
     An audit alert *record* is a ``[ALERT] …`` header line followed by zero or more
@@ -170,7 +195,7 @@ def _run_filter_alerts() -> int:
     return 0
 
 
-def main(argv: "list[str] | None" = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if "--filter-alerts" in args:
         return _run_filter_alerts()

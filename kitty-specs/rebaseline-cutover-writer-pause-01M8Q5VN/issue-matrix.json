@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#862": {
+      "evidence_ref": "Context-only citation: #862 is the existing expected-drift push-suppression design that WP01 T006 adapts (expected_drift.py excludes pinned baselines). This mission owes #862 no work; #862 is closed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

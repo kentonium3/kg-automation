@@ -1,0 +1,109 @@
+{
+  "mission_slug": "rebaseline-cutover-writer-pause-01M8Q5VN",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "The first unexpected-drift observation is held (unexpected_held), with no alert; a drift that clears inside the window never alerts.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_held_then_cleared_never_alerts; tests/deploy/test_tick_episode.py (WP02, lane-b); full make test green per Fable 5.2 review cycle 2::test_held_tick_logs_held_sends_nothing_and_leaves_record_unstamped",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:21.227719+00:00",
+      "notes": "Paired control: test_held_control_persisting_drift_alerts_at_18_minutes."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Unexpected drift persisting for the full 900 s window alerts exactly once.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_held_control_persisting_drift_alerts_at_18_minutes; tests/deploy/test_tick_episode.py (WP02, lane-b); full make test green per Fable 5.2 review cycle 2::test_persisting_drift_alerts_exactly_once_after_the_window",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:24.391508+00:00",
+      "notes": "Tick-path alert coverage restored per the WP01 reviewer."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Superseded by FR-003a (spec revision 2, confirmed by Kent 2026-11-30); satisfied by the FR-003a evidence.",
+      "proof_type": "automated_test",
+      "evidence": "See FR-003a.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:27.578052+00:00",
+      "notes": "Mapped to WP01 because the requirement validator counts every FR row."
+    },
+    {
+      "criterion_id": "FR-003a",
+      "description": "One window per episode; a set change never restarts it; only a clean audit closes it.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_episode_start_never_moves, test_alternating_sets_alert_by_18_minutes, test_growing_sets_alert_by_18_minutes, test_episode_closed_by_clean_audit_clears",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:30.740967+00:00",
+      "notes": "Reviewer fuzz: 20,000 persisting-drift sequences gave 0 late, 0 early, 0 absorbed; 7/7 mutants killed."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Baselines are never reset while unexpected drift is held or alerted.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_unexpected_drift_stamps_without_held_extra_and_keeps_token, test_held_then_cleared_never_alerts",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:34.000233+00:00",
+      "notes": "The rebaseline runs only when drift \u2286 E_eff."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "The applied record is stamped once with the final outcome; a held-then-cleared stamp carries held_then_cleared; stamps are durable and idempotent.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_tick_episode.py (WP02, lane-b); full make test green per Fable 5.2 review cycle 2::test_held_then_cleared_stamps_completed_with_provenance_and_advances_watermark, test_failed_stamp_commit_keeps_targets_pending_and_next_tick_stamps, test_crash_between_commit_and_ack_replays_without_a_new_commit, test_uncommitted_stamp_is_not_acked_without_a_commit",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:37.323153+00:00",
+      "notes": "Schema accepts held_then_cleared/held_since_utc (test_manifest_schema)."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "The window is measured from a persisted episode start that survives restart, observe merges and folds.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_observe_merge_preserves_v2_fields, test_fold_preserves_v2_fields, test_malformed_episode_opens_fresh_episode_at_now, test_far_future_episode_start_is_clamped_and_still_alerts",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:40.553018+00:00",
+      "notes": "Controls: test_observe_merge_control_token_without_v2_stays_without, test_far_future_control_small_skew_keeps_start."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "An inconclusive audit leaves the hold unchanged inside the window and fails closed after it.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_inconclusive_after_window_fails_closed, test_registry_unreadable_is_inconclusive_and_fails_closed",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:43.826963+00:00",
+      "notes": "Control: test_inconclusive_control_without_episode_stays_inconclusive."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Runbooks describe the held alert; no Claude-session baseline reset; stop and report when the rebaseline doesn't complete.",
+      "proof_type": "automated_test",
+      "evidence": "docs/runbooks/security-baseline-ops.md, docs/runbooks/vikunja-release-cutover.md, docs/design/architecture/data-flows.md (WP03 commit 4b8d18d81); Fable 5.2 review cycle 2 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:47.043772+00:00",
+      "notes": "Cycle-1 B1 fixed: the manual reset is Kent-only."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "A held baseline stays outside the expected set for the token's life; #862 push suppression excludes pinned baselines.",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_rebaseline_episode.py (WP01, lane-a); full make test green per Fable 5.2 reviews::test_fold_mid_episode_cannot_make_held_baseline_expected; tests/deploy/test_expected_drift.py::test_pinned_unexpected_is_subtracted",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-11-30T23:45:50.131302+00:00",
+      "notes": "Control: test_fold_control_without_prior_hold_is_expected."
+    }
+  ],
+  "negative_invariants": []
+}

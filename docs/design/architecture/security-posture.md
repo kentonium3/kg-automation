@@ -246,3 +246,7 @@ Invariants that keep this safe:
 - **Fail-safe** — a missing, malformed, stale, or unreadable token (or any helper error)
   suppresses nothing; the audit pages exactly as before.
 - **Scoped to baseline drift** — IOC alerts and unexpected baseline drift always push.
+- **Pinned baselines are never suppressed (#1164)** — a baseline `felix-deployer` holds
+  as unexpected during its 15-minute confirmation window is recorded in the token's
+  `pinned_unexpected`. `expected_drift.py` subtracts those from the suppressible set,
+  so a held baseline still pages even if a later deploy declares it expected.

@@ -5,7 +5,7 @@ audience: agents_and_humans
 status: approved
 tags: [1087, 1095]
 created: 2026-10-30
-last_updated: '2026-11-27'
+last_updated: '2026-11-30'
 ---
 
 # Vikunja Release Cutover (the go packet)
@@ -45,7 +45,7 @@ and the Claude session runs them without asking again:
 - reopening writes, except anything paused for another reason (for example
   `felix-habit-sweeper.timer` under #1111), which stays paused until Kent
   re-enables it;
-- the history-record PR merge and the security-baseline reset.
+- the history-record PR merge.
 
 PRs are merged by the Claude session once review and CI are green. These stay
 with Kent under the go:
@@ -55,6 +55,9 @@ with Kent under the go:
 - **Privileged steps:** every `sudo` or `ssh office2-kgale` step, mainly the
   snapshot restore in section 9. Agents cannot run these.
 - **Rollback:** the decision to roll back, or to retry after one.
+- **Baseline reset:** any manual security-baseline reset. After #1164 a
+  cutover needs none. If the automatic rebaseline does not complete once
+  writers resume, the session investigates and reports, and Kent decides.
 
 Stop conditions are unchanged. A red CI run, a fingerprint mismatch, a failed
 check, any `*_FAIL` or `*_MISMATCH` code, or any unexpected condition stops the
@@ -377,6 +380,10 @@ Do these in order after current STAGE is applied:
 2. Confirm a Restic backup at most 24 hours old and record evidence privately.
 3. Pause the Felix crons identified in the private packet and
    `felix-vikunja-sync.timer`. Keep writes closed through acceptance.
+   The paused crons drift `openclaw-cron.txt`, which ACTIVATE does not
+   declare. felix-deployer holds that drift (`unexpected_held`, no alert)
+   for 15 minutes from the first ACTIVATE reconcile that sees it; see
+   section 7 for what follows.
 4. Re-run candidate ACTIVATE dry-run. Require
    `ACTIVATE_DRY_RUN_READY`, all preconditions MET and the new marker ABSENT.
 5. On Office2 as `claude`, from the candidate root, run:
@@ -591,6 +598,24 @@ only then reopen writes and resume them, except anything paused for another
 reason, which stays paused. Preserve snapshots and
 receipts per the private packet's retention decision. Remove only the reviewed
 candidate/disposable-copy destinations when authorized.
+
+**Rebaseline after resume (#1164).** When writers resume within about 15
+minutes of ACTIVATE, `openclaw-cron.txt` returns to its baseline and
+felix-deployer completes the rebaseline itself: the next tick logs
+`completed` (or `cleared_clean` when ACTIVATE left no expected drift to
+rebaseline) and stamps the ACTIVATE record with `held_then_cleared: true`.
+**No manual baseline reset.** If acceptance runs longer than the window, expect
+one `rebaseline_unexpected_drift` alert on `openclaw-cron.txt`. Wait until
+writers resume and the next tick completes the rebaseline (the tick log shows
+`completed` or `cleared_clean`; the ACTIVATE record keeps its `unexpected_drift`
+stamp). Record the actual outcome.
+
+If the next tick after resume does not log `completed` or `cleared_clean`
+(`unexpected_drift` persists, or the outcome is `failed` with a
+`rebaseline_failed` alert): stop. **Do
+not reset the baselines.** Report to Kent with the alert and the audit evidence,
+per [Security Baseline Operations](<./security-baseline-ops.md>) ("do not
+auto-reset; investigate"). Kent decides any reset.
 
 ## 8. Residual crash risk
 
