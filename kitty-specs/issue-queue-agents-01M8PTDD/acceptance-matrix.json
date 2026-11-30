@@ -1,0 +1,113 @@
+{
+  "mission_slug": "issue-queue-agents-01M8PTDD",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Repository policy validates taxonomy, ownership, limits and trusted default-branch enrollment.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_collection.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:12:32.738061+00:00",
+      "notes": "Verified policy and collection production-path tests; source 83d385d6. Live pilot enrollment is tracked separately by FR-009."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Native types and managed nonpriority labels reconcile before triage removal; unrelated state is preserved.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:03.105254+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Repository priority rubric is enforced while existing human priorities, removals and overrides remain protected.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:05.652336+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Evidence-backed same-repository duplicate links are validated with regression awareness and no automatic closure.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_inference.py; tests/issue_queue/test_writer.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:08.406987+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Symptom groups require three open reports, reuse or safely create parents and never reparent issues.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:11.122058+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Authenticated concise bot receipts update in place; unchanged replay creates no extra comments.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py; tests/issue_queue/test_cli_workflow.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:13.680484+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Event, daily catchup, weekly grouping and manual surfaces are implemented; hosted execution remains post-publication verification.",
+      "proof_type": "post_publication_live_verification",
+      "evidence": "docs/runbooks/issue-queue-agents.md; tests/issue_queue/test_cli_workflow.py",
+      "pass_fail": "deferred",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:16.301569+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed.",
+      "deferral_reason": "The reviewed shared runtime must first be published to obtain its immutable SHA. The operator must bind that exact reusable workflow identity in Anthropic before hosted inference and the private canary can run. This is tracked follow-through, not completed live acceptance.",
+      "deferral_follow_up": "https://github.com/kentonium3/kg-automation/issues/1158"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Validated proposals and live state checks bound all writes; partial writes reconcile safely or fail visibly.",
+      "proof_type": "automated_test_and_independent_review",
+      "evidence": "tests/issue_queue/test_writer.py",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:27:08.008415+00:00",
+      "notes": "Source5d2890da independently approved:179 tests/static/docs pass; trusted run/revision origins and bounded pending resumptions now durable in receipts. No hosted/provider/live issue success is claimed; FR007 and009 remain deferred follow-through under open#1158."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Private pilot workflow containment is verified; hosted preview, bounded mutation, independent readback and pause exercise remain unperformed.",
+      "proof_type": "post_publication_live_verification",
+      "evidence": "https://github.com/kentonium3/kg-automation/issues/1158",
+      "pass_fail": "deferred",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:21.490308+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed.",
+      "deferral_reason": "The reviewed shared runtime must first be published to obtain its immutable SHA. The operator must bind that exact reusable workflow identity in Anthropic before hosted inference and the private canary can run. This is tracked follow-through, not completed live acceptance.",
+      "deferral_follow_up": "https://github.com/kentonium3/kg-automation/issues/1158"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Operations, architecture, credentials, discovery links and cost reporting are synchronized and validated.",
+      "proof_type": "automated_test",
+      "evidence": "docs/runbooks/issue-queue-agents.md; docs/design/architecture/data/issue-queue-agents.json",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T20:13:24.088604+00:00",
+      "notes": "Source 83d385d6; 160 package tests, lint, strict typing and documentation checks pass. No paid inference or live issue mutation claimed."
+    }
+  ],
+  "negative_invariants": []
+}

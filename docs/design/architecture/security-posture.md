@@ -7,6 +7,26 @@ tags: [1146, 152, 575]
 
 # Security Posture
 
+## GitHub-hosted issue queue boundary
+
+The [issue queue integration](issue-queue-agents.md) runs on ephemeral GitHub
+runners; live canaries are pending. Collect has repository read access, infer has
+OIDC access without a repository token, and apply has issue write access without
+provider authority. The immutable shared workflow source and hashed runtime
+artifact are verified before execution; exact same-run artifact IDs and fatal
+digest mismatch checks prevent inference from replacing executable code.
+Private issue context stays in one-day artifacts; logs expose aggregate counters
+and sanitized numeric usage only. Strict policy and live-state guards constrain
+writes, and authenticated receipts preserve incomplete intents for review.
+
+Anthropic federation uses one dedicated workspace with an explicitly accepted
+developer scope where inference-only scope is unavailable; org admin is
+prohibited. No static key, office2 ingress/service, host audit baseline or host
+backup change is introduced. Enrollment requires exact repository/default-branch
+and pinned reusable-workflow trust plus live canaries. See the
+[runbook](../../runbooks/issue-queue-agents.md) for pause, evidence preservation,
+ambiguous pending-intent limitations and rollback.
+
 ## Network Security
 
 - **Services bind to Tailscale IP** (`100.92.197.90`) unless fronted by Tailscale Serve, which allows `0.0.0.0` binding safely

@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#1158": {
+      "evidence_ref": "Approved specification FR-001 through FR-010; final delivery and live pilot evidence owned by WP04 and orchestrated follow-through",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Shared administrative issue-queue agents with a bounded repository pilot",
+      "verdict": "in-mission",
+      "wp": "WP04"
+    }
+  },
+  "schema_version": 1
+}

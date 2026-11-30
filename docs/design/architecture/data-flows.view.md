@@ -13,6 +13,23 @@ updated_by: 'felix-rrule-adaptation-01M7TKNX (#1111: Felix task writes on Vikunj
 
 # data-flows.view
 
+## GitHub-hosted issue queue (separate from office2; canaries pending)
+
+```mermaid
+flowchart LR
+  Repo[Enrolled repository] -->|read| Collect[Collect]
+  Collect --> Runtime[Original snapshot + trusted runtime artifacts]
+  Runtime --> Infer[Infer: OIDC only]
+  Infer <-->|federated HTTPS| Anthropic[Dedicated Anthropic workspace]
+  Infer --> Proposal[Proposal artifact]
+  Runtime --> Apply[Apply: issue write only]
+  Proposal --> Apply
+  Apply -->|guarded writes + receipts| Repo
+```
+
+Exact same-run artifact IDs, fatal digest checks and immutable runtime provenance
+apply to all downloads. See [queue authority and limits](issue-queue-agents.md).
+
 ```mermaid
 graph LR
     subgraph inputs["Input Sources"]

@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-11-30T18:11:35.426639Z",
+      "decision_id": "01M8PTFDC2W3SZ1TGY7C7HDTMD",
+      "final_answer": "Use the approved brief",
+      "input_key": "confirmed_brief",
+      "mission_id": "01M8PTDDA18WSAW7NYC99B6ZHT",
+      "mission_slug": "issue-queue-agents-01M8PTDD",
+      "opened_by": "cli",
+      "options": [
+        "Use the approved brief",
+        "Revise scope"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Use the previously approved two-agent plan, with Anthropic inference and a bounded private harness pilot, as the confirmed implementation brief?",
+      "rationale": "Records existing explicit user approval of the two-agent implementation, isolated clone, tracking issue and PR branch, plus Anthropic provider selection; no new response is inferred.",
+      "resolved_at": "2026-11-30T18:13:45.465486Z",
+      "resolved_by": "kent",
+      "slot_key": "specify.intent.confirmed-brief",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8PTDDA18WSAW7NYC99B6ZHT",
+  "version": 1
+}

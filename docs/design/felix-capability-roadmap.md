@@ -3,13 +3,21 @@ title: "Felix — Capability Roadmap & Strategy"
 doc_type: reference
 status: approved
 owners: ["@kentonium3"]
-last_updated: '2026-11-24'
+last_updated: '2026-11-30'
 revision: v0.6
 audience: agents_and_humans
 ---
 
 # Felix — Capability Roadmap & Strategy
 ## Living Document — Status & Decision Support
+
+Hosted issue queue maintenance (`issue-queue-agents-01M8PTDD`): shared classifier
+and organizer implementation is prepared; hosted federation, write and repeat-run
+canaries remain pending. Enrollment and wider rollout are separate gates. This
+adds administrative classification, priority/duplicate links and explicit symptom
+grouping, without root cause research or implementation dispatch. See the
+[architecture](architecture/issue-queue-agents.md) and
+[operations guide](../runbooks/issue-queue-agents.md).
 
 **Last updated**: 2026-04-06 | **Current focus**: Executive Assistant (Area B) | **F-Series**: F019 complete, F020 next
 

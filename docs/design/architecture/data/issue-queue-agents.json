@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "last_updated": "2026-11-30",
+  "updated_by": "issue-queue-agents-01M8PTDD WP04",
+  "status": "planned",
+  "deployment_status": "Shared implementation; live federation/write/repeat-run canaries pending. No active enrollment asserted.",
+  "runtime": {
+    "type": "cli-integration",
+    "host": "github-actions",
+    "source": "scripts/issue_queue",
+    "workflow": ".github/workflows/issue-queue-reusable.yml",
+    "python": "3.12",
+    "runtime_dependencies": [],
+    "policy_path": ".github/issue-queue.json",
+    "shared_repository": "kentonium3/kg-automation",
+    "source_identity": "job.workflow_repository and job.workflow_sha; exact SHA checkout, no persisted credentials"
+  },
+  "jobs": [
+    {"name": "collect", "timeout_minutes": 3, "permissions": ["contents:read", "issues:read"], "outputs": ["original snapshot", "trusted runtime", "exact same-run artifact IDs"]},
+    {"name": "infer", "timeout_minutes": 9, "permissions": ["id-token:write"], "outputs": ["validated proposals", "numeric per-call usage"], "github_repository_token": false},
+    {"name": "apply", "timeout_minutes": 3, "permissions": ["contents:read", "issues:write"], "outputs": ["issue changes", "authenticated action receipts"], "provider_authority": false}
+  ],
+  "credentials": [
+    {"name": "issue-queue-anthropic-wif", "acquisition": "GitHub OIDC JWT exchanged at Anthropic OAuth token endpoint", "storage": "process memory only", "scope": "single dedicated workspace; explicit expected scope; never org:admin", "lifetime_seconds": 600},
+    {"name": "issue-queue-github-job-token", "acquisition": "GitHub-managed per-job token", "storage": "job/process memory only", "identity": "github-actions[bot]", "scope": "job-specific permissions for enrolled repository"}
+  ],
+  "artifacts": {"retention_days": 1, "content": "private issue snapshot, proposal bundle and trusted runtime", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters and sanitized numeric usage only"},
+  "scheduling": {"event": "one issue", "daily": "bounded per-issue catchup", "weekly_or_manual": "explicit symptom grouping", "concurrency": "repository group; queue=max; cancel-in-progress=false; at most 100 pending; operator retries overflow or canceled grouping"},
+  "authority": {"classifier": ["native issue type", "approved nonpriority labels", "verified triage removal"], "organizer": ["priority rubric", "duplicate links without closure", "symptom parent/subissue relationships, minimum three"], "excluded": ["root cause analysis", "issue closure", "assignment", "implementation dispatch", "cross-repository migration"], "manual_takeover": "trusted workflow_dispatch, consistent handoff flag/actor, live permission guard; hold labels remain absolute"},
+  "receipt_provenance": {"origin": "Immutable repository, shared workflow repository/revision and GitHub run ID/attempt, derived from trusted context and verified original handoff", "resumptions": "All distinct retry contexts in encounter order, persisted and read back before further mutations; run IDs need not increase", "maximum_resumptions_per_pending_intent": 16, "exhaustion": "Fail before further writes; no administrative reset", "new_completed_intent_replacement": "Fresh origin and recovery budget", "prior_completed_intents": "GitHub bounded comment history: original plus latest 99 edits; not a permanent audit archive", "run_urls": "Deterministically constructed github.com repository Actions run/attempt URLs; never supplied by model or issue"},
+  "recovery": "Original snapshot retained for writer reconciliation; no administrative reset for ambiguous pending intents, unknown hosted origins or exhausted provenance history; pause and preserve authenticated history for reviewed recovery.",
+  "cost": {"model": "claude-haiku-5-5", "rates_as_of": "2026-11-30", "unit": "USD per million tokens", "standard": {"maximum_input_tokens_per_call": 100000, "input": 0.10, "output": 0.50}, "long_context": {"minimum_input_tokens_per_call": 100001, "input": 0.50, "output": 2.50, "applies_to": "whole call"}, "unknown_usage": "total estimate unknown; known partial amount shown", "billing_authority": "Anthropic console"},
+  "host_impact": "No office2 service, static secret file, deploy manifest, host canary, backup or audit baseline change."
+}

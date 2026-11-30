@@ -1,0 +1,261 @@
+name: Shared issue queue administration
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: catchup
+      issue:
+        type: number
+        default: 0
+      apply_changes:
+        type: boolean
+        default: false
+      takeover:
+        type: boolean
+        default: false
+      anthropic_organization_id:
+        type: string
+        required: true
+      anthropic_federation_rule_id:
+        type: string
+        required: true
+      anthropic_service_account_id:
+        type: string
+        required: true
+      anthropic_workspace_id:
+        type: string
+        default: ''
+      anthropic_expected_scope:
+        type: string
+        default: workspace:inference
+
+permissions: {}
+
+concurrency:
+  group: issue-queue-${{ github.repository_id }}
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      needs_apply: ${{ steps.collect.outputs.needs_apply }}
+      runtime_artifact: ${{ steps.runtime.outputs.artifact-id }}
+      snapshot_artifact: ${{ steps.snapshot.outputs.artifact-id }}
+    steps:
+      - name: Validate immutable shared workflow identity
+        env:
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          if os.environ['WORKFLOW_REPOSITORY'] != 'kentonium3/kg-automation':
+              raise SystemExit('Unexpected shared workflow repository')
+          if not re.fullmatch('[a-f0-9]{40}', os.environ['WORKFLOW_SHA']):
+              raise SystemExit('Missing immutable shared workflow revision')
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kentonium3/kg-automation
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Record reviewed runtime provenance
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          root = pathlib.Path('scripts/issue_queue')
+          revision = os.environ['WORKFLOW_SHA']
+          if subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip() != revision:
+              raise SystemExit('Runtime checkout differs from shared workflow revision')
+          files = {}
+          for path in root.rglob('*'):
+              if path.is_symlink():
+                  raise SystemExit('Runtime symlinks are not allowed')
+              if path.is_file() and path.name != 'runtime-provenance.json' and '__pycache__' not in path.parts and path.suffix != '.pyc':
+                  files[str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
+          (root / 'runtime-provenance.json').write_text(json.dumps({
+              'repository': 'kentonium3/kg-automation', 'revision': revision, 'files': files
+          }), encoding='utf-8')
+          PY
+      - name: Collect trusted default-branch policy and issue evidence
+        id: collect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_QUEUE_RUNTIME_SHA: ${{ job.workflow_sha }}
+          ISSUE_QUEUE_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          QUEUE_MODE: ${{ inputs.mode }}
+          QUEUE_ISSUE: ${{ inputs.issue }}
+          QUEUE_TAKEOVER: ${{ inputs.takeover }}
+        run: |
+          args=(collect --repository "$GITHUB_REPOSITORY" --mode "$QUEUE_MODE" --output private/snapshot.json)
+          if [ "$QUEUE_ISSUE" != 0 ]; then args+=(--issue "$QUEUE_ISSUE"); fi
+          if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
+          python -m scripts.issue_queue "${args[@]}"
+      - name: Upload reviewed runtime only
+        id: runtime
+        if: steps.collect.outputs.needs_apply == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-runtime-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            scripts/issue_queue/
+            !scripts/issue_queue/**/__pycache__/**
+            !scripts/issue_queue/**/*.pyc
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload private original collection evidence
+        id: snapshot
+        if: steps.collect.outputs.needs_apply == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-snapshot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: private/snapshot.json
+          if-no-files-found: error
+          retention-days: 1
+
+  infer:
+    needs: collect
+    if: needs.collect.outputs.needs_apply == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    permissions:
+      id-token: write
+    outputs:
+      proposal_artifact: ${{ steps.proposal.outputs.artifact-id }}
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Download original reviewed runtime
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.collect.outputs.runtime_artifact }}
+          path: runtime/scripts/issue_queue
+          digest-mismatch: error
+      - name: Download original private evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.collect.outputs.snapshot_artifact }}
+          path: private
+          digest-mismatch: error
+      - name: Verify runtime against shared workflow revision
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, re
+          root = pathlib.Path('runtime/scripts/issue_queue')
+          manifest = json.loads((root / 'runtime-provenance.json').read_text())
+          revision = os.environ['WORKFLOW_SHA']
+          if not re.fullmatch('[a-f0-9]{40}', revision) or manifest.get('revision') != revision or manifest.get('repository') != 'kentonium3/kg-automation':
+              raise SystemExit('Runtime provenance mismatch')
+          actual = {}
+          for path in root.rglob('*'):
+              if path.is_symlink():
+                  raise SystemExit('Runtime symlinks are not allowed')
+              if path.is_file() and path.name != 'runtime-provenance.json':
+                  actual[str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
+          if actual != manifest.get('files') or '__main__.py' not in actual:
+              raise SystemExit('Runtime file digest mismatch')
+          PY
+      - name: Infer eligible work with short-lived federation
+        working-directory: runtime
+        env:
+          ISSUE_QUEUE_RUNTIME_SHA: ${{ job.workflow_sha }}
+          ISSUE_QUEUE_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ inputs.anthropic_service_account_id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
+          ANTHROPIC_EXPECTED_SCOPE: ${{ inputs.anthropic_expected_scope }}
+          QUEUE_TAKEOVER: ${{ inputs.takeover }}
+        run: |
+          args=(infer --snapshot ../private/snapshot.json --output ../private/proposal.json)
+          if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
+          python -m scripts.issue_queue "${args[@]}"
+      - name: Upload private validated proposals only
+        id: proposal
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-proposal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: private/proposal.json
+          if-no-files-found: error
+          retention-days: 1
+
+  apply:
+    needs: [collect, infer]
+    if: needs.collect.outputs.needs_apply == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Download original reviewed runtime
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.collect.outputs.runtime_artifact }}
+          path: runtime/scripts/issue_queue
+          digest-mismatch: error
+      - name: Download original private evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.collect.outputs.snapshot_artifact }}
+          path: private
+          digest-mismatch: error
+      - name: Download validated proposal artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.infer.outputs.proposal_artifact }}
+          path: private
+          digest-mismatch: error
+      - name: Verify runtime against shared workflow revision
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, re
+          root = pathlib.Path('runtime/scripts/issue_queue')
+          manifest = json.loads((root / 'runtime-provenance.json').read_text())
+          revision = os.environ['WORKFLOW_SHA']
+          if not re.fullmatch('[a-f0-9]{40}', revision) or manifest.get('revision') != revision or manifest.get('repository') != 'kentonium3/kg-automation':
+              raise SystemExit('Runtime provenance mismatch')
+          actual = {}
+          for path in root.rglob('*'):
+              if path.is_symlink():
+                  raise SystemExit('Runtime symlinks are not allowed')
+              if path.is_file() and path.name != 'runtime-provenance.json':
+                  actual[str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
+          if actual != manifest.get('files') or '__main__.py' not in actual:
+              raise SystemExit('Runtime file digest mismatch')
+          PY
+      - name: Refresh state and preview or apply allowed changes
+        working-directory: runtime
+        env:
+          ISSUE_QUEUE_RUNTIME_SHA: ${{ job.workflow_sha }}
+          ISSUE_QUEUE_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          QUEUE_APPLY: ${{ inputs.apply_changes }}
+          QUEUE_TAKEOVER: ${{ inputs.takeover }}
+        run: |
+          command=preview
+          if [ "$QUEUE_APPLY" = true ]; then command=apply; fi
+          args=("$command" --snapshot ../private/snapshot.json --bundle ../private/proposal.json)
+          if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
+          python -m scripts.issue_queue "${args[@]}"

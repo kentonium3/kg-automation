@@ -7,6 +7,15 @@ tags: [1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 5
 
 # Service Inventory
 
+## Hosted CLI integrations
+
+| Integration | Runtime | State | Operations |
+| --- | --- | --- | --- |
+| Issue queue agents | Ephemeral GitHub Actions jobs; `cli-integration` | Shared implementation; hosted canaries pending, no active enrollment asserted | [Architecture](issue-queue-agents.md), [runbook](../../runbooks/issue-queue-agents.md) |
+
+This entry is not an office2 daemon, timer or host-canary target. Its ephemeral
+credentials and artifacts are documented in the authoritative queue JSON.
+
 Authoritative data: [`data/service-inventory.json`](<./data/service-inventory.json>)
 
 All services run on office2 unless otherwise noted.

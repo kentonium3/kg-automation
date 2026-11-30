@@ -1,0 +1,579 @@
+"""Bounded, tool-free Anthropic inference with GitHub workload identity federation.
+
+``infer(snapshot, policy, request=None)`` returns a version-1 proposal bundle;
+``proposals.validate_bundle`` is the independent local output contract. The final
+CLI must first call writer.eligible_snapshot for event/catchup work so unchanged
+completed receipts are interpreted in one authoritative place. Group mode must
+retain its complete member context, even when per-issue classification is current.
+An empty eligible target list performs no credential acquisition or inference.
+Usage includes bounded numeric per_call input/output token records for pricing
+thresholds that apply to whole calls; thinking content is discarded, never returned.
+No GitHub repository token is read. Injected transport has the GitHub Transport
+signature, and receives only OIDC-request or short-lived provider credentials.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from .github import Transport
+from .policy import validate_policy
+from .proposals import (
+    ProposalError,
+    output_schema,
+    validate_bundle,
+    validate_classifier,
+    validate_groups,
+    validate_organizer,
+    validate_snapshot,
+)
+
+MAX_RESPONSE_BYTES = 2_000_000
+MAX_INFERENCE_SECONDS = 540.0
+AUDIENCE = "https://api.anthropic.com"
+OAUTH_URL = AUDIENCE + "/v1/oauth/token"
+MESSAGES_URL = AUDIENCE + "/v1/messages"
+DEFAULT_MODEL = "claude-haiku-5-5"
+WORKSPACE_SCOPES = {"workspace:inference", "workspace:developer"}
+
+
+class InferenceError(RuntimeError):
+    """Sanitized failure with optional known usage and unknown paid-call count."""
+
+    usage: dict[str, Any] | None = None
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> None:
+        return None
+
+
+def _transport(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    payload: bytes | None,
+    timeout: float,
+) -> tuple[int, Mapping[str, str], bytes]:
+    request = urllib.request.Request(url, data=payload, headers=headers, method=method)
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(
+            request, timeout=timeout
+        ) as response:
+            return (
+                response.status,
+                dict(response.headers),
+                response.read(MAX_RESPONSE_BYTES + 1),
+            )
+    except urllib.error.HTTPError as exc:
+        return exc.code, {}, b""
+    except (OSError, urllib.error.URLError, ValueError):
+        raise InferenceError("Inference transport failed") from None
+
+
+def _unique_pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("Duplicate JSON property")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(value: str) -> Any:
+    raise ValueError("Non-finite JSON number")
+
+
+def _json(raw: bytes | str) -> Any:
+    try:
+        return json.loads(
+            raw, object_pairs_hook=_unique_pairs, parse_constant=_invalid_constant
+        )
+    except (ValueError, UnicodeError, TypeError):
+        raise InferenceError("Invalid structured inference JSON") from None
+
+
+def _wire(value: Any) -> bytes:
+    """Use exactly the encoding sent by the HTTP transport for size accounting."""
+    return json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode()
+
+
+def _credential(value: Any, label: str, maximum: int = 16384) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > maximum
+        or any(ord(c) < 33 or ord(c) > 126 for c in value)
+    ):
+        raise InferenceError(f"Invalid {label}")
+    return value
+
+
+def _tagged_environment(name: str, prefix: str, optional: bool = False) -> str | None:
+    value = os.environ.get(name)
+    if optional and not value:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(
+        prefix + r"[A-Za-z0-9]{8,80}", value
+    ):
+        raise InferenceError(f"Missing or invalid {name}")
+    return value
+
+
+def _identity_url(value: str) -> str:
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        raise InferenceError("Invalid GitHub OIDC request endpoint") from None
+    host = parsed.hostname or ""
+    if (
+        parsed.scheme != "https"
+        or not host.endswith(".actions.githubusercontent.com")
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in {None, 443}
+        or parsed.fragment
+        or not parsed.path
+        or any(ord(c) < 33 for c in value)
+    ):
+        raise InferenceError("Untrusted GitHub OIDC request endpoint")
+    params = [
+        (key, val)
+        for key, val in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+        if key != "audience"
+    ]
+    params.append(("audience", AUDIENCE))
+    return urllib.parse.urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(params), "")
+    )
+
+
+class _Client:
+    def __init__(self, policy: dict[str, Any], request: Transport | None) -> None:
+        self.policy = policy
+        self.request = request or _transport
+        self.deadline = time.monotonic() + MAX_INFERENCE_SECONDS
+        self.usage: dict[str, Any] = {
+            "calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "input_characters": 0,
+            "per_call": [],
+            "unknown_calls": 0,
+        }
+        self._access_token = ""
+        self._expires_at = 0.0
+
+    def _http(
+        self,
+        stage: str,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        data: Any = None,
+    ) -> dict[str, Any]:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise InferenceError("Inference runtime budget exhausted")
+        payload = _wire(data) if data is not None else None
+        try:
+            status, _, raw = self.request(
+                method, url, headers, payload, min(30.0, remaining)
+            )
+        except Exception:
+            raise InferenceError(f"{stage} transport failed") from None
+        if type(status) is not int or not 200 <= status < 300:
+            safe_status = (
+                status if type(status) is int and 100 <= status <= 599 else "invalid"
+            )
+            raise InferenceError(f"{stage} HTTP {safe_status}")
+        if not isinstance(raw, bytes) or len(raw) > MAX_RESPONSE_BYTES:
+            raise InferenceError(f"{stage} response exceeds size budget")
+        value = _json(raw)
+        if not isinstance(value, dict):
+            raise InferenceError(f"Invalid {stage} response")
+        return value
+
+    def _token(self) -> str:
+        if self._access_token and self._expires_at - time.monotonic() > 35:
+            return self._access_token
+        # Request a fresh JWT for every exchange. A replayed JWT jti may be single-use.
+        url = _identity_url(os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL", ""))
+        request_token = _credential(
+            os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+            "GitHub OIDC request credential",
+        )
+        organization = os.environ.get("ANTHROPIC_ORGANIZATION_ID", "")
+        try:
+            uuid.UUID(organization)
+        except (ValueError, AttributeError):
+            raise InferenceError(
+                "Missing or invalid ANTHROPIC_ORGANIZATION_ID"
+            ) from None
+        data: dict[str, Any] = {
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "federation_rule_id": _tagged_environment(
+                "ANTHROPIC_FEDERATION_RULE_ID", "fdrl_"
+            ),
+            "organization_id": organization,
+            "service_account_id": _tagged_environment(
+                "ANTHROPIC_SERVICE_ACCOUNT_ID", "svac_"
+            ),
+        }
+        workspace = _tagged_environment(
+            "ANTHROPIC_WORKSPACE_ID", "wrkspc_", optional=True
+        )
+        if workspace is not None:
+            data["workspace_id"] = workspace
+        scope = os.environ.get("ANTHROPIC_EXPECTED_SCOPE", "workspace:inference")
+        if scope not in WORKSPACE_SCOPES:
+            raise InferenceError("Invalid expected nonadministrative workspace scope")
+        identity = self._http(
+            "GitHub OIDC",
+            "GET",
+            url,
+            {"Authorization": f"Bearer {request_token}", "Accept": "application/json"},
+        )
+        data["assertion"] = _credential(identity.get("value"), "GitHub identity token")
+        acquired = time.monotonic()
+        token = self._http(
+            "Anthropic federation",
+            "POST",
+            OAUTH_URL,
+            {"Content-Type": "application/json"},
+            data,
+        )
+        expires = token.get("expires_in")
+        if (
+            token.get("token_type") != "Bearer"
+            or token.get("scope") != scope
+            or type(expires) is not int
+            or not 60 <= expires <= 600
+        ):
+            raise InferenceError("Unexpected federated token scope or lifetime")
+        access = _credential(token.get("access_token"), "Anthropic access token")
+        if not access.startswith("sk-ant-oat01-"):
+            raise InferenceError("Unexpected Anthropic access token")
+        self._access_token = access
+        self._expires_at = acquired + expires
+        return access
+
+    def prepare(
+        self, mode: str, context: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any], int]:
+        """Bound real wire JSON, pruning only oldest closed comparison reports.
+
+        Active targets and open context are irreducible. Omitted closed reports
+        make comparison coverage explicitly incomplete and cannot be cited by
+        the proposal returned for this call. This pure preparation acquires no
+        credentials and allows known oversized work to fail before paid calls.
+        """
+        bounded = copy.deepcopy(context)
+        system = (
+            Path(__file__).parent
+            / "prompts"
+            / {
+                "classify": "classifier.md",
+                "organize": "organizer.md",
+                "group": "grouping.md",
+            }[mode]
+        ).read_text()
+        if system.startswith("---\n"):
+            system = system.split("---\n", 2)[2]
+        body = {
+            "model": self.policy["model"],
+            "max_tokens": self.policy["limits"]["max_output_tokens"],
+            "system": system,
+            "messages": [
+                {"role": "user", "content": json.dumps(context, ensure_ascii=True)}
+            ],
+            "output_config": {
+                "format": {
+                    "type": "json_schema",
+                    "schema": output_schema(mode, self.policy),
+                }
+            },
+        }
+        while True:
+            body["messages"][0]["content"] = json.dumps(bounded, ensure_ascii=True)
+            characters = len(_wire(body))
+            if characters <= self.policy["limits"]["max_input_chars"]:
+                return body, bounded, characters
+            candidates = bounded.get("candidates", [])
+            closed = [
+                index
+                for index, item in enumerate(candidates)
+                if item.get("state") == "closed"
+            ]
+            if not closed:
+                raise InferenceError(
+                    "Active issue and open context exceed inference input budget"
+                )
+            # REST closed comparisons are newest first; timestamps also keep
+            # trimming deterministic if input order differs. Unknown dates go first.
+            oldest = min(
+                closed,
+                key=lambda index: (
+                    candidates[index].get("updated_at")
+                    if isinstance(candidates[index].get("updated_at"), str)
+                    else "",
+                    -index,
+                ),
+            )
+            candidates.pop(oldest)
+            bounded["completeness"]["closed"] = False
+
+    def message(
+        self, mode: str, context: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if self.usage["calls"] >= self.policy["limits"]["max_calls"]:
+            raise InferenceError("Inference call budget exhausted")
+        body, bounded, characters = self.prepare(mode, context)
+        token = self._token()
+        self.usage["calls"] += 1
+        self.usage["unknown_calls"] += 1
+        self.usage["input_characters"] += characters
+        response = self._http(
+            "Anthropic Messages",
+            "POST",
+            MESSAGES_URL,
+            {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "anthropic-version": "2026-10-21",
+            },
+            body,
+        )
+        # Capture bounded reported usage before refusal/content/proposal checks.
+        # A paid response that later fails validation still contributes to cost.
+        usage = response.get("usage")
+        if not isinstance(usage, dict):
+            raise InferenceError("Missing Anthropic usage metrics")
+        call_usage: dict[str, int] = {}
+        for key, maximum in (
+            ("input_tokens", 2_000_000),
+            ("output_tokens", self.policy["limits"]["max_output_tokens"]),
+        ):
+            value = usage.get(key)
+            if type(value) is not int or not 0 <= value <= maximum:
+                raise InferenceError("Invalid Anthropic usage metrics")
+            call_usage[key] = value
+        for key, value in call_usage.items():
+            self.usage[key] += value
+        self.usage["per_call"].append(call_usage)
+        self.usage["unknown_calls"] -= 1
+        content = response.get("content")
+        if response.get("stop_reason") != "end_turn" or not isinstance(content, list):
+            raise InferenceError(
+                "Anthropic response is refused, incomplete or unsupported"
+            )
+        texts: list[str] = []
+        for block in content:
+            if not isinstance(block, dict) or not isinstance(block.get("type"), str):
+                raise InferenceError("Unsupported Anthropic content block")
+            if block["type"] in {"thinking", "redacted_thinking"}:
+                # These opaque blocks are never logged, persisted or returned.
+                continue
+            if block["type"] != "text" or not isinstance(block.get("text"), str):
+                raise InferenceError("Unsupported Anthropic content block")
+            texts.append(block["text"])
+        if len(texts) != 1:
+            raise InferenceError(
+                "Anthropic response requires exactly one JSON text block"
+            )
+        output = _json(texts[0])
+        if not isinstance(output, dict):
+            raise InferenceError("Structured proposal must be an object")
+        return output, bounded
+
+
+def _complete(issue: dict[str, Any], policy: dict[str, Any]) -> bool:
+    return (
+        policy["enabled"]
+        and all(
+            issue["complete"].get(k) is True
+            for k in ("content", "comments", "events", "hierarchy")
+        )
+        and policy["hold_label"] not in issue["labels"]
+    )
+
+
+def _view(issue: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value
+        for key, value in issue.items()
+        if key not in {"fingerprint", "event_watermark"}
+    }
+
+
+def _classifier_context(
+    issue: dict[str, Any], policy: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "types": policy["types"],
+        "labels": {key: policy["labels"][key] for key in policy["classifier_labels"]},
+        "target": _view(issue),
+    }
+
+
+def _organizer_context(
+    issue: dict[str, Any], snapshot: dict[str, Any], policy: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "priority_rubric": policy["priority_labels"],
+        "bot_login": policy["bot_login"],
+        "target": _view(issue),
+        "classification_is_projection": True,
+        "candidates": snapshot["candidates"],
+        "completeness": snapshot["completeness"],
+    }
+
+
+def _comparison_scope(
+    snapshot: dict[str, Any], context: dict[str, Any]
+) -> dict[str, Any]:
+    """Validate link evidence against what this model call actually received."""
+    return {
+        **snapshot,
+        "candidates": context["candidates"],
+        "completeness": context["completeness"],
+    }
+
+
+def infer(
+    snapshot: dict[str, Any], policy: dict[str, Any], request: Transport | None = None
+) -> dict[str, Any]:
+    """Infer proposals only; never mutate GitHub, emit raw content or expose tokens.
+
+    Callers filter unchanged completed event/catchup work through writer's strict
+    eligibility helper first. Explicit group mode retains complete member context.
+    Catchup never implies grouping: weekly/manual grouping is an explicit mode.
+    Runtime is capped to nine minutes, requests to 30 seconds, and configured
+    call/character/output budgets apply per request with bounded aggregate usage.
+    Failures expose numeric-only error.usage; unknown_calls identifies attempts
+    lacking valid API usage and must be reported as unknown cost, not free.
+    """
+    policy = validate_policy(policy)
+    client = _Client(policy, request)
+    try:
+        validate_snapshot(snapshot, policy)
+        return _infer(snapshot, policy, client)
+    except (InferenceError, ProposalError) as error:
+        # Metrics are numeric-only and defensively copied; provider content,
+        # credentials and discarded thinking cannot escape through this field.
+        error.usage = copy.deepcopy(client.usage)
+        raise
+
+
+def _infer(
+    snapshot: dict[str, Any], policy: dict[str, Any], client: _Client
+) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "version": 1,
+        "repository": snapshot["repository"],
+        "policy_hash": snapshot["policy_hash"],
+        "mode": snapshot["mode"],
+        "decisions": [],
+        "groups": [],
+        "usage": {
+            "calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "input_characters": 0,
+            "per_call": [],
+            "unknown_calls": 0,
+        },
+        "grouping": {"status": "not_requested", "checked_at": snapshot["generated_at"]},
+    }
+    if snapshot["mode"] != "group":
+        # The existing issue/open comparison context is already known. Reject
+        # irreducibly oversized later-stage work before acquiring credentials.
+        for issue in snapshot["targets"]:
+            if _complete(issue, policy):
+                client.prepare("classify", _classifier_context(issue, policy))
+                client.prepare("organize", _organizer_context(issue, snapshot, policy))
+    if snapshot["mode"] == "group":
+        result["grouping"]["status"] = "skipped"
+        targets = [i for i in snapshot["targets"] if _complete(i, policy)]
+        if snapshot["targets"] and len(targets) != len(snapshot["targets"]):
+            result["grouping"]["status"] = "incomplete"
+        if len(targets) >= policy["limits"]["min_group_size"]:
+            proposal, context = client.message(
+                "group",
+                {
+                    "policy": {
+                        "min_group_size": policy["limits"]["min_group_size"],
+                        "max_groups": policy["limits"]["max_groups"],
+                    },
+                    "targets": [_view(i) for i in targets],
+                    "candidates": snapshot["candidates"],
+                    "completeness": snapshot["completeness"],
+                },
+            )
+            if set(proposal) != {"groups"}:
+                raise ProposalError("Unknown or missing grouping response fields")
+            result["groups"] = validate_groups(
+                proposal["groups"], _comparison_scope(snapshot, context), policy
+            )
+            result["grouping"]["status"] = "analyzed"
+    else:
+        for issue in snapshot["targets"]:
+            if not _complete(issue, policy):
+                classification: dict[str, Any] = {
+                    "abstain": True,
+                    "type": None,
+                    "labels": [],
+                    "rationale": "Manual hold or incomplete collected evidence requires review.",
+                    "evidence": [],
+                }
+                result["decisions"].append(
+                    {
+                        "issue": issue["number"],
+                        "classifier": classification,
+                        "organizer": None,
+                    }
+                )
+                continue
+            proposal, _ = client.message("classify", _classifier_context(issue, policy))
+            classification = validate_classifier(proposal, issue, policy)
+            organization = None
+            if not classification["abstain"]:
+                projected = copy.deepcopy(issue)
+                projected["type"] = classification["type"]
+                projected["labels"] = sorted(
+                    (
+                        set(issue["labels"])
+                        - set(policy["classifier_labels"])
+                        - {policy["triage_label"]}
+                    )
+                    | set(classification["labels"])
+                )
+                proposal, context = client.message(
+                    "organize", _organizer_context(projected, snapshot, policy)
+                )
+                organization = validate_organizer(
+                    proposal, issue, _comparison_scope(snapshot, context), policy
+                )
+            result["decisions"].append(
+                {
+                    "issue": issue["number"],
+                    "classifier": classification,
+                    "organizer": organization,
+                }
+            )
+    result["usage"] = client.usage
+    return validate_bundle(result, snapshot, policy)

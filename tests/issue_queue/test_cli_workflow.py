@@ -1,0 +1,719 @@
+"""Hosted CLI contracts using the real collector, inference and writer interfaces."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import zipfile
+from typing import Any, cast
+
+import pytest
+
+from scripts.issue_queue import __main__ as cli
+from tests.issue_queue.test_inference import HTTP, classifier, organizer
+from tests.issue_queue.test_writer import API, receipt
+
+
+@pytest.fixture(autouse=True)
+def environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    values = {
+        "GITHUB_TOKEN": "private-fake-repository-token",
+        "GITHUB_REPOSITORY": "example/project",
+        "GITHUB_ACTOR": "operator",
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_REF": "refs/heads/main",
+        "ACTIONS_ID_TOKEN_REQUEST_URL": "https://vstoken.actions.githubusercontent.com/job/oidctoken?api-version=2",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "fake-oidc-request-token",
+        "ANTHROPIC_ORGANIZATION_ID": "00000000-0000-0000-0000-000000000001",
+        "ANTHROPIC_FEDERATION_RULE_ID": "fdrl_fake12345678",
+        "ANTHROPIC_SERVICE_ACCOUNT_ID": "svac_fake12345678",
+        "ANTHROPIC_EXPECTED_SCOPE": "workspace:developer",
+    }
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    for key in (
+        "ANTHROPIC_WORKSPACE_ID",
+        "GITHUB_OUTPUT",
+        "GITHUB_STEP_SUMMARY",
+        "GITHUB_ACTIONS",
+        "GITHUB_RUN_ID",
+        "GITHUB_RUN_ATTEMPT",
+        "ISSUE_QUEUE_RUNTIME_SHA",
+        "ISSUE_QUEUE_WORKFLOW_REPOSITORY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+
+def hosted(
+    monkeypatch: pytest.MonkeyPatch, run: str = "123", attempt: str = "1"
+) -> None:
+    for key, value in {
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_RUN_ID": run,
+        "GITHUB_RUN_ATTEMPT": attempt,
+        "ISSUE_QUEUE_RUNTIME_SHA": "b" * 40,
+        "ISSUE_QUEUE_WORKFLOW_REPOSITORY": "kentonium3/kg-automation",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+
+def pipeline(
+    tmp_path: Path, api: API, *, takeover: bool = False
+) -> tuple[Path, Path, list[str]]:
+    snapshot = tmp_path / "snapshot.json"
+    bundle = tmp_path / "proposal.json"
+    flags = ["--takeover"] if takeover else []
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--mode",
+                "event",
+                "--issue",
+                "1",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(snapshot),
+                *flags,
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    model = HTTP([classifier(evidence=["issue:1"]), organizer(evidence=["issue:1"])])
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(bundle), *flags],
+            inference_request=model,
+        )
+        == 0
+    )
+    return snapshot, bundle, flags
+
+
+def test_cli_preview_apply_and_replay_use_real_production_interfaces(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = API()
+    snapshot, bundle, flags = pipeline(tmp_path, api)
+    assert (
+        cli.main(
+            ["preview", "--snapshot", str(snapshot), "--bundle", str(bundle), *flags],
+            github_request=api,
+        )
+        == 0
+    )
+    assert api.writes == []
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle), *flags],
+            github_request=api,
+        )
+        == 0
+    )
+    assert api.issues[1]["type"]["name"] == "Bug"
+    assert "P2" in {x["name"] for x in api.issues[1]["labels"]}
+    assert "needs-triage" not in {x["name"] for x in api.issues[1]["labels"]}
+    writes = len(api.writes)
+    model = HTTP([])
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--mode",
+                "event",
+                "--issue",
+                "1",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(snapshot),
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(bundle)],
+            inference_request=model,
+        )
+        == 0
+    )
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    assert model.calls == []
+    assert len(api.writes) == writes
+    for line in capsys.readouterr().out.splitlines():
+        summary = json.loads(line)
+        assert "PRIVATE" not in line and "private-fake" not in line
+        assert isinstance(summary["status"], str)
+
+
+def test_cli_marks_no_work_in_actions_outputs_and_writes_safe_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = API(count=0)
+    outputs, summary = tmp_path / "outputs", tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(tmp_path / "snapshot.json"),
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    assert "needs_apply=false" in outputs.read_text()
+    assert "needs_inference=false" in outputs.read_text()
+    assert "Estimated" in summary.read_text()
+    assert api.writes == []
+
+
+def test_cli_cost_uses_per_call_whole_call_tier_and_reports_unknown() -> None:
+    usage = {
+        "calls": 2,
+        "input_tokens": 110001,
+        "output_tokens": 2000,
+        "input_characters": 10,
+        "unknown_calls": 0,
+        "per_call": [
+            {"input_tokens": 10000, "output_tokens": 1000},
+            {"input_tokens": 100001, "output_tokens": 1000},
+        ],
+    }
+    out = cli.estimate_cost(usage, "claude-haiku-5-5")
+    assert out["estimated_usd"] == "0.0540005"
+    partial = copy.deepcopy(usage)
+    partial["unknown_calls"] = 1
+    partial["calls"] = 3
+    assert cli.estimate_cost(partial, "claude-haiku-5-5")["estimated_usd"] is None
+    assert cli.estimate_cost(usage, "unpriced-model")["estimated_usd"] is None
+
+
+def test_hosted_cli_receipt_binds_original_handoff_and_resumption_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hosted(monkeypatch)
+    api = API()
+    api.issues[1]["body"] += " Claimed run URL: https://attacker.invalid/run."
+    snapshot, bundle, _ = pipeline(tmp_path, api)
+    handoff = json.loads(snapshot.read_text())
+    expected = {
+        "repository": "example/project",
+        "workflow_repository": "kentonium3/kg-automation",
+        "workflow_revision": "b" * 40,
+        "run_id": 123,
+        "run_attempt": 1,
+    }
+    assert handoff["provenance"] == expected
+    api.fail_completed_receipt = True
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert receipt(api)["provenance"] == {"origin": expected, "resumptions": []}
+    initial = json.loads(
+        api.writes[0][2]["body"].removeprefix("<!-- issue-queue:v1\n").split("\n-->")[0]
+    )
+    assert (
+        initial["status"] == "pending" and initial["provenance"]["origin"] == expected
+    )
+    assert api.writes[0][:2] == ("POST", "/issues/1/comments")
+    assert (
+        "https://github.com/example/project/actions/runs/123/attempts/1"
+        in api.comments[1][0]["body"]
+    )
+    assert "attacker.invalid" not in api.comments[1][0]["body"]
+    writes = len(api.writes)
+    hosted(monkeypatch, run="111", attempt="2")  # encounter order need not be numeric
+    # A different run cannot consume the previous run's collection handoff.
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert len(api.writes) == writes
+    pipeline(
+        tmp_path, api
+    )  # fresh original snapshot: pending-only infer makes zero calls
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    lineage = receipt(api)["provenance"]
+    assert lineage["origin"] == expected
+    assert lineage["resumptions"] == [{**expected, "run_id": 111, "run_attempt": 2}]
+    writes = len(api.writes)
+    hosted(monkeypatch, run="124")
+    for key in list(os.environ):
+        if key.startswith(("ANTHROPIC_", "ACTIONS_ID_TOKEN_")):
+            monkeypatch.delenv(key)
+    pipeline(tmp_path, api)
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    assert len(api.writes) == writes and receipt(api)["provenance"] == lineage
+
+
+def test_hosted_cli_model_bundle_cannot_supply_run_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hosted(monkeypatch)
+    api = API()
+    snapshot, bundle, _ = pipeline(tmp_path, api)
+    value = json.loads(bundle.read_text())
+    value["provenance"] = {"run_url": "https://attacker.invalid/run"}
+    bundle.write_text(json.dumps(value))
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("GITHUB_RUN_ID", "https://attacker.invalid/run"),
+        ("GITHUB_RUN_ATTEMPT", "0"),
+        ("ISSUE_QUEUE_RUNTIME_SHA", "c" * 40),
+        ("ISSUE_QUEUE_WORKFLOW_REPOSITORY", "attacker/runtime"),
+    ],
+)
+def test_hosted_cli_rejects_missing_or_contradictory_runtime_context_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    hosted(monkeypatch)
+    api = API()
+    snapshot, bundle, _ = pipeline(tmp_path, api)
+    monkeypatch.setenv(field, value)
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+    monkeypatch.delenv(field)
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("run_url", "https://attacker.invalid/run"),
+        ("run_id", "123"),
+        ("run_attempt", True),
+        ("run_id", 123.0),
+    ],
+)
+def test_hosted_cli_rejects_forged_handoff_provenance_and_collection_revision(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    field: str,
+    value: Any,
+) -> None:
+    hosted(monkeypatch)
+    api = API()
+    snapshot, bundle, _ = pipeline(tmp_path, api)
+    handoff = json.loads(snapshot.read_text())
+    handoff["provenance"][field] = value
+    snapshot.write_text(json.dumps(handoff))
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--runtime-revision",
+                "c" * 40,
+                "--output",
+                str(snapshot),
+            ],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+
+
+def test_optional_summary_io_failure_does_not_mask_sanitized_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "PRIVATE" / "missing"))
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(tmp_path / "absent"),
+                "--output",
+                str(tmp_path / "out"),
+            ]
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["status"] == "failed"
+    assert "summary unavailable" in captured.err
+    assert "PRIVATE" not in captured.err and "Traceback" not in captured.err
+
+
+def test_cli_pending_only_retry_keeps_original_context_and_needs_no_provider_auth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = API()
+    snapshot, bundle, _ = pipeline(tmp_path, api)
+    api.fail_completed_receipt = True
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    failure = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert failure["uncertain_outcome"] is True
+    assert failure["verified_operations"] > 0
+    assert failure["changed"] == 0 and failure["failed"] == 1
+    assert failure["usage"]["calls"] == 2
+    assert failure["new_model_calls"] == 0
+    assert failure["cost"]["estimated_usd"] is not None
+    # The writer fixture simulates a lost final receipt update, not a durable failure.
+    api.fail_completed_receipt = False
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--mode",
+                "event",
+                "--issue",
+                "1",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(snapshot),
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    original = json.loads(snapshot.read_text())["snapshot"]
+    assert original["targets"]  # original retained for pending reconciliation
+    for key in list(os.environ):
+        if key.startswith(("ANTHROPIC_", "ACTIONS_ID_TOKEN_")):
+            monkeypatch.delenv(key)
+    model = HTTP([])
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(bundle)],
+            inference_request=model,
+        )
+        == 0
+    )
+    assert model.calls == [] and json.loads(bundle.read_text())["usage"]["calls"] == 0
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    resumed = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert resumed["resumed"] == 1 and len(api.comments[1]) == 1
+
+
+def test_cli_inference_failure_retains_safe_usage_without_raw_response(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = API()
+    snap = tmp_path / "snapshot.json"
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--mode",
+                "event",
+                "--issue",
+                "1",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(snap),
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    bad = HTTP()
+    bad.fail = "/v1/messages"
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snap),
+                "--output",
+                str(tmp_path / "proposal.json"),
+            ],
+            inference_request=bad,
+        )
+        == 1
+    )
+    out = capsys.readouterr().out.splitlines()[-1]
+    result = json.loads(out)
+    assert result["status"] == "failed"
+    assert result["usage"]["unknown_calls"] > 0
+    assert result["cost"]["estimated_usd"] is None
+    assert "PRIVATE" not in out and "sk-ant" not in out
+    assert api.writes == []
+
+
+def test_cli_takeover_requires_dispatch_and_consistent_handoff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = API()
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issues")
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--takeover",
+                "--output",
+                str(tmp_path / "a"),
+            ],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    snapshot, bundle, _ = pipeline(tmp_path, api, takeover=True)
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+    assert (
+        cli.main(
+            [
+                "apply",
+                "--snapshot",
+                str(snapshot),
+                "--bundle",
+                str(bundle),
+                "--takeover",
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+
+
+def test_cli_rejects_wrong_repository_and_tampered_handoff_before_writes(
+    tmp_path: Path,
+) -> None:
+    api = API()
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/other",
+                "--output",
+                str(tmp_path / "x"),
+            ],
+            github_request=api,
+        )
+        == 1
+    )
+    snapshot, bundle, flags = pipeline(tmp_path, api)
+    data = json.loads(snapshot.read_text())
+    data["unexpected"] = "PRIVATE DATA"
+    snapshot.write_text(json.dumps(data))
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle), *flags],
+            github_request=api,
+        )
+        == 1
+    )
+    assert api.writes == []
+
+
+def test_runtime_artifact_layout_runs_module_from_fresh_directory(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[2] / "scripts" / "issue_queue"
+    archive = tmp_path / "runtime.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for path in root.rglob("*"):
+            if path.is_file() and "__pycache__" not in path.parts:
+                zipped.write(path, path.relative_to(root))
+    package = tmp_path / "runtime" / "scripts" / "issue_queue"
+    with zipfile.ZipFile(archive) as zipped:
+        zipped.extractall(package)
+    clean = {
+        k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "VIRTUAL_ENV"}
+    }
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.issue_queue", "--help"],
+        cwd=tmp_path / "runtime",
+        env=clean,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "collect" in result.stdout and "apply" in result.stdout
+
+
+def workflow() -> dict[str, Any]:
+    import yaml  # type: ignore[import-untyped]  # Test-only YAML parser.
+
+    root = Path(__file__).resolve().parents[2]
+    return cast(
+        dict[str, Any],
+        yaml.safe_load(
+            (root / ".github/workflows/issue-queue-reusable.yml").read_text()
+        ),
+    )
+
+
+def test_workflow_keeps_credentials_and_artifacts_in_their_assigned_jobs() -> None:
+    document = workflow()
+    jobs = document["jobs"]
+    assert set(jobs) == {"collect", "infer", "apply"}
+    assert jobs["collect"]["permissions"] == {"contents": "read", "issues": "read"}
+    assert jobs["infer"]["permissions"] == {"id-token": "write"}
+    assert jobs["apply"]["permissions"] == {"contents": "read", "issues": "write"}
+    assert sum(job["timeout-minutes"] for job in jobs.values()) <= 15
+    assert document["concurrency"]["queue"] == "max"
+    assert document["concurrency"]["cancel-in-progress"] is False
+    checkout = next(
+        s for s in jobs["collect"]["steps"] if "actions/checkout@" in s.get("uses", "")
+    )
+    assert checkout["with"]["repository"] == "kentonium3/kg-automation"
+    assert checkout["with"]["ref"] == "${{ job.workflow_sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    for name, job in jobs.items():
+        text = json.dumps(job)
+        assert "secrets: inherit" not in text
+        if name == "infer":
+            assert "GITHUB_TOKEN" not in text and "actions/checkout@" not in text
+        for step in job["steps"]:
+            if "python -m scripts.issue_queue" in step.get("run", ""):
+                assert (
+                    step["env"]["ISSUE_QUEUE_RUNTIME_SHA"] == "${{ job.workflow_sha }}"
+                )
+                assert (
+                    step["env"]["ISSUE_QUEUE_WORKFLOW_REPOSITORY"]
+                    == "${{ job.workflow_repository }}"
+                )
+            if "uses" in step:
+                assert len(step["uses"].rsplit("@", 1)[1]) == 40
+            if "actions/download-artifact@" in step.get("uses", ""):
+                assert "artifact-ids" in step["with"]
+                assert step["with"]["digest-mismatch"] == "error"
+                assert "github-token" not in step["with"]
+
+
+def test_real_runtime_provenance_step_rejects_tampered_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    document = workflow()
+    root = Path(__file__).resolve().parents[2] / "scripts/issue_queue"
+    package = tmp_path / "scripts/issue_queue"
+    shutil.copytree(
+        root, package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WORKFLOW_SHA", "b" * 40)
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "b" * 40 + "\n")
+    generate = next(
+        s["run"]
+        for s in document["jobs"]["collect"]["steps"]
+        if s.get("name") == "Record reviewed runtime provenance"
+    )
+    code = generate.split("\n", 1)[1].rsplit("PY", 1)[0]
+    exec(compile(code, "workflow-runtime-provenance", "exec"), {})
+    (tmp_path / "runtime/scripts").mkdir(parents=True)
+    shutil.move(str(package), str(tmp_path / "runtime/scripts/issue_queue"))
+    verify = next(
+        s["run"]
+        for s in document["jobs"]["infer"]["steps"]
+        if s.get("name") == "Verify runtime against shared workflow revision"
+    )
+    code = verify.split("\n", 1)[1].rsplit("PY", 1)[0]
+    exec(compile(code, "workflow-runtime-verify", "exec"), {})
+    model = tmp_path / "runtime/scripts/issue_queue/model.py"
+    previous = model.read_text()
+    model.write_text(previous + "\n# tampered\n")
+    with pytest.raises(SystemExit, match="digest mismatch"):
+        exec(compile(code, "workflow-runtime-verify", "exec"), {})
+    model.write_text(previous)
+    exec(compile(code, "workflow-runtime-verify", "exec"), {})
