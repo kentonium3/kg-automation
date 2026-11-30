@@ -1,0 +1,49 @@
+{
+  "mission_slug": "queue-auth-diagnostics-01M8QCT3",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Fixed OIDC/federation/Messages and token-field diagnostic categories are emitted on failure",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py; tests/issue_queue/test_inference.py; 263 total tests pass, independent46focused pass",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T23:52:34.425876+00:00",
+      "notes": "Evidence recorded after independent WP approval; hosted retry not yet performed"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Unknown diagnostic values are generic and provider/exception content never reaches stdout stderr or step summary",
+      "proof_type": "automated_test",
+      "evidence": "CLI adversarial sentinel tests, mutable/unhashable/bool/out-of-range fields; independentreview approved",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T23:52:40.068874+00:00",
+      "notes": "Evidence recorded after independent WP approval; hosted retry not yet performed"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Auth acceptance predicates and paid/unknown-call usage accounting are preserved, including parser exhaustion",
+      "proof_type": "automated_test",
+      "evidence": "263tests; paired valid fixture plus preauth/postMessages failures and independent auth-equivalence review",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T23:52:46.139201+00:00",
+      "notes": "Evidence recorded after independent WP approval; hosted retry not yet performed"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "CLI runbook and architecture document safe categories and exact immutable pin rollout",
+      "proof_type": "code_review",
+      "evidence": "scripts/issue_queue/README.md; docs/runbooks/issue-queue-agents.md; architecture JSON/narrative; independentreview approved. Live retry remains externally gated on exact published SHA claim, parent #1158.",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-11-30T23:52:52.035431+00:00",
+      "notes": "Evidence recorded after independent WP approval; hosted retry not yet performed"
+    }
+  ],
+  "negative_invariants": []
+}

@@ -14,8 +14,149 @@ from typing import Any, cast
 import pytest
 
 from scripts.issue_queue import __main__ as cli
+from scripts.issue_queue.model import InferenceError
 from tests.issue_queue.test_inference import HTTP, classifier, organizer
 from tests.issue_queue.test_writer import API, group, receipt
+
+
+@pytest.mark.parametrize("stage", ["oidc", "federation", "messages"])
+@pytest.mark.parametrize(
+    "failure",
+    ["http", "transport", "json", "duplicate-json", "deep-json", "oversize", "object"],
+)
+def test_inference_diagnostics_preserve_confidentiality_and_accounting(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stage: str,
+    failure: str,
+) -> None:
+    api = API()
+    snapshot, _, _ = pipeline(tmp_path, api)  # Same-fixture success control.
+    capsys.readouterr()
+    summary_path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
+    sentinel = "CANARY_PRIVATE_credential_body_header_exception"
+    endpoints = {
+        "oidc": ".actions.githubusercontent.com/",
+        "federation": "/v1/oauth/token",
+        "messages": "/v1/messages",
+    }
+
+    class Failed(HTTP):
+        def __call__(
+            self,
+            method: str,
+            url: str,
+            headers: dict[str, str],
+            payload: bytes | None,
+            timeout: float,
+        ) -> tuple[int, dict[str, str], bytes]:
+            if endpoints[stage] not in url:
+                return super().__call__(method, url, headers, payload, timeout)
+            if failure == "transport":
+                raise RuntimeError(sentinel)
+            raw = {
+                "http": json.dumps({"error": sentinel}).encode(),
+                "json": ("{" + sentinel).encode(),
+                "duplicate-json": json.dumps({"secret": sentinel})[:-1].encode()
+                + b',"secret":"duplicate"}',
+                "deep-json": b"[" * 100000 + b"0" + b"]" * 100000,
+                "oversize": (sentinel + "x" * 2_000_001).encode(),
+                "object": json.dumps([sentinel]).encode(),
+            }[failure]
+            return 401 if failure == "http" else 200, {"Private": sentinel}, raw
+
+    output = tmp_path / "failed-proposal.json"
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(output)],
+            inference_request=Failed(),
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    suffix = {
+        "http": "http_failed",
+        "transport": "transport_failed",
+        "json": "response_json_invalid",
+        "duplicate-json": "response_json_invalid",
+        "deep-json": "response_json_invalid",
+        "oversize": "response_too_large",
+        "object": "response_invalid",
+    }[failure]
+    assert result["error_code"] == f"{stage}_{suffix}"
+    assert result["error_stage"] == stage
+    if failure == "http":
+        assert result["http_status"] == 401
+    else:
+        assert "http_status" not in result
+    calls = int(stage == "messages")
+    assert result["new_model_calls"] == result["usage"]["calls"] == calls
+    assert result["usage"]["unknown_calls"] == calls
+    assert result["cost"]["estimated_usd"] == (None if calls else "0")
+    assert not output.exists()
+    assert api.writes == []
+    summary = summary_path.read_text()
+    assert result["error_code"] in summary and f"stage: {stage}" in summary
+    for surface in (captured.out, captured.err, summary):
+        assert sentinel not in surface and "Traceback" not in surface
+        assert "sk-ant-oat01-fixture" not in surface
+        assert "https://api.anthropic.com/v1/oauth/token" not in surface
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "expected_code", "expected_status"),
+    [
+        ("PRIVATE_CODE", 401, "inference_failed", None),
+        (["PRIVATE_CODE"], 401, "inference_failed", None),
+        (None, 401, "inference_failed", None),
+        ("federation_http_failed", True, "federation_http_failed", None),
+        ("federation_http_failed", 600, "federation_http_failed", None),
+        ("federation_http_failed", "401", "federation_http_failed", None),
+        ("federation_http_failed", 401, "federation_http_failed", 401),
+        ("federation_scope_invalid", 401, "federation_scope_invalid", None),
+    ],
+)
+def test_cli_revalidates_mutable_diagnostics_at_emission(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    code: Any,
+    status: Any,
+    expected_code: str,
+    expected_status: int | None,
+) -> None:
+    snapshot, _, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    summary_path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
+    error = InferenceError("CANARY_PRIVATE_EXCEPTION")
+    error.__dict__.update(
+        diagnostic_code=code, http_status=status, error_stage="CANARY_PRIVATE_STAGE"
+    )
+
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(cli, "infer", fail)
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(tmp_path / "unused")]
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["error_code"] == expected_code
+    assert result["error_stage"] == (
+        "inference" if expected_code == "inference_failed" else "federation"
+    )
+    assert result.get("http_status") == expected_status
+    assert ("http_status" in result) == (expected_status is not None)
+    for surface in (captured.out, captured.err, summary_path.read_text()):
+        assert "CANARY_PRIVATE" not in surface and "PRIVATE_CODE" not in surface
 
 
 @pytest.fixture(autouse=True)

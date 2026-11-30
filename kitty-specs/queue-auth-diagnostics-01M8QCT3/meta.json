@@ -1,0 +1,44 @@
+{
+  "accept_commit": "0585e472b78d1a9f90ffd155b1d27673f21def3d",
+  "acceptance_history": [
+    {
+      "accept_commit": "0585e472b78d1a9f90ffd155b1d27673f21def3d",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T23:53:02.122086+00:00",
+      "accepted_by": "codex",
+      "accepted_from_commit": "e2b28fd55e23226c7cf96afc243b3cff54775c4d"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T23:53:02.122086+00:00",
+  "accepted_by": "codex",
+  "accepted_from_commit": "e2b28fd55e23226c7cf96afc243b3cff54775c4d",
+  "create_return_branch": "codex/queue-auth-diagnostics",
+  "created_at": "2026-11-30T23:32:00.421884+00:00",
+  "flattened": false,
+  "friendly_name": "Safe queue authentication diagnostics",
+  "mid8": "01M8QCT3",
+  "mission_base_sha": "06988c17b76ed0173ee0f0888549d38e3b72795e",
+  "mission_branch": "kitty/mission-queue-auth-diagnostics-01M8QCT3",
+  "mission_id": "01M8QCT3RG06273BDJZB3D4THZ",
+  "mission_number": 129,
+  "mission_slug": "queue-auth-diagnostics-01M8QCT3",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "User approved sanitized error diagnostics and retry after run 46536792690 failed before any model calls. Preserve authentication checks, confidentiality and usage accounting.",
+  "purpose_tldr": "Expose fixed diagnostic codes for the blocked public queue pilot",
+  "slug": "queue-auth-diagnostics-01M8QCT3",
+  "status_phase": "1",
+  "target_branch": "codex/queue-auth-diagnostics",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 1,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 1
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

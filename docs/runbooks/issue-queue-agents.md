@@ -135,6 +135,27 @@ API ambiguity or stale state is a failure requiring review; it is not a complete
 classification. The runtime checks live state and authenticates receipt ownership
 before writes. Ordinary retries reconcile matching pending intents where safe.
 
+### Diagnose inference acquisition failures
+
+Read the fixed `error_code`, derived `error_stage` and optional integer
+`http_status` in the aggregate log or step summary. The
+[CLI diagnostic table](../../scripts/issue_queue/README.md) lists the finite
+categories. An HTTP rejection, a returned-token validation failure and invalid
+local configuration are separate categories; none alone proves the underlying
+provider cause. Unknown errors remain `inference_failed`. Never enable raw HTTP
+or exception logging to investigate: URLs, bodies, headers and token values are
+deliberately excluded. Preserve the failed run and its numeric usage before
+retrying. Malformed/deeply nested JSON also fails through this sanitized path.
+
+When publishing a diagnostics/runtime revision, update the caller to its exact
+reviewed shared commit and replace only that SHA in the provider rule's exact
+`job_workflow_ref` claim. The previous pinned rule cannot authorize a different
+workflow SHA. Keep repository/owner IDs, default-branch claims, dedicated workspace,
+scope and token lifetime restrictions intact. After the operator confirms the
+saved pin, dispatch one default-branch manual preview with `apply_changes: false`.
+Do not claim authentication or full pilot success from local fixtures. The original
+public preview failed before any Messages calls; its specific cause was unverified.
+
 ## Interrupted or ambiguous writes
 
 1. Pause new execution by disabling the caller workflow (or set policy

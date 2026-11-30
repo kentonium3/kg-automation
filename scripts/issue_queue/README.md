@@ -60,6 +60,32 @@ the command did not complete; errors retain safe counters and usage when known.
 model call, dated, and distinguish unknown usage. Apply/preview repeat the bundle
 usage for traceability; add only `new_model_calls` across jobs when counting calls.
 
+Inference failures also emit fixed `error_code` and `error_stage` values. An
+integer `http_status` (100–599) is included only for an HTTP failure. Stage is
+derived from the code allowlist. Unknown codes become `inference_failed` /
+`inference` without HTTP status; invalid status is omitted while a known code
+and its derived stage are retained. No exception message,
+traceback, endpoint URL, header, token value or provider body is logged.
+
+| Fixed diagnostic code | Stage / interpretation |
+|---|---|
+| `oidc_endpoint_invalid`, `oidc_request_credential_invalid`, `oidc_identity_invalid` | `oidc`: endpoint, runner request credential or returned identity credential validation failed |
+| `federation_config_invalid` | `federation`: a required local federation identifier or expected scope is invalid |
+| `federation_token_type_invalid`, `federation_scope_invalid`, `federation_lifetime_invalid` | `federation`: returned token type, exact scope or 60–600 second lifetime was rejected |
+| `federation_access_credential_invalid`, `federation_access_prefix_invalid` | `federation`: returned access credential or required prefix was rejected |
+| `{oidc,federation,messages}_transport_failed` | Corresponding stage: request transport failed |
+| `{oidc,federation,messages}_http_failed` | Corresponding stage: non-success/invalid HTTP status; bounded valid status included when known |
+| `{oidc,federation,messages}_response_too_large` | Corresponding stage: response exceeded byte/type boundary |
+| `{oidc,federation,messages}_response_json_invalid` | Corresponding stage: malformed, duplicate-key, invalid encoding or deeply nested JSON |
+| `{oidc,federation,messages}_response_invalid` | Corresponding stage: decoded response was not an object |
+| `messages_proposal_json_invalid` | `messages`: the returned structured proposal text was invalid JSON |
+| `inference_failed` | `inference`: no more specific trusted diagnostic is available |
+
+These diagnostics do not establish a provider root cause or relax authentication.
+Parser nesting exhaustion follows the same sanitized failure/accounting path as
+other invalid JSON. A Messages request without valid usage remains an unknown
+paid call; an authentication failure before Messages reports zero model calls.
+
 Development checks:
 
 ```sh
