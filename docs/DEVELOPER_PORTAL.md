@@ -4,7 +4,7 @@ doc_type: index
 status: approved
 owners: [kgale]
 audience: agents_and_humans
-last_validated: 2026-05-26
+last_validated: 2026-11-30
 version: "1.0"
 ---
 
@@ -32,6 +32,11 @@ has no memory tree of its own, so that runbook is the handoff.
 ---
 
 ## Quick-Start Onboarding
+
+For cross-repository issue administration, start with the
+[issue queue runbook](runbooks/issue-queue-agents.md), then the
+[hosted architecture](design/architecture/issue-queue-agents.md) and
+[CLI reference](../scripts/issue_queue/README.md). Live enrollment is canary-gated.
 
 Pick the path that matches what you're about to do. Each path lists files to
 read in order; the goal is to reach your first task-relevant decision in as
@@ -226,6 +231,7 @@ local validation and CI.
 
 ### Unclassified
 - [Agent prompt sync — operator runbook](<./runbooks/agent-prompt-sync-ops.md>) — missing `audience:` frontmatter
+- [Issue queue agents operations](<./runbooks/issue-queue-agents.md>) — missing `audience:` frontmatter
 - [Spec-Kitty Bug Reporting (SUPERSEDED — pointer)](<./runbooks/spec-kitty-bug-reporting.md>) — missing `audience:` frontmatter
 - [Spec-Kitty Per-Repo Upgrade (DEPRECATED — pointer)](<./runbooks/spec-kitty-per-repo-upgrade.md>) — missing `audience:` frontmatter
 - [Spec-Kitty Workflow-Fault Detour Protocol (SUPERSEDED — pointer)](<./runbooks/spec-kitty-workflow-fault-protocol.md>) — missing `audience:` frontmatter

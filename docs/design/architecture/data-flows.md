@@ -9,6 +9,25 @@ tags: [1133, 1111, 860, 775, 567, 563, 327, 683, 701, 706, 516, 656, 588, 520, 5
 
 # Data Flows
 
+## Hosted issue queue flow (canaries pending)
+
+The [queue architecture](issue-queue-agents.md) describes a separate GitHub-hosted
+flow: default-branch policy and issue context → read-only collect → original
+snapshot/trusted-runtime artifacts → OIDC-only inference → validated proposal
+artifact → guarded issue writer and bot receipts. Each artifact download uses
+an exact same-run ID and fatal digest checks; executable code comes only from
+the collector's immutable central revision. Infer receives no GitHub repository
+token; apply receives no Anthropic/OIDC authority. No caller code is executed.
+
+| Data | Location and retention | Backup |
+| --- | --- | --- |
+| Original snapshot, proposals, trusted runtime | Same-run Actions artifacts, one day; private context | No office2/Restic copy |
+| Authenticated intent/completion receipts | Enrolled GitHub issue timeline, normal repository retention | GitHub-managed |
+| OIDC/provider/job tokens | Hosted job/process memory, provider-controlled expiry | Never persisted |
+| Counters and numeric usage | Actions summaries/logs, repository log retention | GitHub-managed |
+
+Live enrollment is unverified until federation/write/repeat-run canaries pass.
+
 Authoritative data: [`data/data-flows.json`](<./data/data-flows.json>)
 
 ## Active Flows

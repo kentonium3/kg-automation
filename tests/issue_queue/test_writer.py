@@ -1,0 +1,1587 @@
+"""Writer contracts through a stateful recording GitHub REST transport."""
+
+from __future__ import annotations
+
+import base64
+import copy
+import json
+import urllib.parse
+from typing import Any
+
+import pytest
+
+from scripts.issue_queue.github import GitHub
+from scripts.issue_queue.snapshot import (
+    RECEIPT_PREFIX,
+    collect,
+    owned_receipt,
+    read_issue,
+)
+from scripts.issue_queue.writer import (
+    WriterError,
+    apply,
+    eligible_snapshot,
+    needs_apply,
+)
+
+
+@pytest.fixture(autouse=True)
+def local_writer_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Direct transport fixtures explicitly run locally, including on Actions CI."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+
+def hosted_writer(
+    monkeypatch: pytest.MonkeyPatch, run: int, attempt: int = 1
+) -> dict[str, Any]:
+    context = {
+        "repository": "example/project",
+        "workflow_repository": "kentonium3/kg-automation",
+        "workflow_revision": "b" * 40,
+        "run_id": run,
+        "run_attempt": attempt,
+    }
+    for key, value in {
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_REPOSITORY": context["repository"],
+        "GITHUB_RUN_ID": str(run),
+        "GITHUB_RUN_ATTEMPT": str(attempt),
+        "ISSUE_QUEUE_RUNTIME_SHA": context["workflow_revision"],
+        "ISSUE_QUEUE_WORKFLOW_REPOSITORY": context["workflow_repository"],
+    }.items():
+        monkeypatch.setenv(key, str(value))
+    return context
+
+
+def policy() -> dict[str, Any]:
+    return {
+        "version": 1,
+        "repository": "example/project",
+        "enabled": True,
+        "types": ["Bug", "Feature", "Task"],
+        "labels": {
+            "area/ui": "Interface",
+            "bug": "Legacy type alias",
+            "P1": "Blocking",
+            "P2": "Workaround",
+            "needs-triage": "Unclassified",
+            "queue/hold": "Manual",
+            "unrelated": "Preserve",
+            "epic": "Tracking",
+        },
+        "classifier_labels": ["area/ui", "bug", "epic"],
+        "priority_labels": {"P1": "Blocking", "P2": "Workaround"},
+        "triage_label": "needs-triage",
+        "hold_label": "queue/hold",
+        "bot_login": "github-actions[bot]",
+        "model": "claude-haiku-5-5",
+        "limits": {
+            "max_targets": 5,
+            "max_open": 20,
+            "max_comments": 100,
+            "max_events": 100,
+            "max_input_chars": 150000,
+            "max_output_tokens": 4096,
+            "max_calls": 10,
+            "max_groups": 1,
+            "min_group_size": 3,
+        },
+    }
+
+
+class API:
+    """Observed API shapes, neutral issue content and preserved external state."""
+
+    def __init__(self, count: int = 1) -> None:
+        self.policy = policy()
+        self.issues: dict[int, dict[str, Any]] = {}
+        self.comments: dict[int, list[dict[str, Any]]] = {}
+        self.events: dict[int, list[dict[str, Any]]] = {}
+        self.parents: dict[int, int] = {}
+        self.writes: list[tuple[str, str, Any]] = []
+        self.next_comment = 100
+        self.next_event = 1000
+        self.permission = "admin"
+        self.ignore_type = False
+        self.fail: tuple[str, str] | None = None
+        self.fail_after = False
+        self.fail_completed_receipt = False
+        for number in range(1, count + 1):
+            self.add_issue(number)
+
+    def add_issue(
+        self,
+        number: int,
+        *,
+        body: str = "Save control is absent; keyboard shortcut works.",
+        author: str = "reporter",
+        actor_type: str = "User",
+    ) -> None:
+        self.issues[number] = {
+            "number": number,
+            "id": number + 1000,
+            "node_id": f"I_{number}",
+            "repository_url": "https://api.github.com/repos/example/project",
+            "state": "open",
+            "title": f"Save report {number}",
+            "body": body,
+            "labels": [
+                {"name": "needs-triage"},
+                {"name": "unrelated"},
+                {"name": "bug"},
+            ],
+            "type": None,
+            "user": {"login": author, "type": actor_type},
+            "created_at": "2026-11-30T00:00:00Z",
+            "updated_at": "2026-11-30T00:00:00Z",
+        }
+        self.comments[number] = []
+        self.events[number] = []
+
+    def label(
+        self,
+        number: int,
+        name: str,
+        *,
+        actor: str = "github-actions[bot]",
+        remove: bool = False,
+    ) -> None:
+        labels = {x["name"] for x in self.issues[number]["labels"]}
+        if remove:
+            labels.discard(name)
+        else:
+            labels.add(name)
+        self.issues[number]["labels"] = [{"name": x} for x in sorted(labels)]
+        self.next_event += 1
+        self.events[number].append(
+            {
+                "id": self.next_event,
+                "event": "unlabeled" if remove else "labeled",
+                "actor": {
+                    "login": actor,
+                    "type": "Bot" if actor.endswith("[bot]") else "User",
+                },
+                "label": {"name": name},
+                "created_at": "2026-11-30T12:00:00Z",
+            }
+        )
+
+    def __call__(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        payload: bytes | None,
+        timeout: float,
+    ) -> tuple[int, dict[str, str], bytes]:
+        path = urllib.parse.urlsplit(url).path.removeprefix("/repos/example/project")
+        data: Any = json.loads(payload) if payload else None
+        matched = self.fail == (method, path)
+        if method != "GET":
+            self.writes.append((method, path, copy.deepcopy(data)))
+        if matched and not self.fail_after:
+            self.fail = None
+            raise RuntimeError("PRIVATE transport failure")
+        status = 200
+        result: Any = None
+        if path == "":
+            result = {"default_branch": "main"}
+        elif path == "/commits/main":
+            result = {"sha": "a" * 40}
+        elif path == "/contents/.github/issue-queue.json":
+            result = {
+                "encoding": "base64",
+                "type": "file",
+                "content": base64.b64encode(json.dumps(self.policy).encode()).decode(),
+            }
+        elif path == "/labels":
+            result = [{"name": n} for n in self.policy["labels"]]
+        elif path == "/issue-types":
+            result = [{"name": n} for n in self.policy["types"]]
+        elif path.startswith("/collaborators/"):
+            result = {"permission": self.permission}
+        elif path == "/issues" and method == "GET":
+            state = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get(
+                "state", ["open"]
+            )[0]
+            result = [x for x in self.issues.values() if x["state"] == state]
+        elif path == "/issues" and method == "POST":
+            number = max(self.issues) + 1
+            self.add_issue(
+                number,
+                body=data["body"],
+                author="github-actions[bot]",
+                actor_type="Bot",
+            )
+            self.issues[number].update(
+                {
+                    "title": data["title"],
+                    "labels": [{"name": n} for n in data.get("labels", [])],
+                    "type": {"name": data["type"]} if data.get("type") else None,
+                }
+            )
+            result = self.issues[number]
+        elif path.startswith("/issues/comments/"):
+            comment_id = int(path.rsplit("/", 1)[1])
+            comment = next(
+                (
+                    c
+                    for rows in self.comments.values()
+                    for c in rows
+                    if c["id"] == comment_id
+                ),
+                None,
+            )
+            if comment is None:
+                status = 404
+            else:
+                if method == "PATCH":
+                    if (
+                        self.fail_completed_receipt
+                        and '"status":"completed"' in data["body"]
+                    ):
+                        self.fail_completed_receipt = False
+                        raise RuntimeError("PRIVATE receipt failure")
+                    comment["body"] = data["body"]
+                result = comment
+        else:
+            parts = path.strip("/").split("/")
+            if (
+                len(parts) < 2
+                or parts[0] != "issues"
+                or not parts[1].isdigit()
+                or int(parts[1]) not in self.issues
+            ):
+                status = 404
+            else:
+                number = int(parts[1])
+                tail = "/".join(parts[2:])
+                if not tail:
+                    if method == "PATCH" and "type" in data and not self.ignore_type:
+                        self.issues[number]["type"] = {"name": data["type"]}
+                    result = self.issues[number]
+                elif tail == "comments":
+                    if method == "POST":
+                        self.next_comment += 1
+                        comment = {
+                            "id": self.next_comment,
+                            "body": data["body"],
+                            "user": {"login": "github-actions[bot]", "type": "Bot"},
+                            "created_at": "2026-11-30T12:00:00Z",
+                            "updated_at": "2026-11-30T12:00:00Z",
+                        }
+                        self.comments[number].append(comment)
+                        result = comment
+                    else:
+                        result = self.comments[number]
+                elif tail == "events":
+                    result = self.events[number]
+                elif tail == "parent":
+                    parent = self.parents.get(number)
+                    result, status = (
+                        (self.issues[parent], 200) if parent else (None, 404)
+                    )
+                elif tail == "sub_issues":
+                    if method == "POST":
+                        child = next(
+                            n
+                            for n, x in self.issues.items()
+                            if x["id"] == data["sub_issue_id"]
+                        )
+                        if child in self.parents:
+                            status = 422
+                        else:
+                            assert data["replace_parent"] is False
+                            self.parents[child] = number
+                            result = self.issues[child]
+                    else:
+                        result = [
+                            self.issues[n]
+                            for n, p in self.parents.items()
+                            if p == number
+                        ]
+                elif tail == "labels" and method == "POST":
+                    for label in data["labels"]:
+                        self.label(number, label)
+                    result = self.issues[number]["labels"]
+                elif tail.startswith("labels/") and method == "DELETE":
+                    self.label(number, urllib.parse.unquote(tail[7:]), remove=True)
+                    result = self.issues[number]["labels"]
+                else:
+                    status = 404
+        if matched and self.fail_after:
+            self.fail = None
+            raise RuntimeError("PRIVATE unknown response")
+        return status, {}, json.dumps(result).encode()
+
+    def github(self) -> GitHub:
+        return GitHub("fake-token", "example/project", request=self)
+
+    def snapshot(self, mode: str = "event", number: int | None = 1) -> dict[str, Any]:
+        return collect(self.github(), self.policy, mode, number)
+
+
+def bundle(
+    s: dict[str, Any],
+    *,
+    priority: str | None = "P2",
+    duplicates: list[dict[str, Any]] | None = None,
+    groups: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "version": 1,
+        "repository": s["repository"],
+        "policy_hash": s["policy_hash"],
+        "mode": s["mode"],
+        "decisions": [
+            {
+                "issue": x["number"],
+                "classifier": {
+                    "abstain": False,
+                    "type": "Bug",
+                    "labels": ["area/ui"],
+                    "rationale": "Expected control is absent.",
+                    "evidence": [f"issue:{x['number']}"],
+                },
+                "organizer": {
+                    "abstain": False,
+                    "priority": priority,
+                    "duplicates": duplicates or [],
+                    "rationale": "Keyboard workaround is available.",
+                    "evidence": [f"issue:{x['number']}"],
+                },
+            }
+            for x in s["targets"]
+        ]
+        if s["mode"] != "group"
+        else [],
+        "groups": groups or [],
+        "usage": {
+            "calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "input_characters": 0,
+            "per_call": [],
+            "unknown_calls": 0,
+        },
+        "grouping": {
+            "status": "analyzed" if s["mode"] == "group" else "not_requested",
+            "checked_at": s["generated_at"],
+        },
+    }
+
+
+def receipt(api: API, number: int = 1, kind: str = "issue") -> dict[str, Any]:
+    for comment in api.snapshot("event", number)["targets"][0]["comments"]:
+        value = owned_receipt(comment, api.policy["bot_login"])
+        if value and value.get("kind") == kind:
+            return value
+    raise AssertionError("No receipt")
+
+
+def test_positive_changes_are_verified_and_replay_is_zero_write() -> None:
+    api = API()
+    s = api.snapshot()
+    result = apply(api.github(), api.policy, s, bundle(s))
+    assert result["changed"] == 1
+    assert api.issues[1]["type"] == {"name": "Bug"}
+    assert {x["name"] for x in api.issues[1]["labels"]} == {
+        "area/ui",
+        "P2",
+        "unrelated",
+    }
+    metadata = [(m, p) for m, p, _ in api.writes if "/comments" not in p]
+    assert metadata[0] == ("PATCH", "/issues/1")
+    assert metadata[-1] == ("DELETE", "/issues/1/labels/needs-triage")
+    assert api.writes[0][:2] == ("POST", "/issues/1/comments")
+    assert "Classified as Bug; managed labels: area/ui." in api.comments[1][0]["body"]
+    assert "Priority: P2." in api.comments[1][0]["body"]
+    fresh = api.snapshot()
+    assert not eligible_snapshot(fresh, api.policy)["targets"]
+    assert needs_apply(fresh, api.policy) is False
+    before = len(api.writes)
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )["changed"]
+        == 0
+    )
+    assert len(api.writes) == before and len(api.comments[1]) == 1
+
+
+def test_hosted_group_preserves_origin_and_all_partial_resumption_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = API(3)
+    origin = hosted_writer(monkeypatch, 50)
+    snapshot = api.snapshot("group", None)
+    api.fail, api.fail_after = ("POST", "/issues"), True
+    with pytest.raises(WriterError):
+        apply(
+            api.github(),
+            api.policy,
+            snapshot,
+            bundle(snapshot, groups=[group()]),
+            provenance=origin,
+        )
+    assert receipt(api, kind="group")["provenance"] == {
+        "origin": origin,
+        "resumptions": [],
+    }
+    # The origin is already durable before a new parent can be created.
+    assert (
+        json.loads(
+            api.writes[0][2]["body"].removeprefix(RECEIPT_PREFIX).split("\n-->")[0]
+        )["provenance"]["origin"]
+        == origin
+    )
+    resume1 = hosted_writer(monkeypatch, 60)
+    fresh = api.snapshot("group", None)
+    api.fail, api.fail_after = ("POST", "/issues/4/sub_issues"), True
+    writes = len(api.writes)
+    with pytest.raises(WriterError):
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+            provenance=resume1,
+        )
+    assert api.writes[writes][0:2] == (
+        "PATCH",
+        f"/issues/comments/{api.comments[1][0]['id']}",
+    )
+    assert json.loads(
+        api.writes[writes][2]["body"].removeprefix(RECEIPT_PREFIX).split("\n-->")[0]
+    )["provenance"]["resumptions"] == [resume1]
+    assert receipt(api, kind="group")["provenance"]["resumptions"] == [resume1]
+    resume2 = hosted_writer(monkeypatch, 50, 2)  # rerun of an older run is legitimate
+    resume2["workflow_revision"] = "c" * 40
+    monkeypatch.setenv("ISSUE_QUEUE_RUNTIME_SHA", "c" * 40)
+    fresh = api.snapshot("group", None)
+    result = apply(
+        api.github(),
+        api.policy,
+        fresh,
+        bundle(eligible_snapshot(fresh, api.policy)),
+        provenance=resume2,
+    )
+    assert result["resumed"] == 1 and len(api.issues) == 4
+    assert receipt(api, kind="group")["provenance"] == {
+        "origin": origin,
+        "resumptions": [resume1, resume2],
+    }
+    assert api.parents == {1: 4, 2: 4, 3: 4}
+
+
+def test_normal_completed_classification_updates_do_not_exhaust_recovery_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = API()
+    for run in range(1, 21):
+        context = hosted_writer(monkeypatch, run)
+        api.issues[1]["body"] = f"Updated report with evidence revision {run}."
+        fresh = api.snapshot()
+        assert (
+            apply(api.github(), api.policy, fresh, bundle(fresh), provenance=context)[
+                "changed"
+            ]
+            == 1
+        )
+        assert receipt(api)["provenance"] == {"origin": context, "resumptions": []}
+        assert len(api.comments[1]) == 1
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "missing-context",
+        "forged-url",
+        "same-run-revision",
+        "history-bound",
+        "legacy-pending",
+        "duplicate-history",
+        "cross-repository-origin",
+    ],
+)
+def test_hosted_writer_refuses_untrusted_or_unrecordable_provenance_before_writes(
+    monkeypatch: pytest.MonkeyPatch,
+    corruption: str,
+) -> None:
+    api = API()
+    origin = hosted_writer(monkeypatch, 50)
+    snapshot = api.snapshot()
+    if corruption in {"missing-context", "forged-url"}:
+        supplied = (
+            None
+            if corruption == "missing-context"
+            else {**origin, "run_url": "https://attacker.invalid"}
+        )
+        with pytest.raises(WriterError):
+            apply(
+                api.github(),
+                api.policy,
+                snapshot,
+                bundle(snapshot),
+                provenance=supplied,
+            )
+        assert api.writes == []
+        return
+    api.fail_completed_receipt = True
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, snapshot, bundle(snapshot), provenance=origin)
+    row = receipt(api)
+    current = hosted_writer(monkeypatch, 70)
+    if corruption == "same-run-revision":
+        current = {**origin, "workflow_revision": "c" * 40}
+        monkeypatch.setenv("GITHUB_RUN_ID", "50")
+        monkeypatch.setenv("ISSUE_QUEUE_RUNTIME_SHA", "c" * 40)
+    elif corruption == "history-bound":
+        row["provenance"]["resumptions"] = [
+            {**origin, "run_id": n} for n in range(100, 116)
+        ]
+    elif corruption == "duplicate-history":
+        row["provenance"]["resumptions"] = [{**origin, "workflow_revision": "c" * 40}]
+    elif corruption == "cross-repository-origin":
+        row["provenance"]["origin"]["repository"] = "other/project"
+    else:
+        row.pop("provenance")
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(row) + "\n-->"
+    fresh = api.snapshot()
+    before = len(api.writes)
+    with pytest.raises(WriterError):
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+            provenance=current,
+        )
+    assert len(api.writes) == before
+
+
+def test_preview_and_stale_refusal_share_positive_fixture() -> None:
+    api = API()
+    s = api.snapshot()
+    preview = apply(api.github(), api.policy, s, bundle(s), preview=True)
+    assert preview["changed"] == 0 and preview["would_change"] == 1 and not api.writes
+    api.issues[1]["body"] = "New evidence"
+    with pytest.raises(WriterError, match="stale"):
+        apply(api.github(), api.policy, s, bundle(s))
+    assert not api.writes
+    fresh = api.snapshot()
+    assert apply(api.github(), api.policy, fresh, bundle(fresh))["changed"] == 1
+
+
+def test_type_readback_failure_preserves_legacy_and_triage() -> None:
+    api = API()
+    api.ignore_type = True
+    s = api.snapshot()
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s))
+    assert {x["name"] for x in api.issues[1]["labels"]} == {
+        "needs-triage",
+        "unrelated",
+        "bug",
+    }
+    api.ignore_type = False
+    fresh = api.snapshot()
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )["resumed"]
+        == 1
+    )
+    assert api.issues[1]["type"]["name"] == "Bug"
+
+
+def test_human_priority_removal_and_remove_readd_are_sticky() -> None:
+    for restore in [False, True]:
+        api = API()
+        s = api.snapshot()
+        apply(api.github(), api.policy, s, bundle(s))
+        api.label(1, "P2", actor="maintainer", remove=True)
+        if restore:
+            api.label(1, "P2", actor="maintainer")
+        fresh = api.snapshot()
+        apply(api.github(), api.policy, fresh, bundle(fresh, priority="P1"))
+        priorities = {x["name"] for x in api.issues[1]["labels"]} & {"P1", "P2"}
+        assert priorities == ({"P2"} if restore else set())
+        assert receipt(api)["priority_owned"] is False
+        fresh = api.snapshot()
+        assert (
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )["changed"]
+            == 0
+        )
+
+
+def test_initial_priority_and_removed_before_enrollment_remain_human_owned() -> None:
+    for remove in [False, True]:
+        api = API()
+        api.label(1, "P1", actor="maintainer")
+        if remove:
+            api.label(1, "P1", actor="maintainer", remove=True)
+        s = api.snapshot()
+        apply(api.github(), api.policy, s, bundle(s))
+        assert ("P1" in {x["name"] for x in api.issues[1]["labels"]}) is not remove
+        assert "P2" not in {x["name"] for x in api.issues[1]["labels"]}
+
+
+def test_pending_unknown_mutation_and_failed_final_receipt_reconcile_without_duplicate() -> (
+    None
+):
+    for failure in ["mutation", "receipt"]:
+        api = API()
+        if failure == "mutation":
+            api.fail, api.fail_after = ("POST", "/issues/1/labels"), True
+        else:
+            api.fail_completed_receipt = True
+        s = api.snapshot()
+        with pytest.raises(WriterError):
+            apply(api.github(), api.policy, s, bundle(s))
+        assert receipt(api)["status"] == "pending"
+        fresh = api.snapshot()
+        eligible = eligible_snapshot(fresh, api.policy)
+        assert not eligible["targets"] and needs_apply(fresh, api.policy)
+        result = apply(api.github(), api.policy, fresh, bundle(eligible))
+        assert result["resumed"] == 1 and receipt(api)["status"] == "completed"
+        assert len(api.comments[1]) == 1
+
+
+def test_pending_human_change_stops_instead_of_guessing() -> None:
+    api = API()
+    api.fail, api.fail_after = ("POST", "/issues/1/labels"), True
+    s = api.snapshot()
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s))
+    api.label(1, "P1", actor="maintainer")
+    fresh = api.snapshot()
+    before = len(api.writes)
+    with pytest.raises(WriterError, match="reconciliation"):
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )
+    assert len(api.writes) == before
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "issue-priority",
+        "issue-priority-history",
+        "issue-duplicate",
+        "group-member",
+        "group-parent",
+        "group-parent-hold",
+        "group-parent-capacity",
+        "group-parent-cycle",
+        "group-policy",
+        "group-lost-parent",
+    ],
+)
+@pytest.mark.parametrize("changed", [False, True])
+def test_pending_preview_runs_same_readonly_guards_as_apply(
+    kind: str, changed: bool
+) -> None:
+    grouping = kind.startswith("group-")
+    api = API(4 if kind.startswith("group-parent") else 3 if grouping else 2)
+    if kind == "issue-priority-history":
+        api.label(1, "P1", actor="maintainer")
+    original = api.snapshot("group" if grouping else "event", None if grouping else 1)
+    if grouping:
+        api.fail = (
+            "POST",
+            "/issues" if kind == "group-lost-parent" else "/issues/4/sub_issues",
+        )
+        api.fail_after = kind == "group-lost-parent"
+        proposed = bundle(
+            original,
+            groups=[group(parent=4 if kind.startswith("group-parent") else None)],
+        )
+    else:
+        api.fail, api.fail_after = ("POST", "/issues/1/labels"), True
+        proposed = bundle(
+            original,
+            duplicates=[
+                {
+                    "issue": 2,
+                    "rationale": "Same build and control.",
+                    "evidence": ["issue:1", "issue:2"],
+                }
+            ]
+            if kind == "issue-duplicate"
+            else [],
+        )
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, original, proposed)
+    if changed:
+        if kind == "issue-priority":
+            api.label(1, "P1", actor="maintainer")
+        elif kind == "issue-priority-history":
+            api.label(1, "P1", actor="maintainer", remove=True)
+            api.label(1, "P1", actor="maintainer")
+        elif kind == "issue-duplicate":
+            api.issues[2]["body"] = "The comparison describes a different behavior."
+        elif kind == "group-member":
+            api.issues[2]["body"] = "New member evidence."
+        elif kind == "group-policy":
+            api.policy["labels"]["area/ui"] = "A changed policy meaning."
+        elif kind == "group-parent-hold":
+            api.label(4, "queue/hold", actor="maintainer")
+        elif kind == "group-parent-capacity":
+            pass  # exercise a live capacity change after bounded collection
+        elif kind == "group-parent-cycle":
+            api.parents[4] = 1
+        else:
+            api.issues[4]["body"] = "The parent now tracks another purpose."
+    fresh = api.snapshot("group" if grouping else "event", None if grouping else 1)
+    if changed and kind == "group-parent-capacity":
+        for n in range(5, 105):
+            api.add_issue(n)
+            api.parents[n] = 4
+    inference = bundle(eligible_snapshot(fresh, api.policy))
+    before = len(api.writes)
+    receipt_before = copy.deepcopy(api.comments)
+    if changed:
+        for preview in [True, False]:
+            with pytest.raises(WriterError):
+                apply(api.github(), api.policy, fresh, inference, preview=preview)
+            assert len(api.writes) == before
+    else:
+        summary = apply(api.github(), api.policy, fresh, inference, preview=True)
+        assert summary["would_change"] == 1 and summary["changed"] == 0
+        assert len(api.writes) == before and api.comments == receipt_before
+        assert apply(api.github(), api.policy, fresh, inference)["resumed"] == 1
+
+
+def test_pending_preview_unknown_parent_outcome_refuses_without_adoption() -> None:
+    api = API(3)
+    api.fail = ("POST", "/issues")  # attempted creation, no visible parent
+    original = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, original, bundle(original, groups=[group()]))
+    fresh = api.snapshot("group", None)
+    before, comments = len(api.writes), copy.deepcopy(api.comments)
+    for preview in [True, False]:
+        with pytest.raises(WriterError, match="Unknown parent creation"):
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+                preview=preview,
+            )
+        assert len(api.writes) == before and api.comments == comments
+
+
+def test_selected_nonmember_receipt_edits_do_not_invalidate_completed_group() -> None:
+    api = API(5)
+    api.issues[5]["state"] = "closed"
+    classified = api.snapshot("event", 4)
+    apply(api.github(), api.policy, classified, bundle(classified))
+    source = api.snapshot("group", None)
+    apply(api.github(), api.policy, source, bundle(source, groups=[group()]))
+    before = api.snapshot("group", None)
+    api.comments[4][0]["body"] += "\nAuthenticated administrative receipt edit."
+    api.issues[4]["updated_at"] = "2026-11-30T18:00:00Z"
+    writes = len(api.writes)
+    for _ in range(2):
+        fresh = api.snapshot("group", None)
+        assert {i["number"]: i["fingerprint"] for i in fresh["targets"]} == {
+            i["number"]: i["fingerprint"] for i in before["targets"]
+        }
+        assert eligible_snapshot(fresh, api.policy)["targets"] == []
+        assert not needs_apply(fresh, api.policy)
+        assert (
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )["changed"]
+            == 0
+        )
+        assert len(api.writes) == writes
+    # Summary-only timestamp changes remain a conservative evidence signal.
+    api.issues[5]["updated_at"] = "2026-11-30T18:00:00Z"
+    assert needs_apply(api.snapshot("group", None), api.policy)
+
+
+def test_completed_group_guard_reconsiders_a_new_selected_target_window() -> None:
+    api = API(6)
+    original = api.snapshot("group", None)
+    selected = sorted(i["number"] for i in original["targets"])
+    members = selected[:3]
+    apply(
+        api.github(),
+        api.policy,
+        original,
+        bundle(original, groups=[group(members=members)]),
+    )
+    fresh = api.snapshot("group", None)
+    fresh["targets"] = [read_issue(api.github(), api.policy, n) for n in selected]
+    assert eligible_snapshot(fresh, api.policy)["targets"] == []
+    assert not needs_apply(fresh, api.policy)
+    assert eligible_snapshot(fresh, api.policy, takeover=True)["targets"]
+    # Candidate coverage is unchanged. A newly selected report's full evidence
+    # was not reviewed by the old group, so it must not inherit completion.
+    unseen = next(n for n in range(1, 7) if n not in selected)
+    fresh["targets"][-1] = read_issue(api.github(), api.policy, unseen)
+    assert eligible_snapshot(fresh, api.policy)["targets"]
+    assert needs_apply(fresh, api.policy)
+
+
+def test_pending_intent_takes_precedence_over_completed_group_guard() -> None:
+    api = API(4)
+    original = api.snapshot("group", None)
+    apply(api.github(), api.policy, original, bundle(original, groups=[group()]))
+    api.fail, api.fail_after = ("POST", "/issues/4/labels"), True
+    event = api.snapshot("event", 4)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, event, bundle(event))
+    fresh = api.snapshot("group", None)
+    assert eligible_snapshot(fresh, api.policy)["targets"] == []
+    assert needs_apply(fresh, api.policy)
+    before = len(api.writes)
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+            preview=True,
+        )["would_change"]
+        == 1
+    )
+    assert len(api.writes) == before
+
+
+def test_takeover_requires_permission_and_hold_is_always_respected() -> None:
+    api = API()
+    api.label(1, "P1", actor="maintainer")
+    api.permission = "read"
+    s = api.snapshot()
+    with pytest.raises(WriterError, match="takeover"):
+        apply(api.github(), api.policy, s, bundle(s), takeover=True, actor="maintainer")
+    assert not api.writes
+    api.permission = "admin"
+    assert (
+        apply(
+            api.github(), api.policy, s, bundle(s), takeover=True, actor="maintainer"
+        )["changed"]
+        == 1
+    )
+    assert "P2" in {x["name"] for x in api.issues[1]["labels"]}
+    api.label(1, "queue/hold", actor="maintainer")
+    s = api.snapshot()
+    assert eligible_snapshot(s, api.policy, takeover=True)["targets"] == []
+    assert not needs_apply(s, api.policy, takeover=True)
+
+
+def test_forged_human_receipt_cannot_take_priority_ownership() -> None:
+    api = API()
+    api.label(1, "P1", actor="maintainer")
+    api.comments[1].append(
+        {
+            "id": 55,
+            "body": RECEIPT_PREFIX
+            + '{"version":1,"kind":"issue","status":"completed","priority_owned":true}'
+            + "\n-->",
+            "user": {"login": "reporter", "type": "User"},
+            "created_at": "2026-11-30T00:00:00Z",
+        }
+    )
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s))
+    assert "P1" in {x["name"] for x in api.issues[1]["labels"]}
+    assert "P2" not in {x["name"] for x in api.issues[1]["labels"]}
+
+
+def group(
+    members: list[int] | None = None, parent: int | None = None
+) -> dict[str, Any]:
+    members = members or [1, 2, 3]
+    return {
+        "parent": parent,
+        "members": members,
+        "summary": "Save controls",
+        "rationale": "Reports describe similar visible controls.",
+        "evidence": [f"issue:{n}" for n in members],
+    }
+
+
+def test_new_group_parent_lost_response_is_discovered_and_not_recreated() -> None:
+    api = API(3)
+    s = api.snapshot("group", None)
+    api.fail, api.fail_after = ("POST", "/issues"), True
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group()]))
+    assert len(api.issues) == 4
+    fresh = api.snapshot("group", None)
+    result = apply(api.github(), api.policy, fresh, bundle(fresh))
+    assert result["resumed"] == 1 and len(api.issues) == 4
+    assert api.parents == {1: 4, 2: 4, 3: 4}
+    before = len(api.writes)
+    fresh = api.snapshot("group", None)
+    apply(api.github(), api.policy, fresh, bundle(eligible_snapshot(fresh, api.policy)))
+    assert len(api.writes) == before
+
+
+def test_existing_parent_reused_and_already_parented_child_crossreferenced() -> None:
+    api = API(5)
+    api.parents[1] = 4
+    api.parents[2] = 5
+    s = api.snapshot("group", None)
+    apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    assert len(api.issues) == 5 and api.parents == {1: 4, 2: 5, 3: 4}
+    assert "#2" in api.comments[1][0]["body"] and "#4" in api.comments[1][0]["body"]
+    assert not any(p == "/issues" and m == "POST" for m, p, _ in api.writes)
+
+
+def test_cycle_and_unknown_scope_refusals_have_positive_controls() -> None:
+    api = API(4)
+    api.parents[4] = 1
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError, match="cycle"):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    assert not api.writes
+    api.parents.clear()
+    fresh = api.snapshot("group", None)
+    assert (
+        apply(api.github(), api.policy, fresh, bundle(fresh, groups=[group(parent=4)]))[
+            "changed"
+        ]
+        == 1
+    )
+
+
+def test_changed_policy_and_missing_catalog_refuse_before_any_write() -> None:
+    api = API()
+    s = api.snapshot()
+    api.policy["enabled"] = False
+    with pytest.raises(WriterError, match="policy"):
+        apply(api.github(), s["policy"], s, bundle(s))
+    assert not api.writes
+    api.policy["enabled"] = True
+    assert apply(api.github(), api.policy, s, bundle(s))["changed"] == 1
+
+
+def test_invalid_live_pr_and_incomplete_evidence_never_mutate() -> None:
+    api = API()
+    s = api.snapshot()
+    api.issues[1]["pull_request"] = {"url": "https://api.github.com/pulls/1"}
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s))
+    assert not api.writes
+    del api.issues[1]["pull_request"]
+    assert apply(api.github(), api.policy, s, bundle(s))["changed"] == 1
+
+
+def test_incomplete_abstention_can_explain_without_removing_triage() -> None:
+    api = API()
+    api.events[1].append(
+        {
+            "id": 9,
+            "event": "labeled",
+            "actor": None,
+            "label": {"name": "P1"},
+            "created_at": "2026-11-30T00:00:00Z",
+        }
+    )
+    s = api.snapshot()
+    proposed = bundle(s)
+    proposed["decisions"][0]["classifier"].update(
+        {
+            "abstain": True,
+            "type": None,
+            "labels": [],
+            "rationale": "Actor history requires an operator decision.",
+        }
+    )
+    proposed["decisions"][0]["organizer"] = None
+    result = apply(api.github(), api.policy, s, proposed)
+    assert result["abstained"] == 1
+    assert api.issues[1]["type"] is None
+    assert "needs-triage" in {x["name"] for x in api.issues[1]["labels"]}
+    assert all("/comments" in path for _, path, _ in api.writes)
+
+
+def test_first_pending_receipt_lost_response_is_found_on_retry() -> None:
+    api = API()
+    api.fail, api.fail_after = ("POST", "/issues/1/comments"), True
+    s = api.snapshot()
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s))
+    assert len(api.comments[1]) == 1 and api.issues[1]["type"] is None
+    fresh = api.snapshot()
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )["resumed"]
+        == 1
+    )
+    assert len(api.comments[1]) == 1
+
+
+def test_unknown_create_without_visible_parent_never_blindly_retries() -> None:
+    api = API(3)
+    api.fail, api.fail_after = ("POST", "/issues"), False
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group()]))
+    assert len(api.issues) == 3
+    fresh = api.snapshot("group", None)
+    attempts = sum(
+        method == "POST" and path == "/issues" for method, path, _ in api.writes
+    )
+    with pytest.raises(WriterError, match="creation outcome"):
+        apply(api.github(), api.policy, fresh, bundle(fresh))
+    assert (
+        sum(method == "POST" and path == "/issues" for method, path, _ in api.writes)
+        == attempts
+    )
+
+
+def test_group_post_lost_response_recovers_without_reparenting() -> None:
+    api = API(4)
+    api.fail, api.fail_after = ("POST", "/issues/4/sub_issues"), True
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    assert api.parents == {1: 4}
+    fresh = api.snapshot("group", None)
+    apply(api.github(), api.policy, fresh, bundle(fresh))
+    assert api.parents == {1: 4, 2: 4, 3: 4}
+    assert (
+        sum(
+            method == "POST" and path == "/issues/4/sub_issues"
+            for method, path, _ in api.writes
+        )
+        == 3
+    )
+
+
+def test_group_minimum_capacity_and_held_job_control() -> None:
+    api = API(3)
+    for number in api.issues:
+        api.label(number, "queue/hold", actor="maintainer")
+    s = api.snapshot("group", None)
+    assert needs_apply(s, api.policy) is False
+    api.label(1, "queue/hold", actor="maintainer", remove=True)
+    assert needs_apply(api.snapshot("group", None), api.policy) is False
+    for number in [2, 3]:
+        api.label(number, "queue/hold", actor="maintainer", remove=True)
+    assert needs_apply(api.snapshot("group", None), api.policy) is True
+
+
+def test_duplicate_links_use_fixed_template_and_fresh_candidate_evidence() -> None:
+    api = API(2)
+    s = api.snapshot()
+    duplicate = {
+        "issue": 2,
+        "rationale": "Both describe the same build and behavior.",
+        "evidence": ["issue:1", "issue:2"],
+    }
+    proposed = bundle(s, duplicates=[duplicate])
+    api.issues[2]["body"] = "Different affected build."
+    with pytest.raises(WriterError, match="stale"):
+        apply(api.github(), api.policy, s, proposed)
+    assert not api.writes
+    fresh = api.snapshot()
+    apply(api.github(), api.policy, fresh, bundle(fresh, duplicates=[duplicate]))
+    assert "#2" in api.comments[1][0]["body"]
+    assert api.issues[1]["state"] == api.issues[2]["state"] == "open"
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"version": 1, "kind": []},
+        {"version": 1, "status": "completed"},
+        {"version": 1, "kind": "issue", "close": True},
+    ],
+)
+def test_malformed_authenticated_receipt_cannot_be_ignored(
+    broken: dict[str, Any],
+) -> None:
+    api = API()
+    api.comments[1].append(
+        {
+            "id": 55,
+            "body": RECEIPT_PREFIX + json.dumps(broken) + "\n-->",
+            "user": {"login": api.policy["bot_login"], "type": "Bot"},
+            "created_at": "2026-11-30T00:00:00Z",
+        }
+    )
+    s = api.snapshot()
+    with pytest.raises(WriterError, match="receipt"):
+        eligible_snapshot(s, api.policy)
+    assert not api.writes
+
+
+def test_receipt_comment_capacity_refuses_before_creating_incomplete_intent() -> None:
+    api = API()
+    for number in range(100):
+        api.comments[1].append(
+            {
+                "id": 1000 + number,
+                "body": "More reporter evidence.",
+                "user": {"login": "reporter", "type": "User"},
+                "created_at": "2026-11-30T00:00:00Z",
+            }
+        )
+    s = api.snapshot()
+    with pytest.raises(WriterError, match="receipt budget"):
+        apply(api.github(), api.policy, s, bundle(s))
+    assert not api.writes
+    api.comments[1].pop()
+    fresh = api.snapshot()
+    assert apply(api.github(), api.policy, fresh, bundle(fresh))["changed"] == 1
+    assert len(api.comments[1]) == 100
+
+
+def test_pending_group_blocks_new_paid_group_analysis_until_reconciled() -> None:
+    api = API(3)
+    api.fail, api.fail_after = ("POST", "/issues"), True
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group()]))
+    fresh = api.snapshot("group", None)
+    assert eligible_snapshot(fresh, api.policy)["targets"] == []
+    assert needs_apply(fresh, api.policy)
+    apply(api.github(), api.policy, fresh, bundle(eligible_snapshot(fresh, api.policy)))
+    complete = api.snapshot("group", None)
+    assert eligible_snapshot(complete, api.policy)["targets"] == []
+    assert not needs_apply(complete, api.policy)
+    api.issues[2]["body"] = "New reported behavior after grouping."
+    assert (
+        len(eligible_snapshot(api.snapshot("group", None), api.policy)["targets"]) == 4
+    )
+
+
+def test_hidden_receipt_cannot_be_closed_by_an_unmanaged_label() -> None:
+    api = API()
+    api.label(1, "edge-->visible", actor="maintainer")
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s))
+    body = api.comments[1][0]["body"]
+    assert body.count("-->") == 1
+    assert "edge-->visible" in receipt(api)["before"]["labels"]
+    assert "edge-->visible" in {x["name"] for x in api.issues[1]["labels"]}
+
+
+def test_ambiguous_and_unparseable_authenticated_receipts_stop_safely() -> None:
+    api = API()
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s))
+    original = copy.deepcopy(api.comments[1][0])
+    api.comments[1].append({**original, "id": original["id"] + 1})
+    with pytest.raises(WriterError, match="Ambiguous"):
+        eligible_snapshot(api.snapshot(), api.policy)
+    api.comments[1].pop()
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + "broken json\n-->"
+    with pytest.raises(WriterError, match="receipt"):
+        eligible_snapshot(api.snapshot(), api.policy)
+
+
+def test_partial_failure_reports_verified_operations_without_claiming_success() -> None:
+    api = API()
+    api.fail_completed_receipt = True
+    s = api.snapshot()
+    with pytest.raises(WriterError) as failure:
+        apply(api.github(), api.policy, s, bundle(s))
+    summary = failure.value.summary
+    assert summary is not None
+    assert summary["failed"] == 1 and summary["changed"] == 0
+    assert summary["verified_operations"] > 0
+    assert summary["uncertain_outcome"] is True
+    assert "PRIVATE" not in json.dumps(summary)
+
+
+def test_untrusted_bundle_authority_fields_cannot_reach_api() -> None:
+    from scripts.issue_queue.proposals import ProposalError
+
+    api = API()
+    s = api.snapshot()
+    bad = bundle(s)
+    bad["decisions"][0]["close"] = True
+    with pytest.raises(ProposalError):
+        apply(api.github(), api.policy, s, bad)
+    assert not api.writes
+    assert apply(api.github(), api.policy, s, bundle(s))["changed"] == 1
+
+
+def test_common_existing_parent_is_reused_even_when_new_parent_was_proposed() -> None:
+    api = API(4)
+    api.parents[1] = 4
+    s = api.snapshot("group", None)
+    apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=None)]))
+    assert len(api.issues) == 4
+    assert api.parents == {1: 4, 2: 4, 3: 4}
+    assert not any(
+        method == "POST" and path == "/issues" for method, path, _ in api.writes
+    )
+
+
+def test_parent_capacity_uses_fresh_children_and_allows_exact_limit() -> None:
+    api = API(4)
+    s = api.snapshot("group", None)
+    for number in range(5, 105):
+        api.add_issue(number)
+        api.parents[number] = 4
+    with pytest.raises(WriterError, match="capacity"):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    assert not api.writes
+    for number in [102, 103, 104]:
+        del api.parents[number]
+    apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    assert sum(parent == 4 for parent in api.parents.values()) == 100
+
+
+def test_parent_depth_is_checked_before_any_intent_or_relationship_write() -> None:
+    api = API(4)
+    s = api.snapshot("group", None)
+    current = 4
+    for number in range(5, 12):
+        api.add_issue(number)
+        api.parents[current] = number
+        current = number
+    with pytest.raises(WriterError, match="deep"):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    assert not api.writes
+    api.parents.clear()
+    assert (
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))[
+            "changed"
+        ]
+        == 1
+    )
+
+
+def test_completed_receipt_requires_full_completion_and_final_fingerprint() -> None:
+    api = API()
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s))
+    valid = receipt(api)
+    body = api.comments[1][0]["body"]
+    changes: list[dict[str, Any]] = [{"fingerprint": ""}, {"completed": []}]
+    for change in changes:
+        invalid = {**valid, **change}
+        api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(invalid) + "\n-->"
+        with pytest.raises(WriterError, match="receipt"):
+            eligible_snapshot(api.snapshot(), api.policy)
+    api.comments[1][0]["body"] = body
+    assert eligible_snapshot(api.snapshot(), api.policy)["targets"] == []
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_pending_group_recovery_is_bound_to_its_original_policy(changed: bool) -> None:
+    api = API(4)
+    api.fail = ("POST", "/issues/4/sub_issues")
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    if changed:
+        api.policy["labels"]["area/ui"] = "An intentionally changed policy meaning."
+    fresh = api.snapshot("group", None)
+    before = len(api.writes)
+    if changed:
+        with pytest.raises(WriterError, match="policy"):
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )
+        assert len(api.writes) == before and api.parents == {}
+    else:
+        assert (
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )["resumed"]
+            == 1
+        )
+        assert api.parents == {1: 4, 2: 4, 3: 4}
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_pending_duplicate_recovery_rechecks_reserved_comparison(changed: bool) -> None:
+    api = API(2)
+    duplicate = {
+        "issue": 2,
+        "rationale": "Both report the same build and missing control.",
+        "evidence": ["issue:1", "issue:2"],
+    }
+    api.fail, api.fail_after = ("POST", "/issues/1/labels"), True
+    s = api.snapshot()
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, duplicates=[duplicate]))
+    if changed:
+        api.issues[2]["body"] = "Different behavior after a completed fix."
+    fresh = api.snapshot()
+    before = len(api.writes)
+    if changed:
+        with pytest.raises(WriterError, match="comparison.*reconciliation"):
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )
+        assert len(api.writes) == before
+        assert receipt(api)["status"] == "pending"
+        assert api.comments[1][0]["body"].endswith(
+            "Queue maintenance pending verification."
+        )
+    else:
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )
+        assert receipt(api)["status"] == "completed"
+        assert "#2" in api.comments[1][0]["body"]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_pending_existing_parent_recovery_rechecks_reserved_purpose(
+    changed: bool,
+) -> None:
+    api = API(4)
+    api.fail = ("POST", "/issues/4/sub_issues")
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]))
+    if changed:
+        api.issues[4]["body"] = "Repurposed to track an unrelated maintenance request."
+    fresh = api.snapshot("group", None)
+    before = len(api.writes)
+    if changed:
+        with pytest.raises(WriterError, match="parent.*reconciliation"):
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )
+        assert len(api.writes) == before and api.parents == {}
+    else:
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )
+        assert api.parents == {1: 4, 2: 4, 3: 4}
+
+
+@pytest.mark.parametrize("kind", ["issue", "group"])
+def test_pending_legacy_receipts_without_comparison_baselines_refuse(kind: str) -> None:
+    api = API(4)
+    if kind == "issue":
+        api.fail = ("POST", "/issues/1/labels")
+        s = api.snapshot()
+        duplicate = {
+            "issue": 2,
+            "rationale": "Same affected build and control.",
+            "evidence": ["issue:1", "issue:2"],
+        }
+        proposed = bundle(s, duplicates=[duplicate])
+        missing = "duplicate_baselines"
+    else:
+        api.fail = ("POST", "/issues/4/sub_issues")
+        s = api.snapshot("group", None)
+        proposed = bundle(s, groups=[group(parent=4)])
+        missing = "parent_baseline"
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, proposed)
+    original = receipt(api, kind=kind)
+    original.pop(missing, None)
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(original) + "\n-->"
+    fresh = api.snapshot(
+        "group" if kind == "group" else "event", None if kind == "group" else 1
+    )
+    before = len(api.writes)
+    with pytest.raises(WriterError, match="receipt"):
+        eligible_snapshot(fresh, api.policy)
+    assert len(api.writes) == before
+
+
+@pytest.mark.parametrize("kind", ["issue", "group"])
+def test_pending_relationship_baselines_include_nonreceipt_conversation(
+    kind: str,
+) -> None:
+    api = API(4)
+    if kind == "issue":
+        s = api.snapshot()
+        api.fail = ("POST", "/issues/1/labels")
+        duplicate = {
+            "issue": 2,
+            "rationale": "Same affected build and control.",
+            "evidence": ["issue:1", "issue:2"],
+        }
+        proposed = bundle(s, duplicates=[duplicate])
+        compared = 2
+    else:
+        s = api.snapshot("group", None)
+        api.fail = ("POST", "/issues/4/sub_issues")
+        proposed = bundle(s, groups=[group(parent=4)])
+        compared = 4
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, proposed)
+    api.comments[compared].append(
+        {
+            "id": 9999,
+            "body": "Additional maintainer context changes this comparison.",
+            "user": {"login": "maintainer", "type": "User"},
+            "created_at": "2026-11-30T13:00:00Z",
+        }
+    )
+    fresh = api.snapshot(
+        "group" if kind == "group" else "event", None if kind == "group" else 1
+    )
+    before = len(api.writes)
+    with pytest.raises(WriterError, match="reconciliation"):
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )
+    assert len(api.writes) == before
+
+
+def test_lost_parent_creation_cannot_adopt_a_repurposed_marker_match() -> None:
+    api = API(3)
+    api.fail, api.fail_after = ("POST", "/issues"), True
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group()]))
+    # Keep the authentic marker, but change the newly created parent's purpose.
+    api.issues[4]["body"] += "\nThis now tracks unrelated work."
+    fresh = api.snapshot("group", None)
+    before = len(api.writes)
+    with pytest.raises(WriterError, match="parent changed.*reconciliation"):
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+        )
+    assert len(api.writes) == before and api.parents == {} and len(api.issues) == 4
+
+
+def _alter_new_parent(api: API, number: int, change: str | None) -> None:
+    if change == "type":
+        # No actor event: this case proves the requested-type guard independently.
+        api.issues[number]["type"] = {"name": "Feature"}
+    elif change == "label":
+        # No actor event: this case proves the exact-label guard independently.
+        api.issues[number]["labels"].append({"name": "area/ui"})
+    elif change == "conversation":
+        api.comments[number].append(
+            {
+                "id": 9001,
+                "body": "Maintainer has additional review context.",
+                "user": {"login": "maintainer", "type": "User"},
+                "created_at": "2026-11-30T14:00:00Z",
+            }
+        )
+    elif change == "history":
+        # Final metadata equals the intended state: history must still be checked.
+        api.label(number, "epic", actor="maintainer", remove=True)
+        api.label(number, "epic", actor="maintainer")
+
+
+@pytest.mark.parametrize("change", [None, "type", "label", "conversation", "history"])
+def test_lost_creation_adopts_only_unchanged_intended_parent(
+    change: str | None,
+) -> None:
+    api = API(3)
+    api.fail, api.fail_after = ("POST", "/issues"), True
+    s = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, bundle(s, groups=[group()]))
+    _alter_new_parent(api, 4, change)
+    fresh = api.snapshot("group", None)
+    before = len(api.writes)
+    if change is not None:
+        with pytest.raises(WriterError, match="parent.*reconciliation"):
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )
+        assert len(api.writes) == before and api.parents == {} and len(api.issues) == 4
+    else:
+        assert (
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+            )["resumed"]
+            == 1
+        )
+        assert api.parents == {1: 4, 2: 4, 3: 4} and len(api.issues) == 4
+
+
+@pytest.mark.parametrize("change", [None, "type", "label", "conversation", "history"])
+def test_successful_creation_checks_intended_metadata_before_adopting(
+    change: str | None,
+) -> None:
+    class ChangedBeforeReadback(API):
+        def __call__(
+            self,
+            method: str,
+            url: str,
+            headers: dict[str, str],
+            payload: bytes | None,
+            timeout: float,
+        ) -> tuple[int, dict[str, str], bytes]:
+            response = super().__call__(method, url, headers, payload, timeout)
+            if (
+                method == "POST"
+                and urllib.parse.urlsplit(url).path == "/repos/example/project/issues"
+            ):
+                _alter_new_parent(self, max(self.issues), change)
+            return response
+
+    api = ChangedBeforeReadback(3)
+    s = api.snapshot("group", None)
+    if change is not None:
+        with pytest.raises(WriterError, match="parent.*reconciliation"):
+            apply(api.github(), api.policy, s, bundle(s, groups=[group()]))
+        assert api.parents == {} and len(api.issues) == 4
+        assert not any(
+            method == "POST" and path.endswith("/sub_issues")
+            for method, path, _ in api.writes
+        )
+    else:
+        assert (
+            apply(api.github(), api.policy, s, bundle(s, groups=[group()]))["changed"]
+            == 1
+        )
+        assert api.parents == {1: 4, 2: 4, 3: 4} and len(api.issues) == 4

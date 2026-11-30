@@ -6,6 +6,9 @@ status: approved
 
 # Architecture Documentation
 
+- [Hosted issue queue agents](issue-queue-agents.md) — three-job authority,
+  artifacts, identities and rollout gates; [authoritative JSON](data/issue-queue-agents.json).
+
 Current-state documentation of the kg-automation system. Updated after every feature deployment.
 
 **JSON files in `data/` are the authoritative record.** Markdown files are narrative views. When they conflict, JSON wins.

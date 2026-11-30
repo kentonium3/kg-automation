@@ -7,7 +7,7 @@ tags: [162]
 <!-- Authoritative policy text for this project's governance. Edit directly: spec-kitty never overwrites this file, and `charter context` serves it to agents. It is the curated companion to the compiled `.kittify/charter/charter.yaml`, which `spec-kitty charter generate --no-from-interview` rebuilds from the activations in `.kittify/config.yaml`. (`charter sync` was removed in spec-kitty 4.0.0rc7.) -->
 
 Generated: 2026-03-26T04:46:08Z (original)
-Last amended: 2026-04-11 (mission 027 close-out merge + comprehensive restoration from mission-026/027 lessons)
+Last amended: 2026-11-30 (narrow hosted repository-administration traceability amendment; earlier 2026-04-11 restoration retained)
 
 ## Intent
 
@@ -316,5 +316,5 @@ Exceptions to architecture and security policies must be documented with rationa
 **Hard boundaries (no exceptions):**
 - Privacy boundary: `~/second-brain/notes/04-Growth/_private/` inviolable.
 - Credential-in-code prohibition.
-- Agent traceability: all agent actions must be traceable to the `claude` user on office2.
+- Agent traceability: office2 agent execution must be traceable to the `claude` user on office2. User-authorized GitHub-hosted repository administration must instead be traceable to its authenticated GitHub bot identity, exact repository, immutable workflow revision and workflow run ID. Hosted authority is limited to explicitly enrolled repositories and approved administrative operations; this does not authorize office2 access or anonymous/unattributed actions. (Kent authorized the hosted queue-agent pilot, 2026-11-30; tracking issue #1158.)
 - Tier 0 host-level changes: never executed directly by Claude Code regardless of urgency or explicit instruction.

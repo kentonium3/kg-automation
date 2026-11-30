@@ -1,0 +1,168 @@
+{
+  "event_count": 64,
+  "last_event_id": "01M8Q293ZA2FNVYYRGAVE9NKSN",
+  "materialized_at": "2026-11-30T20:27:57.802487+00:00",
+  "mission_number": "128",
+  "mission_slug": "issue-queue-agents-01M8PTDD",
+  "mission_type": "software-dev",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 4,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 3,
+      "lane": "done",
+      "last_event_id": "01M8Q28ZSEMZYZ2Q7YHYE37K7B",
+      "last_transition_at": "2026-11-30T20:27:53.518124+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "24 public collector contract tests, ruff, strict mypy and compileall pass; pending independent review",
+        "Independent review found catchup starvation when pull requests consume raw issue scan budget",
+        "Fixed raw-PR budget starvation and rotation alias; 27 tests, ruff, strict mypy, compileall pass",
+        "Preserve newest closed comparison window while rotating open targets",
+        "Closed recent-context regression fixed; public regression failed before fix, all28tests and static checks pass",
+        "Independent Reviewer Renata approves cycle3: both findings resolved; 28 tests, ruff and strict mypy pass; REASONS approved",
+        "Reopen for observed real-pilot comparison budget edge; retain full current issue evidence and prune oldest closed candidates",
+        "Old closed comparisons pruned under hard budget; target evidence preserved;29tests and staticchecks green",
+        "Independent focusedreview approves budgettrim:29tests/ruff/strictmypy pass, fulltarget evidence retained and reducedcoverage explicit"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/.worktrees/issue-queue-agents-01M8PTDD-coord/kitty-specs/issue-queue-agents-01M8PTDD/tasks/WP01-policy-and-collection/review-cycle-5.md",
+        "reference": "review-cycle://issue-queue-agents-01M8PTDD/WP01-policy-and-collection/review-cycle-5.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "lane": "done",
+      "last_event_id": "01M8Q2914YMZE12NAFC24JCK9M",
+      "last_transition_at": "2026-11-30T20:27:54.910980+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "75package tests, ruff, strictmypy and compileall pass; WIFscopeguard, structuredproposals and payloadbudget preflight verified offline",
+        "Handle permitted thinkingresponses and reject arbitrary modelproselinks; retain percallusage for accurate costsummary",
+        "95tests/staticchecks pass; permittedthinking, plainrationaleguard and failed/per-call numericusage verified",
+        "Independent ReviewerRenata approves thinking/plainprose fixes and safepercall/failureusage;95tests/ruff/strictmypy pass;REASONS approved"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/.worktrees/issue-queue-agents-01M8PTDD-coord/kitty-specs/issue-queue-agents-01M8PTDD/tasks/WP02-structured-inference/review-cycle-2.md",
+        "reference": "review-cycle://issue-queue-agents-01M8PTDD/WP02-structured-inference/review-cycle-2.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 2,
+      "lane": "done",
+      "last_event_id": "01M8Q292JHQACQGG17RY3TWSSZ",
+      "last_transition_at": "2026-11-30T20:27:56.369233+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "128package tests/staticchecks green;statefulmetadata/parent/receipt recovery, humanoverrides, replay and preview verified offline",
+        "Independentreviews found stale-policy and stale-reference pendingrecovery gaps; preserve/revalidate authoritative baselines",
+        "139tests/staticchecks pass; oldpolicy and stale/missing referenced evidence nowblock pendingrecovery beforedependentwrites",
+        "Complete unchanged-intended-parent proof before reserving discovered new-parent baseline",
+        "149 tests and static checks pass; independent new-parent type/label/conversation/history recovery controls now enforced",
+        "Independent review approves all recovery guards; 149 tests, Ruff and strict mypy pass; REASONS approved"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/.worktrees/issue-queue-agents-01M8PTDD-coord/kitty-specs/issue-queue-agents-01M8PTDD/tasks/WP03-validated-reconciliation/review-cycle-3.md",
+        "reference": "review-cycle://issue-queue-agents-01M8PTDD/WP03-validated-reconciliation/review-cycle-3.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "lane": "done",
+      "last_event_id": "01M8Q293ZA2FNVYYRGAVE9NKSN",
+      "last_transition_at": "2026-11-30T20:27:57.802487+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "CLI, hosted workflow and synchronized operations docs complete; 160 tests, Ruff, strict mypy, docs and architecture consumers pass. Live pilot remains post-publication follow-through.",
+        "Independent review requests durable trusted run/revision provenance. Explicit coordinated writer/test integration scope is in feedback; no live issue writes.",
+        "Durable origin and bounded per-intent resumption provenance fixed; 179 tests/static/docs pass. Coordinated extra writer.py/test_writer.py integration scope authorized in review-cycle-1; root snapshot.py docstring only corrects catchup grouping description. Earlier root test_inference.py fixture literals also explicitly coordinated. No live pilot success claimed.",
+        "Independent review approves trusted durable run/revision provenance, bounded interrupted recovery and fresh completed-intent budgets. All179 tests, Ruff and strict mypy pass. Coordinated writer/test, snapshot docstring and fake-token fixture edits reviewed explicitly. Production/nonvacuity safeguards PASS; REASONS approved. Live rollout remains unverified."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/.worktrees/issue-queue-agents-01M8PTDD-coord/kitty-specs/issue-queue-agents-01M8PTDD/tasks/WP04-hosted-delivery-and-operations/review-cycle-2.md",
+        "reference": "review-cycle://issue-queue-agents-01M8PTDD/WP04-hosted-delivery-and-operations/review-cycle-2.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done"
+      }
+    }
+  }
+}

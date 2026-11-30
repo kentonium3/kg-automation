@@ -1,0 +1,188 @@
+---
+title: Issue queue agents operations
+doc_type: runbook
+status: approved
+last_updated: '2026-11-30'
+---
+
+# Issue queue agents operations
+
+The shared runtime is implemented; hosted federation, write and repeat-run
+canaries remain rollout gates. This document does not record an active pilot.
+See the [architecture](../design/architecture/issue-queue-agents.md) and
+[CLI reference](../../scripts/issue_queue/README.md).
+
+## Enroll one repository
+
+1. Review its issue types, labels, priority rubric and hold convention. Create
+   those catalog entries separately; the agents never create labels or types.
+2. Add `.github/issue-queue.json`, following the strict policy contract in
+   `scripts/issue_queue/policy.py`. Set `enabled: false` initially. Supply the exact
+   repository identity, permitted native types, label descriptions,
+   `classifier_labels`, `priority_labels` with actionable definitions,
+   `triage_label`, `hold_label`, `bot_login: github-actions[bot]`, fixed model
+   `claude-haiku-5-5`, and all bounded `limits`. Unrecognized policy fields fail.
+3. Add a private caller pinned to the reviewed shared commit. Configure nonsecret
+   federation IDs as repository variables. Select one dedicated Anthropic
+   workspace and its service account. Restrict the federation rule to the exact
+   repository, owner, default branch and pinned reusable workflow identity.
+   Validate the actual `job_workflow_ref` claim before enabling inference. A ref
+   restricted rule requires default-branch runs; issue events need to be checked
+   against the provider's actual subject. No identity wildcard is needed.
+4. Run a read-only federation canary without logging tokens or response bodies.
+   Keep the caller manual-only, enable the bounded policy on the default branch,
+   and dispatch with `apply_changes: false`. Review private artifacts and the
+   aggregate preview summary. Perform a small manual write canary only when that
+   preview is acceptable, verify actual state and receipts, then repeat it to
+   confirm no duplicate writes or paid unchanged calls.
+5. Enable only the intended caller. Keep inherited unrelated workflows disabled.
+   Expand to other repositories only after reviewing pilot evidence and costs.
+
+Generic caller (replace every placeholder; never commit tokens):
+
+```yaml
+name: issue-queue
+on:
+  issues:
+    types: [opened, edited, reopened]
+  schedule:
+    - cron: '17 7 * * *' # catchup only
+    - cron: '37 7 * * 1' # explicit weekly grouping
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [catchup, group]
+        default: catchup
+      apply_changes:
+        type: boolean
+        default: false
+      takeover:
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  queue:
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@FULL_REVIEWED_COMMIT_SHA
+    with:
+      mode: ${{ github.event_name == 'issues' && 'event' || github.event_name == 'schedule' && github.event.schedule == '37 7 * * 1' && 'group' || inputs.mode || 'catchup' }}
+      issue: ${{ github.event.issue.number || 0 }}
+      apply_changes: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_changes }}
+      takeover: ${{ github.event_name == 'workflow_dispatch' && inputs.takeover || false }}
+      anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      anthropic_expected_scope: workspace:developer
+```
+
+The caller grants a ceiling; each reusable job reduces it. The narrower documented
+inference scope can be used when available. Where the console offers only
+`workspace:developer` or `org:admin`, explicitly accept developer access to one
+dedicated workspace. Never select org admin. The optional workspace ID may be
+omitted when the rule selects exactly one workspace. Federation config values
+are not credentials; keep actual pilot identifiers and issue content private.
+
+For the first preview, use a manual dispatch on the default branch with policy
+enabled, `apply_changes: false`, `takeover: false`. The sample automatically writes
+on issue/schedule events, so add those triggers only after the write canary passes.
+
+## Observe and control
+
+The classifier sets native type and approved labels, then removes the triage
+label only after verified classification. The organizer handles priority and
+duplicate links without closing issues. Grouping is weekly or operator initiated,
+requires at least three unheld issues, reuses matching parents and never claims
+root cause. Human priority overrides, unrelated labels and existing parents are
+protected. Each logical action has a short bot-owned receipt with rationale.
+
+Every hosted intent records immutable origin provenance in the authenticated
+receipt before mutations: exact repository, shared workflow repository/revision,
+run ID and run attempt. The CLI derives these from trusted GitHub context and the
+verified original handoff, never issue text or model output. Run links are
+constructed deterministically on github.com. Recovery preserves origin and all
+subsequent resumption attempts in encounter order, saving/read-checking the new
+attempt before mutations. At most 16 distinct resumptions are supported per
+pending intent; exhaustion fails visibly before further writes and requires
+reviewed recovery, not history deletion. Same run/attempt with a different revision
+is contradictory; a rerun of an older run with a new attempt is valid.
+
+A fresh decision after completed work starts a new origin and recovery budget;
+ordinary issue edits do not accumulate toward the pending-intent bound. Current
+intent provenance is retained in the current receipt. Previous completed intent
+versions are subject to GitHub's comment edit history (original plus latest 99
+edits), not an unlimited audit archive. See
+[GitHub comment history](https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment).
+
+Runs serialize per repository with `queue: max` and cancellation disabled. GitHub
+retains at most 100 pending runs; overflow or manually canceled runs require an
+explicit retry. Daily catchup repairs missed per-issue work, not missed grouping.
+Retry a canceled weekly/manual group by dispatching `mode: group`. Catchup is
+bounded, so inspect repeated limit failures instead of assuming the queue drained.
+
+Artifacts contain private issue context and model proposals. Only the collector's
+runtime is executable. All downloads use exact same-run artifact IDs and fail on
+digest mismatch. Retention is one day; copy necessary evidence to an appropriately
+restricted location before it expires. Never attach private artifacts to a public
+tracking issue. Summary output contains counters and numeric usage, not content.
+
+Each job times out (3/9/3 minutes, at most 15 minutes of job execution). A timeout,
+API ambiguity or stale state is a failure requiring review; it is not a completed
+classification. The runtime checks live state and authenticates receipt ownership
+before writes. Ordinary retries reconcile matching pending intents where safe.
+
+## Interrupted or ambiguous writes
+
+1. Pause new execution by disabling the caller workflow (or set policy
+   `enabled: false` on the default branch), and cancel pending/running queue jobs.
+   Disabling future runs does not cancel active jobs. Confirm none remain active
+   before making manual issue edits. If an active writer cannot be stopped,
+   revoke its authority first and wait for its job to terminate.
+2. Preserve the authenticated bot receipt, complete issue timeline and current
+   native type, labels, relationships and comment URLs/IDs. Preserve the original
+   snapshot/proposal artifacts, policy/runtime SHAs, workflow/run attempt, safe
+   error summary and timestamps. Do not delete or rewrite receipts to hide an
+   incomplete operation. Issue-body text or copied marker text is not proof of
+   an authenticated bot receipt.
+3. Compare the pending intent's expected before/after state and action identity
+   with current state and timeline. Check whether a response was lost after a
+   successful write, a person changed the issue, or only some writes completed.
+   Review every affected child/parent and reciprocal duplicate link, plus the
+   human actor and bot comment authorship. Never infer success from a timeout.
+4. If current state still matches a supported, unambiguous pending reconciliation,
+   restore the policy/workflow and rerun the same supported event/catchup/group
+   surface, preserving original history. Observe the verified receipt and state
+   before resuming schedules. Use preview first if the effect is unclear.
+5. If the writer reports stale or ambiguous intent, leave the workflow paused
+   and the evidence intact. This MVP has **no administrative reset or receipt
+   repair surface**. Manual takeover intentionally reclassifies completed work;
+   it does not override ambiguous pending history. Do not manufacture a success
+   receipt, discard history, or repeatedly rerun hoping it clears. Resolve via a
+   reviewed runtime fix or a separately designed recovery procedure before
+   restarting that issue. A hold label can exclude an issue from ordinary work,
+   but does not certify or erase the interrupted operation.
+
+## Costs and rollback
+
+Completed unchanged targets are filtered before paid calls; empty inference needs
+no provider authentication. Usage reports calls/input/output per call and unknown
+calls even on failure. For `claude-haiku-5-5`, rates checked 2026-11-30 are
+$0.10/$0.50 per million input/output tokens for calls with at most 100,000 input
+tokens; above that threshold the **whole call** costs $0.50/$2.50. Summaries use
+the per-call tier, never an aggregate tier. Unknown usage makes the total estimate
+unknown. Apply repeats proposal usage but makes zero new model calls; do not sum
+its repeated estimate with infer. Provider console billing is authoritative.
+See [official model pricing](https://platform.claude.com/docs/en/models/haiku-5-5/overview).
+Track provider spend by dedicated workspace; configure available budget/alert
+controls there. GitHub Actions charges, if applicable, are separate.
+
+To stop: disable caller, cancel jobs, set policy disabled and, if needed, disable
+the federation rule. Preserve receipts/artifacts first. Revert the caller to a
+previous reviewed immutable shared SHA only after checking compatibility with
+pending receipts. Rolling back code does not reverse public issue writes. Review
+and correct those explicitly, preserving the action history. No office2 deployment,
+daemon, static Anthropic key or host backup change is part of this integration.

@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "mission_slug": "issue-queue-agents-01M8PTDD",
+  "mission_id": "01M8PTDDA18WSAW7NYC99B6ZHT",
+  "mission_branch": "kitty/mission-issue-queue-agents-01M8PTDD",
+  "target_branch": "codex/issue-queue-agents",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "scripts/issue_queue/__init__.py",
+        "scripts/issue_queue/github.py",
+        "scripts/issue_queue/policy.py",
+        "scripts/issue_queue/snapshot.py",
+        "tests/issue_queue/test_collection.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "scripts/issue_queue/model.py",
+        "scripts/issue_queue/prompts/classifier.md",
+        "scripts/issue_queue/prompts/grouping.md",
+        "scripts/issue_queue/prompts/organizer.md",
+        "scripts/issue_queue/proposals.py",
+        "tests/issue_queue/test_inference.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "scripts/issue_queue/writer.py",
+        "tests/issue_queue/test_writer.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        ".github/workflows/issue-queue-reusable.yml",
+        "docs/DEVELOPER_PORTAL.md",
+        "docs/INDEX.md",
+        "docs/design/architecture/README.md",
+        "docs/design/architecture/credentials-and-secrets.md",
+        "docs/design/architecture/data-flows.md",
+        "docs/design/architecture/data-flows.view.md",
+        "docs/design/architecture/data/credential-manifest.json",
+        "docs/design/architecture/data/data-flows.json",
+        "docs/design/architecture/data/issue-queue-agents.json",
+        "docs/design/architecture/data/service-inventory.json",
+        "docs/design/architecture/identity-model.md",
+        "docs/design/architecture/issue-queue-agents.md",
+        "docs/design/architecture/security-posture.md",
+        "docs/design/architecture/service-inventory.md",
+        "docs/design/felix-capability-roadmap.md",
+        "docs/runbooks/issue-queue-agents.md",
+        "scripts/issue_queue/README.md",
+        "scripts/issue_queue/__main__.py",
+        "tests/issue_queue/test_cli_workflow.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "tracker-integration",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-11-30T19:21:46.027215+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "6ba3b1f8d27c6d0c2c817ded7183eb1c0e77d8f1"
+}

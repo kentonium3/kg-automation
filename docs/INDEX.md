@@ -4,7 +4,7 @@ doc_type: reference
 status: approved
 owners: [kgale]
 version: "2.1"
-last_validated: 2026-11-24
+last_validated: 2026-11-30
 tags: [1133, 1111, 152, 126, 119, 103, 114, 115, 116, 490, 518/, 507, 572]
 ---
 
@@ -42,6 +42,8 @@ Master map for all active documentation under `docs/`. Referenced from
 ---
 
 ## System Architecture
+
+- [Hosted issue queue agents](design/architecture/issue-queue-agents.md) — shared runtime, authority and canary gates; [authoritative JSON](design/architecture/data/issue-queue-agents.json).
 
 ### docs/design/architecture/ — Current-state system reference
 
@@ -103,6 +105,8 @@ Numerators/denominators captured before and after material architectural changes
 ---
 
 ## Operational Runbooks (docs/runbooks/)
+
+- [Issue queue agents operations](runbooks/issue-queue-agents.md) — enrollment, private caller, cost observation, pause/recovery and rollback.
 
 ### Configuration Integrity Sweeps (topical view)
 

@@ -2,8 +2,8 @@
 title: Credentials and Secrets
 doc_type: reference
 status: approved
-last_updated: '2026-11-21'
-last_validated: '2026-11-21'
+last_updated: '2026-11-30'
+last_validated: '2026-11-30'
 updated_by: '#1120 (ubuntu-pro-machine-token added: office2 attached to Ubuntu Pro for esm-apps, esm-infra and livepatch) + felix-rrule-adaptation-01M7TKNX (#1111 — vikunja-api-kent required permissions incl. tasks.occurrences + tasks.occurrences_preview; re-issue pending Kent) + qa-pipeline-decommission-01M219TT (#970 — qa-webhook-env registered-at-retirement in the Deprecated Credentials table: /etc/qa-webhook.env archived into the decommission bundle by the operator script, then removed) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — vikunja-api/felix-bot retired to dormant/non-runtime; vikunja-api-kent is the sole runtime Vikunja credential) + #715-vikunja-api-kent-config-token + #699-felix-calendar-helper-personal-google-oauth (RFC #681 calendar phase) + #520-felix-vikunja-sync-project-layer-and-url-config + #523-kg-felix-bot-project-sync-pat-added + #345-audit-confirms-sync (silent-removal policy per change-control.md) + #304-felix-bot-rotation + #267-openclaw-gateway-env-narrative + #100-google-workspace-foundation + #227 + #115 + #115-narrative-sync + rename-kentonium3-pat-to-gh-oauth'
 tags: [304, 343, 490, 115, 520, 860, 1111, 1120]
 ---
@@ -20,7 +20,8 @@ them. For expiry policies and review cadences, see the manifest.
 
 ## Storage Mechanisms
 
-kg-automation uses eight distinct secret storage mechanisms. Each credential
+kg-automation uses eight persistent secret storage mechanisms plus hosted ephemeral
+authentication (below). Each persistent credential
 uses the mechanism appropriate to the tool that owns or consumes it. There is
 no single unified secret store — that is a deliberate trade-off favoring
 simplicity on a Tailscale-gated personal server.
@@ -287,6 +288,25 @@ subject to this document's access-control rules:
   (`/api/v2`) from it, so no second URL is configured.
 
 ---
+
+### Hosted ephemeral authentication — issue queue agents
+
+The [hosted issue queue runtime](issue-queue-agents.md) acquires credentials per
+job; live enrollment remains subject to canaries. `issue-queue-anthropic-wif`
+exchanges GitHub OIDC for a 600-second Anthropic service-account token in one
+dedicated workspace. The explicitly configured scope is `workspace:developer`
+where the console offers no inference-only option; `org:admin` is prohibited.
+`issue-queue-github-job-token` is GitHub's per-job repository token, read-only in
+collect, issue-write in apply, and absent from infer. Checkout never persists it.
+Neither token is written to an artifact, log, office2 file or backup. Federation
+configuration IDs are nonsecret repository variables, separate from token values.
+
+Both entries use the manifest's existing `review_cadence: session`, without a
+fixed expiry date or opt-in liveness probe. The credential-health consumer
+therefore skips fixed-date reminders and host probes; it does not check for a
+static token file. Actual acquisition is checked by hosted canaries and runtime
+failures. These entries neither reuse nor reactivate any office2 Anthropic key.
+See the [runbook](../../runbooks/issue-queue-agents.md) for enrollment and revocation.
 
 ## Storage Mechanism Summary
 

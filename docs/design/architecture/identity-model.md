@@ -2,7 +2,7 @@
 title: Identity Model
 doc_type: reference
 status: approved
-last_updated: '2026-07-23'
+last_updated: '2026-11-30'
 updated_by: 'vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — Vikunja felix-bot retired to dormant; kent is the sole runtime Vikunja identity) + #715-vikunja-api-kent-config-token-audit-exception + #523-kg-felix-bot-project-sync-pat-added + #341-felix-bot-expiry-context + #304-felix-bot-rotation + #100-google-workspace-foundation + #227'
 ---
 
@@ -48,7 +48,23 @@ Areas are organizational parent projects — convention is to place tasks in sub
 
 ## Agent Service Accounts
 
-Felix agents act under service-account identities per surface. On **GitHub**, that is a dedicated `kg-felix-bot` account distinct from Kent's personal `kentonium3` — the split keeps every GitHub audit timeline (commit, issue comment, label change, PR action) unambiguously attributable to agent vs. human.
+Office2 Felix agents act under service-account identities per surface. On
+**GitHub**, those agents use the dedicated `kg-felix-bot` account distinct from
+Kent's personal `kentonium3`, preserving agent-versus-human attribution.
+
+The separate [hosted issue queue agents](issue-queue-agents.md) use GitHub's
+`github-actions[bot]` identity with ephemeral repository-scoped job tokens.
+Receipts and run provenance identify the repository, immutable shared workflow
+revision, action and run; they do not borrow the office2 bot PAT. The Anthropic
+service account is a distinct identity, assumed through narrowly matched GitHub
+OIDC federation and limited to one dedicated workspace. That provider identity
+does not grant GitHub writes. Live hosted enrollment remains canary-gated.
+
+The current queue intent's authenticated receipt persists immutable origin run
+ID/attempt and shared revision, plus up to 16 resumption contexts saved before
+further mutations. Completed-intent replacements start new origins; older intent
+versions are subject to GitHub's bounded comment edit history, not a permanent
+audit archive. Issue/model text cannot supply this trusted hosted identity.
 
 On **Vikunja**, the picture changed with [ADR-0007](<./adr/0007-retire-vikunja-felix-bot.md>) (#860 phase 2, 2026-07-23): Felix **no longer uses a dedicated Vikunja service account for runtime work.** All runtime Felix→Vikunja access — task reads and writes, completion writes, inbox scan/apply, sync, escalation/enrichment, and config/label work — now authenticates as the **`kent`** Vikunja user via the single `vikunja-api-kent` token. The former dedicated `felix-bot` Vikunja account and its `vikunja-api` token are **retired to dormant** (see below). The agent-vs-human attribution distinction was deliberately dropped on the Vikunja surface because Vikunja's per-user object scoping (#715/#717) made it expensive and actively caused incomplete reads (#860) — the correctness and reliability gains outweigh the lost distinction, and the `[Felix]` comment-text convention remains the in-Vikunja marker of agent authorship. **GitHub `kg-felix-bot` is unaffected** — the two surfaces are independent.
 

@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#1158": {
+      "evidence_ref": "Shared implementation consolidated with179 tests and independent WP reviews. Follow-up: #1158 remains open for exact WIF binding, shared PR/CI, hosted private preview/apply/readback/replay and automatic trigger activation; no completed live pilot claimed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Shared administrative issue-queue agents with a bounded repository pilot",
+      "verdict": "deferred-with-followup",
+      "wp": "WP04"
+    }
+  },
+  "schema_version": 1
+}
