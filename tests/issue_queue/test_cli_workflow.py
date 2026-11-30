@@ -15,7 +15,7 @@ import pytest
 
 from scripts.issue_queue import __main__ as cli
 from tests.issue_queue.test_inference import HTTP, classifier, organizer
-from tests.issue_queue.test_writer import API, receipt
+from tests.issue_queue.test_writer import API, group, receipt
 
 
 @pytest.fixture(autouse=True)
@@ -162,6 +162,136 @@ def test_cli_preview_apply_and_replay_use_real_production_interfaces(
         summary = json.loads(line)
         assert "PRIVATE" not in line and "private-fake" not in line
         assert isinstance(summary["status"], str)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        "member",
+        "member-comment",
+        "other-target",
+        "candidate",
+        "new-report",
+        "policy",
+        "parent-link",
+        "parent-purpose",
+    ],
+)
+def test_group_cli_skips_unchanged_inference_but_reconsiders_new_context(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str | None,
+) -> None:
+    api = API(5)
+    api.issues[5]["state"] = "closed"  # comparison context outside selected targets
+    snapshot, bundle = tmp_path / "snapshot.json", tmp_path / "bundle.json"
+
+    def collect_group() -> None:
+        assert (
+            cli.main(
+                [
+                    "collect",
+                    "--repository",
+                    "example/project",
+                    "--mode",
+                    "group",
+                    "--runtime-revision",
+                    "b" * 40,
+                    "--output",
+                    str(snapshot),
+                ],
+                github_request=api,
+            )
+            == 0
+        )
+
+    collect_group()
+    initial = HTTP([{"groups": [group()]}])
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(bundle)],
+            inference_request=initial,
+        )
+        == 0
+    )
+    assert json.loads(bundle.read_text())["usage"]["calls"] == 1
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    assert api.parents == {1: 6, 2: 6, 3: 6}
+    # Trusted receipt/provenance edits and their incidental native timestamps
+    # are not new symptom evidence, including timestamps in the parent's children.
+    row = receipt(api, kind="group")
+    context = {
+        "repository": "example/project",
+        "workflow_repository": "kentonium3/kg-automation",
+        "workflow_revision": "b" * 40,
+        "run_id": 50,
+        "run_attempt": 1,
+    }
+    row["provenance"] = {"origin": context, "resumptions": [{**context, "run_id": 60}]}
+    api.comments[1][0]["body"] = (
+        "<!-- issue-queue:v1\n"
+        + json.dumps(row)
+        + "\n-->\nAuthenticated receipt update."
+    )
+    api.issues[1]["updated_at"] = "2026-11-30T18:00:00Z"
+    before = len(api.writes)
+    if change == "member":
+        api.issues[2]["body"] = "The shortcut now also fails on the current build."
+    elif change == "member-comment":
+        api.comments[2].append(
+            {
+                "id": 9999,
+                "body": "A maintainer supplies additional symptom evidence.",
+                "user": {"login": "maintainer", "type": "User"},
+                "created_at": "2026-11-30T18:00:00Z",
+            }
+        )
+    elif change == "other-target":
+        api.issues[4]["body"] = "New visible symptoms on another selected report."
+    elif change == "candidate":
+        api.issues[5]["body"] = "The closed comparison was resolved differently."
+    elif change == "new-report":
+        api.add_issue(7)
+    elif change == "policy":
+        api.policy["labels"]["area/ui"] = "New reviewed classification meaning."
+    elif change == "parent-link":
+        api.parents.pop(2)
+    elif change == "parent-purpose":
+        api.issues[6]["body"] = "Repurposed tracking issue."
+    else:
+        for key in list(os.environ):
+            if key.startswith(("ANTHROPIC_", "ACTIONS_ID_TOKEN_")):
+                monkeypatch.delenv(key)
+    collect_group()
+    handoff = json.loads(snapshot.read_text())["snapshot"]
+    from scripts.issue_queue.writer import needs_apply
+
+    assert needs_apply(handoff, api.policy) is (change is not None)
+    model = HTTP([{"groups": []}])
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(bundle)],
+            inference_request=model,
+        )
+        == 0
+    )
+    assert json.loads(bundle.read_text())["usage"]["calls"] == int(change is not None)
+    assert bool(model.calls) is (change is not None)
+    assert (
+        cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)],
+            github_request=api,
+        )
+        == 0
+    )
+    assert len(api.writes) == before
 
 
 def test_cli_marks_no_work_in_actions_outputs_and_writes_safe_summary(

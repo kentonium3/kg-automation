@@ -29,7 +29,7 @@ repository token; writes need issue write access. These commands do not acquire
 interactive credentials. No runtime packages need installing.
 
 Modes: `event --issue NUMBER` handles one issue, `catchup` handles a bounded
-oldest-first queue, and `group` explicitly considers symptom groups of at least
+rotating queue, and `group` explicitly considers symptom groups of at least
 three issues. Use `--takeover` consistently at every stage only on an authenticated
 manual workflow dispatch. Human hold labels remain absolute. The writer performs
 the live permission check before manual takeover writes.
@@ -72,3 +72,16 @@ python -m compileall -q scripts/issue_queue
 Tests use injected HTTP transports and neutral fixtures. They exercise the CLI,
 archive layout, provenance checks, failure summaries and permission boundaries;
 they do not substitute for the live federation and write canaries.
+
+Operators can validate a trusted local enrollment file before publishing it using
+the supported Python API from the shared runtime checkout:
+
+```python
+from scripts.issue_queue.policy import load_policy
+
+policy = load_policy("/path/to/enrolled-repo/.github/issue-queue.json")
+```
+
+`load_policy` bounds the file and validates its JSON taxonomy and limits. The
+operator establishes trust in the local path. Hosted collection obtains policy
+from the enrolled repository's resolved default-branch revision.

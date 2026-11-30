@@ -62,6 +62,7 @@ ISSUE_KEYS = {
     "duplicate_baselines",
 }
 GROUP_KEYS = {
+    "review_context",
     "provenance",
     "version",
     "kind",
@@ -321,6 +322,8 @@ def _validate_receipt_fields(
         "provenance", None
     )  # parse legacy local receipts without inventing an origin
     kind = value.get("kind")
+    if kind == "group":
+        value.setdefault("review_context", None)
     keys = ISSUE_KEYS if kind == "issue" else GROUP_KEYS if kind == "group" else set()
     if (
         not keys
@@ -452,6 +455,7 @@ def _validate_receipt_fields(
             or _plain(value["rationale"]) != value["rationale"]
         ):
             raise WriterError("Noncanonical group receipt rationale")
+        _validate_group_review(value["review_context"], value, policy)
     return copy.deepcopy(value)
 
 
@@ -496,6 +500,146 @@ def _issue_receipt(
     return rows[0] if rows else (None, None)
 
 
+def _group_hash(issue: dict[str, Any], bot: str) -> str:
+    """Ignore receipt edits and their incidental timestamps in hierarchy summaries."""
+    issue = copy.deepcopy(issue)
+    if issue.get("parent"):
+        issue["parent"].pop("updated_at", None)
+    for key in ("ancestors", "subissues"):
+        for summary in issue.get(key, []):
+            summary.pop("updated_at", None)
+    return fingerprint(issue, bot)
+
+
+def _summary_hash(issue: dict[str, Any]) -> str:
+    return canonical_hash(
+        {
+            k: issue.get(k)
+            for k in (
+                "number",
+                "id",
+                "node_id",
+                "state",
+                "title",
+                "body",
+                "labels",
+                "type",
+                "author",
+                "author_type",
+                "created_at",
+                "updated_at",
+            )
+        }
+    )
+
+
+def _candidate_hash(snapshot: dict[str, Any], row: dict[str, Any]) -> str:
+    excluded = {*row["members"], row["parent"]}
+    return canonical_hash(
+        sorted(
+            (i["number"], _summary_hash(i))
+            for i in snapshot["candidates"]
+            if i["number"] not in excluded
+        )
+    )
+
+
+def _validate_group_review(
+    review: Any, row: dict[str, Any], policy: dict[str, Any]
+) -> None:
+    if review is None:
+        return  # legacy receipt cannot establish reviewed context retrospectively
+    if (
+        not isinstance(review, dict)
+        or set(review)
+        != {
+            "targets",
+            "candidates",
+            "completeness",
+            "member_summaries",
+            "parent",
+            "parent_summary",
+        }
+        or not isinstance(review["targets"], dict)
+        or not 1 <= len(review["targets"]) <= policy["limits"]["max_targets"]
+        or not all(
+            isinstance(k, str) and re.fullmatch(r"[1-9][0-9]*", k) and _hash(v)
+            for k, v in review["targets"].items()
+        )
+        or not {str(n) for n in row["members"]} <= set(review["targets"])
+        or not _hash(review["candidates"])
+        or not isinstance(review["completeness"], dict)
+        or set(review["completeness"]) != {"open", "closed"}
+        or any(type(v) is not bool for v in review["completeness"].values())
+        or not isinstance(review["member_summaries"], dict)
+        or set(review["member_summaries"])
+        not in (set(), {str(n) for n in row["members"]})
+        or not all(_hash(v) for v in review["member_summaries"].values())
+        or any(
+            review[k] is not None and not _hash(review[k])
+            for k in ("parent", "parent_summary")
+        )
+        or row["status"] == "completed"
+        and (
+            len(review["member_summaries"]) != len(row["members"])
+            or any(not _hash(review[k]) for k in ("parent", "parent_summary"))
+        )
+    ):
+        raise WriterError("Invalid completed grouping context")
+
+
+def _new_group_review(
+    snapshot: dict[str, Any], row: dict[str, Any], bot: str
+) -> dict[str, Any]:
+    return {
+        "targets": {
+            str(i["number"]): _group_hash(i, bot)
+            for i in snapshot["targets"]
+            if i["number"] != row["parent"]
+        },
+        "candidates": _candidate_hash(snapshot, row),
+        "completeness": copy.deepcopy(snapshot["completeness"]),
+        "member_summaries": {},
+        "parent": None,
+        "parent_summary": None,
+    }
+
+
+def _group_unchanged(
+    snapshot: dict[str, Any], row: dict[str, Any], policy: dict[str, Any]
+) -> bool:
+    review = row["review_context"]
+    if review is None or row["policy_hash"] != snapshot["policy_hash"]:
+        return False
+    targets = {i["number"]: i for i in snapshot["targets"]}
+    known = {i["number"]: i for i in snapshot["candidates"]}
+    known.update(targets)
+    if (
+        snapshot["completeness"] != review["completeness"]
+        or _candidate_hash(snapshot, row) != review["candidates"]
+        or row["parent"] not in known
+        or any(
+            str(n) not in review["targets"]
+            or _group_hash(i, policy["bot_login"]) != review["targets"][str(n)]
+            for n, i in targets.items()
+            if n != row["parent"]
+        )
+        or any(
+            n not in known
+            or n not in targets
+            and _summary_hash(known[n]) != review["member_summaries"][str(n)]
+            for n in row["members"]
+        )
+    ):
+        return False
+    parent = known[row["parent"]]
+    return bool(
+        _group_hash(parent, policy["bot_login"]) == review["parent"]
+        if row["parent"] in targets
+        else _summary_hash(parent) == review["parent_summary"]
+    )
+
+
 def eligible_snapshot(
     snapshot: dict[str, Any], policy: dict[str, Any], *, takeover: bool = False
 ) -> dict[str, Any]:
@@ -503,6 +647,9 @@ def eligible_snapshot(
 
     Pending intents bypass fresh inference. Group mode keeps complete membership
     context; unchanged classification receipts do not hide possible group members.
+    A completed group can suppress inference only for its recorded bounded target,
+    candidate, policy and parent context. Uncollected conversation is not covered;
+    actual actions still perform their live parent/recovery guards.
     A trusted manual takeover reconsiders completed work, but never a held issue.
     """
     policy = validate_policy(policy)
@@ -515,10 +662,14 @@ def eligible_snapshot(
         out["targets"] = [
             i for i in out["targets"] if policy["hold_label"] not in i["labels"]
         ]
-        if any(
-            row["status"] != "completed"
-            for i in out["targets"]
-            for _, row in _receipts(i, policy)
+        group_rows = [row for i in out["targets"] for _, row in _receipts(i, policy)]
+        if (
+            any(row["status"] != "completed" for row in group_rows)
+            or not takeover
+            and any(
+                row["kind"] == "group" and _group_unchanged(out, row, policy)
+                for row in group_rows
+            )
         ):
             out["targets"] = []
         return out
@@ -559,7 +710,9 @@ def needs_apply(
         return bool(
             sum(
                 _complete(i) and policy["hold_label"] not in i["labels"]
-                for i in snapshot["targets"]
+                for i in eligible_snapshot(snapshot, policy, takeover=takeover)[
+                    "targets"
+                ]
             )
             >= policy["limits"]["min_group_size"]
         )
@@ -1004,6 +1157,59 @@ def _new_parent_data(row: dict[str, Any], policy: dict[str, Any]) -> dict[str, A
     return data
 
 
+def _reserved_new_parent(
+    github: GitHub, policy: dict[str, Any], row: dict[str, Any]
+) -> dict[str, Any]:
+    parent = _group_parent(github, policy, row, verify_baseline=False)
+    expected = _new_parent_data(row, policy)
+    _receipts(parent, policy)
+    if (
+        parent.get("author") != policy["bot_login"]
+        or parent.get("author_type") != "Bot"
+        or any(parent[k] != expected[k] for k in ("title", "body"))
+        or parent["labels"] != sorted(expected["labels"])
+        or parent["type"] != expected.get("type")
+        or any(
+            owned_receipt(c, policy["bot_login"]) is None for c in parent["comments"]
+        )
+        or any(
+            e.get("actor") != policy["bot_login"] or e.get("actor_type") != "Bot"
+            for e in parent["events"]
+        )
+    ):
+        raise WriterError("Reserved new parent changed; reconciliation required")
+    return parent
+
+
+def _pending_guard(github: GitHub, policy: dict[str, Any], row: dict[str, Any]) -> None:
+    """The same read-only recovery checks for previews and resumption attribution.
+
+    Discovery may identify a lost-response parent, but only a private row copy is
+    used. No adoption, receipt updates, parent creation or issue mutations occur.
+    """
+    if row["kind"] == "issue":
+        _verify_reserved_duplicates(github, policy, row)
+        _fresh_intent(github, policy, row)
+        return
+    if row["policy_hash"] != canonical_hash(policy):
+        raise WriterError(
+            "Pending group policy changed; manual reconciliation required"
+        )
+    members = [_group_member(github, policy, row, n) for n in row["members"]]
+    if row["parent"] is not None:
+        _group_parent(github, policy, row)
+        return
+    discovered = _discover_parent(github, policy, row["key"])
+    if discovered is not None:
+        prospective = copy.deepcopy(row)
+        prospective["parent"] = discovered
+        _reserved_new_parent(github, policy, prospective)
+    elif row["create_attempted"]:
+        raise WriterError("Unknown parent creation outcome requires reconciliation")
+    elif any(i["parent"] for i in members):
+        raise WriterError("Existing parent context changed; reconciliation required")
+
+
 def _execute_group(
     github: GitHub,
     policy: dict[str, Any],
@@ -1040,31 +1246,14 @@ def _execute_group(
                     "Unknown parent creation outcome requires reconciliation"
                 )
             row["parent"] = created["number"]
-        parent = _group_parent(github, policy, row, verify_baseline=False)
-        expected = _new_parent_data(row, policy)
         # A successful POST or matching creation marker does not authorize
         # adopting later edits. Validate the full intended initial state before
         # capturing a baseline, including history when values were restored.
-        _receipts(parent, policy)
-        if (
-            parent.get("author") != policy["bot_login"]
-            or parent.get("author_type") != "Bot"
-            or any(parent[k] != expected[k] for k in ("title", "body"))
-            or parent["labels"] != sorted(expected["labels"])
-            or parent["type"] != expected.get("type")
-            or any(
-                owned_receipt(c, policy["bot_login"]) is None
-                for c in parent["comments"]
-            )
-            or any(
-                e.get("actor") != policy["bot_login"] or e.get("actor_type") != "Bot"
-                for e in parent["events"]
-            )
-        ):
-            raise WriterError("Reserved new parent changed; reconciliation required")
+        parent = _reserved_new_parent(github, policy, row)
         row["parent_baseline"] = _comparison_hash(parent, policy["bot_login"])
         _save(github, policy, row, comment_id)
     _group_parent(github, policy, row)
+    reviewed_members: dict[int, tuple[str, str]] = {}
     for number in row["members"]:
         issue = _group_member(github, policy, row, number)
         if issue["parent"] is None:
@@ -1079,11 +1268,22 @@ def _execute_group(
                 raise WriterError("Subissue readback requires reconciliation")
         # Existing other parents retain ownership. Fixed references in the
         # receipt create backlinks without rewriting those parent relationships.
+        reviewed_members[number] = (
+            _group_hash(issue, policy["bot_login"]),
+            _summary_hash(issue),
+        )
         if number not in row["completed"]:
             row["completed"].append(number)
             stats["verified_operations"] += 1
             _save(github, policy, row, comment_id)
-    _group_parent(github, policy, row)
+    parent = _group_parent(github, policy, row)
+    if row["review_context"] is not None:
+        review = row["review_context"]
+        for number, (evidence, summary) in reviewed_members.items():
+            review["targets"][str(number)] = evidence
+            review["member_summaries"][str(number)] = summary
+        review["parent"] = _group_hash(parent, policy["bot_login"])
+        review["parent_summary"] = _summary_hash(parent)
     row["status"] = "completed"
     _save(github, policy, row, comment_id)
 
@@ -1099,6 +1299,7 @@ def _plan_group(
     return {
         "version": 1,
         "kind": "group",
+        "review_context": None,
         "provenance": None,
         "status": "pending",
         "repository": policy["repository"],
@@ -1190,24 +1391,12 @@ def apply(
                 if row["status"] == "completed":
                     continue
                 lineage = _lineage(row, context, pending=True)
+                if preview or lineage != row["provenance"]:
+                    _pending_guard(github, policy, row)
                 if preview:
                     result["would_change"] += 1
                     continue
                 if lineage != row["provenance"]:
-                    # Recheck reserved state before even updating attribution; the
-                    # execution path checks it again immediately before mutations.
-                    if row["kind"] == "issue":
-                        _verify_reserved_duplicates(github, policy, row)
-                        _fresh_intent(github, policy, row)
-                    else:
-                        if row["policy_hash"] != canonical_hash(policy):
-                            raise WriterError(
-                                "Pending group policy changed; manual reconciliation required"
-                            )
-                        for member in row["members"]:
-                            _group_member(github, policy, row, member)
-                        if row["parent"] is not None:
-                            _group_parent(github, policy, row)
                     row["provenance"] = lineage
                     _save(github, policy, row, cid)
                 if row["kind"] == "issue":
@@ -1264,6 +1453,9 @@ def apply(
             if old and old[0][1]["status"] == "completed":
                 continue
             row = _plan_group(group, issues, policy)
+            row["review_context"] = _new_group_review(
+                eligible, row, policy["bot_login"]
+            )
             row["provenance"] = _lineage(None, context)
             # Refuse structural errors before publishing even an intent comment.
             if row["parent"] is not None:

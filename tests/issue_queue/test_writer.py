@@ -11,7 +11,12 @@ from typing import Any
 import pytest
 
 from scripts.issue_queue.github import GitHub
-from scripts.issue_queue.snapshot import RECEIPT_PREFIX, collect, owned_receipt
+from scripts.issue_queue.snapshot import (
+    RECEIPT_PREFIX,
+    collect,
+    owned_receipt,
+    read_issue,
+)
 from scripts.issue_queue.writer import (
     WriterError,
     apply,
@@ -673,6 +678,165 @@ def test_pending_human_change_stops_instead_of_guessing() -> None:
     assert len(api.writes) == before
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "issue-priority",
+        "issue-priority-history",
+        "issue-duplicate",
+        "group-member",
+        "group-parent",
+        "group-parent-hold",
+        "group-parent-capacity",
+        "group-parent-cycle",
+        "group-policy",
+        "group-lost-parent",
+    ],
+)
+@pytest.mark.parametrize("changed", [False, True])
+def test_pending_preview_runs_same_readonly_guards_as_apply(
+    kind: str, changed: bool
+) -> None:
+    grouping = kind.startswith("group-")
+    api = API(4 if kind.startswith("group-parent") else 3 if grouping else 2)
+    if kind == "issue-priority-history":
+        api.label(1, "P1", actor="maintainer")
+    original = api.snapshot("group" if grouping else "event", None if grouping else 1)
+    if grouping:
+        api.fail = (
+            "POST",
+            "/issues" if kind == "group-lost-parent" else "/issues/4/sub_issues",
+        )
+        api.fail_after = kind == "group-lost-parent"
+        proposed = bundle(
+            original,
+            groups=[group(parent=4 if kind.startswith("group-parent") else None)],
+        )
+    else:
+        api.fail, api.fail_after = ("POST", "/issues/1/labels"), True
+        proposed = bundle(
+            original,
+            duplicates=[
+                {
+                    "issue": 2,
+                    "rationale": "Same build and control.",
+                    "evidence": ["issue:1", "issue:2"],
+                }
+            ]
+            if kind == "issue-duplicate"
+            else [],
+        )
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, original, proposed)
+    if changed:
+        if kind == "issue-priority":
+            api.label(1, "P1", actor="maintainer")
+        elif kind == "issue-priority-history":
+            api.label(1, "P1", actor="maintainer", remove=True)
+            api.label(1, "P1", actor="maintainer")
+        elif kind == "issue-duplicate":
+            api.issues[2]["body"] = "The comparison describes a different behavior."
+        elif kind == "group-member":
+            api.issues[2]["body"] = "New member evidence."
+        elif kind == "group-policy":
+            api.policy["labels"]["area/ui"] = "A changed policy meaning."
+        elif kind == "group-parent-hold":
+            api.label(4, "queue/hold", actor="maintainer")
+        elif kind == "group-parent-capacity":
+            pass  # exercise a live capacity change after bounded collection
+        elif kind == "group-parent-cycle":
+            api.parents[4] = 1
+        else:
+            api.issues[4]["body"] = "The parent now tracks another purpose."
+    fresh = api.snapshot("group" if grouping else "event", None if grouping else 1)
+    if changed and kind == "group-parent-capacity":
+        for n in range(5, 105):
+            api.add_issue(n)
+            api.parents[n] = 4
+    inference = bundle(eligible_snapshot(fresh, api.policy))
+    before = len(api.writes)
+    receipt_before = copy.deepcopy(api.comments)
+    if changed:
+        for preview in [True, False]:
+            with pytest.raises(WriterError):
+                apply(api.github(), api.policy, fresh, inference, preview=preview)
+            assert len(api.writes) == before
+    else:
+        summary = apply(api.github(), api.policy, fresh, inference, preview=True)
+        assert summary["would_change"] == 1 and summary["changed"] == 0
+        assert len(api.writes) == before and api.comments == receipt_before
+        assert apply(api.github(), api.policy, fresh, inference)["resumed"] == 1
+
+
+def test_pending_preview_unknown_parent_outcome_refuses_without_adoption() -> None:
+    api = API(3)
+    api.fail = ("POST", "/issues")  # attempted creation, no visible parent
+    original = api.snapshot("group", None)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, original, bundle(original, groups=[group()]))
+    fresh = api.snapshot("group", None)
+    before, comments = len(api.writes), copy.deepcopy(api.comments)
+    for preview in [True, False]:
+        with pytest.raises(WriterError, match="Unknown parent creation"):
+            apply(
+                api.github(),
+                api.policy,
+                fresh,
+                bundle(eligible_snapshot(fresh, api.policy)),
+                preview=preview,
+            )
+        assert len(api.writes) == before and api.comments == comments
+
+
+def test_completed_group_guard_reconsiders_a_new_selected_target_window() -> None:
+    api = API(6)
+    original = api.snapshot("group", None)
+    selected = sorted(i["number"] for i in original["targets"])
+    members = selected[:3]
+    apply(
+        api.github(),
+        api.policy,
+        original,
+        bundle(original, groups=[group(members=members)]),
+    )
+    fresh = api.snapshot("group", None)
+    fresh["targets"] = [read_issue(api.github(), api.policy, n) for n in selected]
+    assert eligible_snapshot(fresh, api.policy)["targets"] == []
+    assert not needs_apply(fresh, api.policy)
+    assert eligible_snapshot(fresh, api.policy, takeover=True)["targets"]
+    # Candidate coverage is unchanged. A newly selected report's full evidence
+    # was not reviewed by the old group, so it must not inherit completion.
+    unseen = next(n for n in range(1, 7) if n not in selected)
+    fresh["targets"][-1] = read_issue(api.github(), api.policy, unseen)
+    assert eligible_snapshot(fresh, api.policy)["targets"]
+    assert needs_apply(fresh, api.policy)
+
+
+def test_pending_intent_takes_precedence_over_completed_group_guard() -> None:
+    api = API(4)
+    original = api.snapshot("group", None)
+    apply(api.github(), api.policy, original, bundle(original, groups=[group()]))
+    api.fail, api.fail_after = ("POST", "/issues/4/labels"), True
+    event = api.snapshot("event", 4)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, event, bundle(event))
+    fresh = api.snapshot("group", None)
+    assert eligible_snapshot(fresh, api.policy)["targets"] == []
+    assert needs_apply(fresh, api.policy)
+    before = len(api.writes)
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+            preview=True,
+        )["would_change"]
+        == 1
+    )
+    assert len(api.writes) == before
+
+
 def test_takeover_requires_permission_and_hold_is_always_respected() -> None:
     api = API()
     api.label(1, "P1", actor="maintainer")
@@ -740,7 +904,7 @@ def test_new_group_parent_lost_response_is_discovered_and_not_recreated() -> Non
     assert api.parents == {1: 4, 2: 4, 3: 4}
     before = len(api.writes)
     fresh = api.snapshot("group", None)
-    apply(api.github(), api.policy, fresh, bundle(fresh, groups=[group(parent=4)]))
+    apply(api.github(), api.policy, fresh, bundle(eligible_snapshot(fresh, api.policy)))
     assert len(api.writes) == before
 
 
@@ -971,7 +1135,12 @@ def test_pending_group_blocks_new_paid_group_analysis_until_reconciled() -> None
     assert needs_apply(fresh, api.policy)
     apply(api.github(), api.policy, fresh, bundle(eligible_snapshot(fresh, api.policy)))
     complete = api.snapshot("group", None)
-    assert len(eligible_snapshot(complete, api.policy)["targets"]) == 4
+    assert eligible_snapshot(complete, api.policy)["targets"] == []
+    assert not needs_apply(complete, api.policy)
+    api.issues[2]["body"] = "New reported behavior after grouping."
+    assert (
+        len(eligible_snapshot(api.snapshot("group", None), api.policy)["targets"]) == 4
+    )
 
 
 def test_hidden_receipt_cannot_be_closed_by_an_unmanaged_label() -> None:
