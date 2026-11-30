@@ -1,7 +1,7 @@
 {
   "rows": {
     "#1158": {
-      "evidence_ref": "Approved specification FR-001 through FR-010; final delivery and live pilot evidence owned by WP04 and orchestrated follow-through",
+      "evidence_ref": "Shared implementation consolidated with179 tests and independent WP reviews. Follow-up: #1158 remains open for exact WIF binding, shared PR/CI, hosted private preview/apply/readback/replay and automatic trigger activation; no completed live pilot claimed.",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,7 +9,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Shared administrative issue-queue agents with a bounded repository pilot",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": "WP04"
     }
   },
