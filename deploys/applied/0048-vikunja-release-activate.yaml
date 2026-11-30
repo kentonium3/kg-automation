@@ -31,9 +31,9 @@ notes: 'See #1159: repeat ACTIVATE to v2.8.0-rrule.7 (adds no migrations). Open 
   From snapshotted onward, use rollback --prepare, Kent''s privileged snapshot restore
   and acknowledged --finish as documented in docs/runbooks/vikunja-release-cutover.md.
   Never start the previous image on an upgraded database. Preserve the old successful
-  markers for v2.7.1-670-420c7bcb75, v2.8.0-rrule.2, v2.8.0-rrule.3,
-  v2.8.0-rrule.4, v2.8.0-rrule.5 and v2.8.0-rrule.6;
-  the new release marker must be absent before staging.
+  markers for v2.7.1-670-420c7bcb75, v2.8.0-rrule.2, v2.8.0-rrule.3, v2.8.0-rrule.4,
+  v2.8.0-rrule.5 and v2.8.0-rrule.6; the new release marker must be absent before
+  staging.
 
   Residual risk: a host crash after retag can restart the unverified new image at
   boot. The snapshot already exists; preserve evidence and follow the recorded phase
@@ -41,3 +41,4 @@ notes: 'See #1159: repeat ACTIVATE to v2.8.0-rrule.7 (adds no migrations). Open 
   acceptance. Kent decides ACCEPT or ROLLBACK and automation resume. Private evidence
   stays out of commands and manifest notes.'
 apply_mode: manifest
+applied_at: '2026-11-30T20:49:24Z'
