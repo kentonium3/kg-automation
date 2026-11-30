@@ -14,7 +14,7 @@ This is the repeat-cutover procedure for the reviewed release in
 `services/vikunja/release.json`. Tracking: see #1095; first-cutover history:
 see #1087. The release record supplies every public release, image, archive,
 rollback and service identity. Do not substitute historical values.
-The published image carries no revision label, as declared in the release record; identity rests on the pinned archive SHA256 and config digest.
+The release record declares whether the published image carries the `org.opencontainers.image.revision` label. If it sets `image.revision_label_absent: true`, the deployer requires the label to be absent; otherwise it requires the label and requires it to equal `source_revision`. Identity also rests on the pinned archive SHA256 and config digest.
 
 <a id="deploy-authority"></a>
 **Authority: one deploy go per release** (Kent, 2026-11-20; #1115, trigger

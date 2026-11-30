@@ -34,7 +34,8 @@ mod = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = mod
 _spec.loader.exec_module(mod)
 
-MANIFEST_PATH = _ROOT / "deploys" / "queued" / "announce-agent-tool-deny.yaml"
+MANIFEST_NAME = "announce-agent-tool-deny"
+MANIFEST_QUEUED = _ROOT / "deploys" / "queued" / f"{MANIFEST_NAME}.yaml"
 SCHEMA_PATH = _ROOT / "deploys" / "schema" / "manifest-v1.schema.json"
 
 TARGETS = ("felix-admin-capture", "felix-admin-escalation", "felix-admin-habits")
@@ -640,10 +641,22 @@ def test_entrypoint_is_executable_with_a_shebang() -> None:
     assert _PATH.read_text().startswith("#!/usr/bin/env python3\n")
 
 
-def test_manifest_is_unnumbered_and_validates() -> None:
-    assert not MANIFEST_PATH.name[:1].isdigit()
+def _manifest_path() -> Path:
+    """Queued under its exact slug name (felix-deployer assigns the number);
+    once applied it lives at ``deploys/applied/<NNNN>-<slug>.yaml``."""
+    if MANIFEST_QUEUED.exists():
+        return MANIFEST_QUEUED
+    applied = sorted(
+        (_ROOT / "deploys" / "applied").glob(f"[0-9][0-9][0-9][0-9]-{MANIFEST_NAME}.yaml")
+    )
+    if applied:
+        return applied[-1]
+    raise AssertionError(f"no {MANIFEST_NAME} manifest in deploys/queued/ or deploys/applied/")
+
+
+def test_manifest_validates() -> None:
     schema = json.loads(SCHEMA_PATH.read_text())
-    doc = yaml.safe_load(MANIFEST_PATH.read_text())
+    doc = yaml.safe_load(_manifest_path().read_text())
     errors = list(Draft202012Validator(schema).iter_errors(doc))
     assert not errors, errors
     from scripts.deploy.lib import manifest as lib_manifest
@@ -652,8 +665,16 @@ def test_manifest_is_unnumbered_and_validates() -> None:
     assert result.ok, result.summary
 
 
+def test_queued_manifest_is_unnumbered() -> None:
+    """felix-deployer assigns the applied number; a numeric prefix in
+    deploys/queued/ would collide with max(applied)+1."""
+    queued = sorted((_ROOT / "deploys" / "queued").glob(f"*{MANIFEST_NAME}.yaml"))
+    assert all(p.name == f"{MANIFEST_NAME}.yaml" for p in queued), queued
+
+
 def test_manifest_shape() -> None:
-    doc = yaml.safe_load(MANIFEST_PATH.read_text())
+    path = _manifest_path()
+    doc = yaml.safe_load(path.read_text())
     assert doc["name"] == "announce-agent-tool-deny"
     assert doc["issue"] == "kentonium3/kg-automation#1146"
     assert doc["tier"] == 2
@@ -663,16 +684,25 @@ def test_manifest_shape() -> None:
     assert (_ROOT / doc["entrypoint"]).is_file()
     assert doc["verification"]["pre"] == [f"{doc['entrypoint']} --dry-run"]
     assert any(c.startswith(f"{doc['entrypoint']} --verify") for c in doc["verification"]["post"])
-    text = MANIFEST_PATH.read_text()
+    text = path.read_text()
     assert "backup-confirmed" not in text
     assert "ssh office2" not in text
     for needle in ("#1143", "#1146", "206884", "--rollback", "deploys/queued"):
         assert needle in doc["notes"], needle
 
 
-def test_manifest_has_no_apply_time_fields() -> None:
-    doc = yaml.safe_load(MANIFEST_PATH.read_text())
-    assert not {"apply_mode", "applied_at", "rebaseline"} & set(doc)
+def test_manifest_apply_time_fields_match_its_location() -> None:
+    """Queued: no apply-time fields. Applied: felix-deployer stamped
+    applied_at/apply_mode; the rebaseline stamp lands in a later commit, so it
+    is optional here and only its shape is checked."""
+    path = _manifest_path()
+    doc = yaml.safe_load(path.read_text())
+    if path == MANIFEST_QUEUED:
+        assert not {"apply_mode", "applied_at", "rebaseline"} & set(doc)
+        return
+    assert "applied_at" in doc and "apply_mode" in doc
+    if "rebaseline" in doc:
+        assert isinstance(doc["rebaseline"], dict) and "outcome" in doc["rebaseline"]
 
 
 # --------------------------------------------------------------------------- #
