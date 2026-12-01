@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from scripts.issue_queue.model import InferenceError, infer
+from scripts.issue_queue.model import InferenceError, infer, inference_diagnostics
 from scripts.issue_queue.proposals import ProposalError, validate_bundle
 from scripts.issue_queue.snapshot import canonical_hash, fingerprint
 
@@ -1009,3 +1009,90 @@ def test_failed_http_with_no_usage_is_unknown_rather_than_free() -> None:
         == auth_failure.value.usage["unknown_calls"]
         == 0
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("token_type", "bearer", "federation_token_type_invalid"),
+        ("scope", "org:admin", "federation_scope_invalid"),
+        ("expires_in", True, "federation_lifetime_invalid"),
+        ("expires_in", 59, "federation_lifetime_invalid"),
+        ("expires_in", 601, "federation_lifetime_invalid"),
+        ("expires_in", "600", "federation_lifetime_invalid"),
+        ("access_token", "", "federation_access_credential_invalid"),
+        (
+            "access_token",
+            "PRIVATE wrong prefix",
+            "federation_access_credential_invalid",
+        ),
+        ("access_token", "PRIVATE-wrong-prefix", "federation_access_prefix_invalid"),
+    ],
+)
+def test_token_validation_diagnostics_do_not_relax_authentication(
+    field: str, value: Any, code: str
+) -> None:
+    class Altered(HTTP):
+        def __call__(
+            self,
+            method: str,
+            url: str,
+            headers: dict[str, str],
+            payload: bytes | None,
+            timeout: float,
+        ) -> tuple[int, dict[str, str], bytes]:
+            status, returned_headers, raw = super().__call__(
+                method, url, headers, payload, timeout
+            )
+            if url.endswith("/v1/oauth/token"):
+                token = json.loads(raw)
+                token[field] = value
+                raw = json.dumps(token).encode()
+            return status, returned_headers, raw
+
+    valid = infer(snapshot(), policy(), request=HTTP())
+    assert valid["usage"]["calls"] == 2  # Paired positive control, same auth fixture.
+    api = Altered()
+    with pytest.raises(InferenceError) as failure:
+        infer(snapshot(), policy(), request=api)
+    assert inference_diagnostics(failure.value) == {
+        "error_code": code,
+        "error_stage": "federation",
+    }
+    assert failure.value.usage is not None
+    assert failure.value.usage["calls"] == failure.value.usage["unknown_calls"] == 0
+    assert len(api.calls) == 2  # OIDC and exchange only, no Messages attempt.
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "code"),
+    [
+        (
+            "ACTIONS_ID_TOKEN_REQUEST_URL",
+            "https://PRIVATE.invalid/path",
+            "oidc_endpoint_invalid",
+        ),
+        (
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+            "PRIVATE token",
+            "oidc_request_credential_invalid",
+        ),
+        ("ANTHROPIC_ORGANIZATION_ID", "PRIVATE", "federation_config_invalid"),
+        ("ANTHROPIC_FEDERATION_RULE_ID", "PRIVATE", "federation_config_invalid"),
+        ("ANTHROPIC_SERVICE_ACCOUNT_ID", "PRIVATE", "federation_config_invalid"),
+        ("ANTHROPIC_WORKSPACE_ID", "PRIVATE", "federation_config_invalid"),
+        ("ANTHROPIC_EXPECTED_SCOPE", "org:admin", "federation_config_invalid"),
+    ],
+)
+def test_authentication_configuration_failure_is_fixed_and_pre_network(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str, code: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    api = HTTP()
+    with pytest.raises(InferenceError) as failure:
+        infer(snapshot(), policy(), request=api)
+    diagnostic = inference_diagnostics(failure.value)
+    assert diagnostic["error_code"] == code
+    assert "PRIVATE" not in json.dumps(diagnostic)
+    assert api.calls == []
+    assert failure.value.usage is not None and failure.value.usage["calls"] == 0

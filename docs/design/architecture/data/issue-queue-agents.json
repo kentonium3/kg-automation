@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "last_updated": "2026-11-30",
-  "updated_by": "issue-queue-agents-01M8PTDD WP04",
+  "updated_by": "queue-auth-diagnostics-01M8QCT3 WP01",
   "status": "planned",
   "deployment_status": "Shared implementation; live federation/write/repeat-run canaries pending. No active enrollment asserted.",
   "runtime": {
@@ -24,7 +24,16 @@
     {"name": "issue-queue-anthropic-wif", "acquisition": "GitHub OIDC JWT exchanged at Anthropic OAuth token endpoint", "storage": "process memory only", "scope": "single dedicated workspace; explicit expected scope; never org:admin", "lifetime_seconds": 600},
     {"name": "issue-queue-github-job-token", "acquisition": "GitHub-managed per-job token", "storage": "job/process memory only", "identity": "github-actions[bot]", "scope": "job-specific permissions for enrolled repository"}
   ],
-  "artifacts": {"retention_days": 1, "content": "private issue snapshot, proposal bundle and trusted runtime", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters and sanitized numeric usage only"},
+  "artifacts": {"retention_days": 1, "content": "private issue snapshot, proposal bundle and trusted runtime", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters, sanitized numeric usage and fixed inference diagnostic fields only"},
+  "inference_diagnostics": {
+    "fields": ["error_code", "error_stage", "http_status (optional)"],
+    "validation": "Finite code allowlist revalidated at CLI emission; stage derived from code; exact integer100..599 HTTP status only for a known HTTP failure; unknown metadata becomes inference_failed/inference without status",
+    "stages": ["inference", "oidc", "federation", "messages"],
+    "categories": ["endpoint and credential validation", "local federation configuration", "transport", "HTTP", "response byte/type bound", "invalid or deeply nested JSON", "response object shape", "returned token type", "returned scope", "returned lifetime", "access credential and prefix", "structured proposal JSON"],
+    "excluded": ["raw exception text or traceback", "request URLs", "headers", "provider bodies", "token or credential values", "issue content"],
+    "accounting": "Parser nesting exhaustion follows sanitized InferenceError path; pre-Messages failures retain zero model calls and post-Messages failures without usage retain unknown paid calls",
+    "rollout": "Publish exact reviewed shared revision; update caller and exact job_workflow_ref SHA claim without relaxing other restrictions; operator confirms saved provider pin before one manual read-only retry"
+  },
   "scheduling": {"event": "one issue", "daily": "bounded per-issue catchup", "weekly_or_manual": "explicit symptom grouping", "concurrency": "repository group; queue=max; cancel-in-progress=false; at most 100 pending; operator retries overflow or canceled grouping"},
   "authority": {"classifier": ["native issue type", "approved nonpriority labels", "verified triage removal"], "organizer": ["priority rubric", "duplicate links without closure", "symptom parent/subissue relationships, minimum three"], "excluded": ["root cause analysis", "issue closure", "assignment", "implementation dispatch", "cross-repository migration"], "manual_takeover": "trusted workflow_dispatch, consistent handoff flag/actor, live permission guard; hold labels remain absolute"},
   "receipt_provenance": {"origin": "Immutable repository, shared workflow repository/revision and GitHub run ID/attempt, derived from trusted context and verified original handoff", "resumptions": "All distinct retry contexts in encounter order, persisted and read back before further mutations; run IDs need not increase", "maximum_resumptions_per_pending_intent": 16, "exhaustion": "Fail before further writes; no administrative reset", "new_completed_intent_replacement": "Fresh origin and recovery budget", "prior_completed_intents": "GitHub bounded comment history: original plus latest 99 edits; not a permanent audit archive", "run_urls": "Deterministically constructed github.com repository Actions run/attempt URLs; never supplied by model or issue"},

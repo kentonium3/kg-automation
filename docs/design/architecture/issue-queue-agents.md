@@ -56,7 +56,15 @@ earlier completed versions follow GitHub's bounded comment history. This supplie
 current-intent traceability without promising a permanent audit archive.
 
 Artifacts carry private snapshots/proposals with one-day retention; summaries
-contain counters and dated per-call cost estimates only. Native repository
+contain counters, dated per-call cost estimates and fixed inference diagnostics.
+Diagnostics are allowlisted `error_code` / derived `error_stage`, with a bounded
+integer HTTP status only for HTTP failure categories. They distinguish OIDC,
+federation, returned-token validation and Messages failures without exposing
+exception text, request URLs, headers, token values or provider responses. Unknown
+metadata falls back to a generic code. JSON nesting exhaustion is converted at the
+parser boundary so failure reporting and paid/unknown usage accounting remain
+intact. See the [CLI contract](../../../scripts/issue_queue/README.md).
+Native repository
 concurrency serializes up to 100 pending runs without canceling in-progress work.
 Daily bounded catchup processes individual issues; weekly/manual grouping is
 explicit. Overflow and ambiguous interrupted work require operator attention.

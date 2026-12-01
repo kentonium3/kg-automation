@@ -18,7 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from .github import GitHub, GitHubError, Transport
-from .model import InferenceError, infer
+from .model import InferenceError, infer, inference_diagnostics
 from .policy import PolicyError, validate_policy, valid_repository
 from .proposals import ProposalError, validate_bundle, validate_snapshot
 from .snapshot import CollectionError, collect
@@ -257,6 +257,17 @@ def _emit(summary: dict[str, Any]) -> None:
             )
             if key in summary
         )
+        diagnostics = ""
+        if "error_code" in summary:
+            diagnostics = (
+                f"Diagnostic: `{summary['error_code']}`; stage: {summary['error_stage']}"
+                + (
+                    f"; HTTP status: {summary['http_status']}"
+                    if "http_status" in summary
+                    else ""
+                )
+                + ".\n\n"
+            )
         try:
             with open(path, "a", encoding="utf-8") as file:
                 file.write(
@@ -264,6 +275,7 @@ def _emit(summary: dict[str, Any]) -> None:
                     f"{counts}\n\nBundle model calls: {summary['usage']['calls']}; "
                     f"input tokens: {summary['usage']['input_tokens']}; "
                     f"output tokens: {summary['usage']['output_tokens']}.\n\n"
+                    f"{diagnostics}"
                     f"Estimated API cost: **{estimated}**; pricing {PRICING_DATE}. "
                     "Provider billing is authoritative; Actions runner usage is separate. "
                     "Writer summaries repeat the same proposal-bundle usage; do not add them "
@@ -468,6 +480,8 @@ def main(
             else "none",
             new_model_calls=usage["calls"] if args.command == "infer" else 0,
         )
+        if isinstance(exc, InferenceError):
+            result.update(inference_diagnostics(exc))
         _emit(result)
         return 1
 

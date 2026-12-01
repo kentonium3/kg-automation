@@ -46,12 +46,73 @@ OAUTH_URL = AUDIENCE + "/v1/oauth/token"
 MESSAGES_URL = AUDIENCE + "/v1/messages"
 DEFAULT_MODEL = "claude-haiku-5-5"
 WORKSPACE_SCOPES = {"workspace:inference", "workspace:developer"}
+_HTTP_STAGES = {
+    "GitHub OIDC": "oidc",
+    "Anthropic federation": "federation",
+    "Anthropic Messages": "messages",
+}
+_DIAGNOSTIC_STAGES = {
+    "inference_failed": "inference",
+    "oidc_endpoint_invalid": "oidc",
+    "oidc_request_credential_invalid": "oidc",
+    "oidc_identity_invalid": "oidc",
+    "federation_config_invalid": "federation",
+    "federation_token_type_invalid": "federation",
+    "federation_scope_invalid": "federation",
+    "federation_lifetime_invalid": "federation",
+    "federation_access_credential_invalid": "federation",
+    "federation_access_prefix_invalid": "federation",
+    "messages_proposal_json_invalid": "messages",
+    **{
+        f"{stage}_{reason}": stage
+        for stage in ("oidc", "federation", "messages")
+        for reason in (
+            "transport_failed",
+            "http_failed",
+            "response_too_large",
+            "response_json_invalid",
+            "response_invalid",
+        )
+    },
+}
 
 
 class InferenceError(RuntimeError):
     """Sanitized failure with optional known usage and unknown paid-call count."""
 
     usage: dict[str, Any] | None = None
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "inference_failed",
+        http_status: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.diagnostic_code = code
+        self.http_status = http_status
+
+
+def inference_diagnostics(error: InferenceError) -> dict[str, Any]:
+    """Revalidate mutable metadata; never serialize exception/provider content."""
+    code = error.__dict__.get("diagnostic_code")
+    if type(code) is not str or code not in _DIAGNOSTIC_STAGES:
+        code = "inference_failed"
+    result: dict[str, Any] = {
+        "error_code": code,
+        "error_stage": _DIAGNOSTIC_STAGES[code],
+    }
+    status = error.__dict__.get("http_status")
+    if code.endswith("_http_failed") and type(status) is int and 100 <= status <= 599:
+        result["http_status"] = status
+    return result
+
+
+def _stage_code(stage: str, reason: str) -> str:
+    prefix = _HTTP_STAGES.get(stage)
+    code = f"{prefix}_{reason}"
+    return code if code in _DIAGNOSTIC_STAGES else "inference_failed"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -97,13 +158,13 @@ def _invalid_constant(value: str) -> Any:
     raise ValueError("Non-finite JSON number")
 
 
-def _json(raw: bytes | str) -> Any:
+def _json(raw: bytes | str, code: str = "inference_failed") -> Any:
     try:
         return json.loads(
             raw, object_pairs_hook=_unique_pairs, parse_constant=_invalid_constant
         )
-    except (ValueError, UnicodeError, TypeError):
-        raise InferenceError("Invalid structured inference JSON") from None
+    except (ValueError, UnicodeError, TypeError, RecursionError):
+        raise InferenceError("Invalid structured inference JSON", code=code) from None
 
 
 def _wire(value: Any) -> bytes:
@@ -111,14 +172,16 @@ def _wire(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode()
 
 
-def _credential(value: Any, label: str, maximum: int = 16384) -> str:
+def _credential(
+    value: Any, label: str, maximum: int = 16384, *, code: str = "inference_failed"
+) -> str:
     if (
         not isinstance(value, str)
         or not value
         or len(value) > maximum
         or any(ord(c) < 33 or ord(c) > 126 for c in value)
     ):
-        raise InferenceError(f"Invalid {label}")
+        raise InferenceError(f"Invalid {label}", code=code)
     return value
 
 
@@ -129,7 +192,9 @@ def _tagged_environment(name: str, prefix: str, optional: bool = False) -> str |
     if not isinstance(value, str) or not re.fullmatch(
         prefix + r"[A-Za-z0-9]{8,80}", value
     ):
-        raise InferenceError(f"Missing or invalid {name}")
+        raise InferenceError(
+            f"Missing or invalid {name}", code="federation_config_invalid"
+        )
     return value
 
 
@@ -138,7 +203,9 @@ def _identity_url(value: str) -> str:
         parsed = urllib.parse.urlsplit(value)
         port = parsed.port
     except ValueError:
-        raise InferenceError("Invalid GitHub OIDC request endpoint") from None
+        raise InferenceError(
+            "Invalid GitHub OIDC request endpoint", code="oidc_endpoint_invalid"
+        ) from None
     host = parsed.hostname or ""
     if (
         parsed.scheme != "https"
@@ -150,7 +217,9 @@ def _identity_url(value: str) -> str:
         or not parsed.path
         or any(ord(c) < 33 for c in value)
     ):
-        raise InferenceError("Untrusted GitHub OIDC request endpoint")
+        raise InferenceError(
+            "Untrusted GitHub OIDC request endpoint", code="oidc_endpoint_invalid"
+        )
     params = [
         (key, val)
         for key, val in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
@@ -195,17 +264,28 @@ class _Client:
                 method, url, headers, payload, min(30.0, remaining)
             )
         except Exception:
-            raise InferenceError(f"{stage} transport failed") from None
+            raise InferenceError(
+                f"{stage} transport failed", code=_stage_code(stage, "transport_failed")
+            ) from None
         if type(status) is not int or not 200 <= status < 300:
             safe_status = (
                 status if type(status) is int and 100 <= status <= 599 else "invalid"
             )
-            raise InferenceError(f"{stage} HTTP {safe_status}")
+            raise InferenceError(
+                f"{stage} HTTP {safe_status}",
+                code=_stage_code(stage, "http_failed"),
+                http_status=status if type(status) is int else None,
+            )
         if not isinstance(raw, bytes) or len(raw) > MAX_RESPONSE_BYTES:
-            raise InferenceError(f"{stage} response exceeds size budget")
-        value = _json(raw)
+            raise InferenceError(
+                f"{stage} response exceeds size budget",
+                code=_stage_code(stage, "response_too_large"),
+            )
+        value = _json(raw, code=_stage_code(stage, "response_json_invalid"))
         if not isinstance(value, dict):
-            raise InferenceError(f"Invalid {stage} response")
+            raise InferenceError(
+                f"Invalid {stage} response", code=_stage_code(stage, "response_invalid")
+            )
         return value
 
     def _token(self) -> str:
@@ -216,13 +296,15 @@ class _Client:
         request_token = _credential(
             os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
             "GitHub OIDC request credential",
+            code="oidc_request_credential_invalid",
         )
         organization = os.environ.get("ANTHROPIC_ORGANIZATION_ID", "")
         try:
             uuid.UUID(organization)
         except (ValueError, AttributeError):
             raise InferenceError(
-                "Missing or invalid ANTHROPIC_ORGANIZATION_ID"
+                "Missing or invalid ANTHROPIC_ORGANIZATION_ID",
+                code="federation_config_invalid",
             ) from None
         data: dict[str, Any] = {
             "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -241,14 +323,19 @@ class _Client:
             data["workspace_id"] = workspace
         scope = os.environ.get("ANTHROPIC_EXPECTED_SCOPE", "workspace:inference")
         if scope not in WORKSPACE_SCOPES:
-            raise InferenceError("Invalid expected nonadministrative workspace scope")
+            raise InferenceError(
+                "Invalid expected nonadministrative workspace scope",
+                code="federation_config_invalid",
+            )
         identity = self._http(
             "GitHub OIDC",
             "GET",
             url,
             {"Authorization": f"Bearer {request_token}", "Accept": "application/json"},
         )
-        data["assertion"] = _credential(identity.get("value"), "GitHub identity token")
+        data["assertion"] = _credential(
+            identity.get("value"), "GitHub identity token", code="oidc_identity_invalid"
+        )
         acquired = time.monotonic()
         token = self._http(
             "Anthropic federation",
@@ -258,16 +345,30 @@ class _Client:
             data,
         )
         expires = token.get("expires_in")
-        if (
-            token.get("token_type") != "Bearer"
-            or token.get("scope") != scope
-            or type(expires) is not int
-            or not 60 <= expires <= 600
-        ):
-            raise InferenceError("Unexpected federated token scope or lifetime")
-        access = _credential(token.get("access_token"), "Anthropic access token")
+        if token.get("token_type") != "Bearer":
+            raise InferenceError(
+                "Unexpected federated token type", code="federation_token_type_invalid"
+            )
+        if token.get("scope") != scope:
+            raise InferenceError(
+                "Unexpected federated token scope or lifetime",
+                code="federation_scope_invalid",
+            )
+        if type(expires) is not int or not 60 <= expires <= 600:
+            raise InferenceError(
+                "Unexpected federated token scope or lifetime",
+                code="federation_lifetime_invalid",
+            )
+        access = _credential(
+            token.get("access_token"),
+            "Anthropic access token",
+            code="federation_access_credential_invalid",
+        )
         if not access.startswith("sk-ant-oat01-"):
-            raise InferenceError("Unexpected Anthropic access token")
+            raise InferenceError(
+                "Unexpected Anthropic access token",
+                code="federation_access_prefix_invalid",
+            )
         self._access_token = access
         self._expires_at = acquired + expires
         return access
@@ -395,7 +496,7 @@ class _Client:
             raise InferenceError(
                 "Anthropic response requires exactly one JSON text block"
             )
-        output = _json(texts[0])
+        output = _json(texts[0], code="messages_proposal_json_invalid")
         if not isinstance(output, dict):
             raise InferenceError("Structured proposal must be an object")
         return output, bounded

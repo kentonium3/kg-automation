@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mission_slug": "queue-auth-diagnostics-01M8QCT3",
+  "mission_id": "01M8QCT3RG06273BDJZB3D4THZ",
+  "mission_branch": "kitty/mission-queue-auth-diagnostics-01M8QCT3",
+  "target_branch": "codex/queue-auth-diagnostics",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/architecture/data/issue-queue-agents.json",
+        "docs/design/architecture/issue-queue-agents.md",
+        "docs/runbooks/issue-queue-agents.md",
+        "scripts/issue_queue/README.md",
+        "scripts/issue_queue/__main__.py",
+        "scripts/issue_queue/model.py",
+        "tests/issue_queue/test_cli_workflow.py",
+        "tests/issue_queue/test_inference.py"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-11-30T23:43:47.265901+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "b48c72572591ff36dca76100b47d4474515feb10"
+}
