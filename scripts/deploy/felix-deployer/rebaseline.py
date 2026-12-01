@@ -927,13 +927,27 @@ def reconcile(
     audit_cmd_str = reg.get("rebaseline_command", "")
     audit_cmd = _build_readonly_audit_cmd(audit_cmd_str)
 
-    proc = runner(audit_cmd)
+    token = dict(token)
+    if ctx.paths:
+        # F2 (#1164 post-merge): this tick's records are durable in
+        # ``awaiting_stamp`` BEFORE the audit runs, so an audit that crashes
+        # or hangs the process can never lose them.
+        _queue_awaiting(token, ctx.paths)
+        write_token(token, token_path)
+
+    try:
+        proc = runner(audit_cmd)
+    except Exception as exc:  # noqa: BLE001 - a runner failure is no verdict
+        _log.warning("rebaseline.reconcile: audit runner raised %s: %s — inconclusive",
+                     type(exc).__name__, exc)
+        proc = None
     now_iso = _utc_now_iso()
     ctx.now_iso = now_iso
 
     # Update last_check_utc regardless of audit outcome.
-    token = dict(token)
     token["last_check_utc"] = now_iso
+    if proc is None:
+        return _inconclusive(token, ctx)
 
     # Parse the audit output using exit code as primary signal.
     drifted: set[str] | None = _parse_drifted_baselines(
@@ -1236,7 +1250,15 @@ def _finalize(
     Mutates *result* in place.  Never raises an ``Exception``.
     """
     _queue_awaiting(token, ctx.paths)
-    targets = list(token.get(FIELD_AWAITING_STAMP) or [])
+    # F3 (#1164 post-merge): idempotent handoff.  A target already in the
+    # stamp-pending file was handed off by an earlier final outcome whose
+    # token cleanup never ran (a crash between merge and clear); it keeps its
+    # first annotation and is not handed off again with a new at_utc.  (A
+    # target already stamped and acked was removed from awaiting_stamp by
+    # ``ack_stamp``.)  Records applied on THIS tick are always handed off: a
+    # record in both batches keeps the latest annotation (merge rule, rev 3).
+    already = _pending_targets(ctx.stamp_pending_path) - set(ctx.paths)
+    targets = [t for t in (token.get(FIELD_AWAITING_STAMP) or []) if t not in already]
     extra: dict[str, Any] = {}
     prov = token.get(FIELD_EPISODE_PROVENANCE)
     if (
@@ -1365,6 +1387,13 @@ def _merge_stamp_pending(
     return _write_stamp_file(path, outcome, records)
 
 
+def _pending_targets(stamp_pending_path: pathlib.Path | None) -> set[str]:
+    """Record paths already in the stamp-pending file (empty when absent or malformed)."""
+    path = stamp_pending_path if stamp_pending_path is not None else default_stamp_pending_path()
+    data, _ = _read_stamp_file(path)
+    return set(data["records"]) if data else set()
+
+
 def pending_stamp(path: pathlib.Path | None = None) -> dict[str, Any] | None:
     """Return the stamp-pending batch, or ``None`` when absent, empty or malformed.
 
@@ -1386,11 +1415,20 @@ def pending_stamp(path: pathlib.Path | None = None) -> dict[str, Any] | None:
     }
 
 
-def ack_stamp(stamped: Iterable[str], path: pathlib.Path | None = None) -> None:
+def ack_stamp(
+    stamped: Iterable[str],
+    path: pathlib.Path | None = None,
+    *,
+    token_path: pathlib.Path | None = None,
+) -> None:
     """Remove ONLY the *stamped* records; delete the file when it is empty.
 
     Records not named stay, so a partial stamp never drops a target.  A
     missing file is a no-op; a malformed one is logged and left in place.
+    The acknowledged records are also dropped from the pending token's
+    ``awaiting_stamp`` (F3, #1164 post-merge): a crash between the
+    stamp-pending merge and the token cleanup leaves them queued there, and a
+    later final outcome would otherwise stamp them a second time.
     Never raises.
     """
     p = path if path is not None else default_stamp_pending_path()
@@ -1399,6 +1437,7 @@ def ack_stamp(stamped: Iterable[str], path: pathlib.Path | None = None) -> None:
     except TypeError:
         _log.warning("rebaseline.ack_stamp: stamped is not iterable — ignored")
         return
+    _drop_from_awaiting(done, token_path)
     data, _ = _read_stamp_file(p)
     if not data:
         return
@@ -1410,6 +1449,20 @@ def ack_stamp(stamped: Iterable[str], path: pathlib.Path | None = None) -> None:
         p.unlink(missing_ok=True)
     except OSError as exc:
         _log.warning("rebaseline.ack_stamp: failed to delete %s: %s", p, exc)
+
+
+def _drop_from_awaiting(done: set[str], token_path: pathlib.Path | None) -> None:
+    """Remove *done* from the token's ``awaiting_stamp``, if any are queued there."""
+    if not done:
+        return
+    token = read_token(token_path)
+    if not isinstance(token, dict):
+        return
+    queued = token.get(FIELD_AWAITING_STAMP)
+    if not isinstance(queued, list) or not done.intersection(q for q in queued if isinstance(q, str)):
+        return
+    token[FIELD_AWAITING_STAMP] = [q for q in queued if q not in done]
+    write_token(token, token_path)
 
 
 def baselines_for_installed_report(

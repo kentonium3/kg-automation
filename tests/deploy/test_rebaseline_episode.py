@@ -620,3 +620,109 @@ def test_far_future_control_small_skew_keeps_start(clock, paths):
     clock.at(0)
     assert _reconcile(paths, _Audit({X}))["outcome"] == "unexpected_held"
     assert rbl.read_token(paths["token"])["episode_since_utc"] == _iso(5)
+
+
+# ---------------------------------------------------------------------------
+# Post-merge fix round (#1164)
+# ---------------------------------------------------------------------------
+
+
+class _RaisingAudit:
+    def __call__(self, cmd):
+        raise OSError("sg: cannot exec")
+
+
+def test_f2_applied_paths_survive_an_audit_runner_crash(clock, paths):
+    """F2: this tick's records are durable BEFORE the audit runs, and a runner
+    exception is inconclusive (never raised)."""
+    _seed(paths, [DOCKER])
+    clock.at(0)
+    r = _reconcile(paths, _RaisingAudit(), applied_record_paths=["r/a.yaml"])
+    assert r["outcome"] == rbl.OUTCOME_INCONCLUSIVE
+    assert rbl.read_token(paths["token"])["awaiting_stamp"] == ["r/a.yaml"]
+    # "Restart": a later tick reaches a final outcome and stamps them.
+    clock.at(6)
+    r2 = _reconcile(paths, _Audit({DOCKER}))
+    assert r2["outcome"] == rbl.OUTCOME_COMPLETED
+    assert r2["stamp_targets"] == ["r/a.yaml"]
+    assert "r/a.yaml" in rbl.pending_stamp(paths["stamp"])["records"]
+
+
+def test_f2_paths_are_in_the_token_when_the_audit_process_dies(clock, paths):
+    """F2: a hard crash inside the audit (BaseException) still leaves the
+    records queued in the token; control: a normal held tick queues them too."""
+    _seed(paths, [DOCKER])
+    clock.at(0)
+
+    def _die(cmd):
+        raise _Crash()
+
+    with pytest.raises(_Crash):
+        _reconcile(paths, _die, applied_record_paths=["r/a.yaml"])
+    assert rbl.read_token(paths["token"])["awaiting_stamp"] == ["r/a.yaml"]
+
+
+def _crash_after_merge(monkeypatch):
+    real = rbl._merge_stamp_pending
+
+    def merge_then_die(*a, **kw):
+        assert real(*a, **kw)
+        raise _Crash()
+
+    monkeypatch.setattr(rbl, "_merge_stamp_pending", merge_then_die)
+    return real
+
+
+@pytest.mark.parametrize("final", ["completed", "unexpected_drift"])
+def test_f3_crash_after_handoff_then_replay_ack_is_not_restamped(clock, paths, monkeypatch, final):
+    """F3: crash after the stamp-pending merge, before awaiting_stamp is
+    cleared; the startup replay stamps + acks; the next final outcome must
+    not hand the same record off again with a new at_utc."""
+    if final == "completed":
+        _seed(paths, [DOCKER])
+        drift = {DOCKER}
+    else:
+        _seed(paths, [], episode_since_utc=_iso(-20), episode_unexpected=[X],
+              pinned_unexpected=[X])
+        drift = {X}
+    clock.at(0)
+    real = _crash_after_merge(monkeypatch)
+    with pytest.raises(_Crash):
+        _reconcile(paths, _Audit(drift), applied_record_paths=["r/a.yaml"])
+    monkeypatch.setattr(rbl, "_merge_stamp_pending", real)
+    assert rbl.read_token(paths["token"])["awaiting_stamp"] == ["r/a.yaml"]
+    first = rbl.pending_stamp(paths["stamp"])["records"]["r/a.yaml"]
+    assert first["outcome"] == final
+
+    # Startup replay: the tick stamps the record and acknowledges it.
+    rbl.ack_stamp(["r/a.yaml"], paths["stamp"], token_path=paths["token"])
+    assert rbl.pending_stamp(paths["stamp"]) is None
+
+    # Next reconcile reaches another final outcome: no re-handoff of r/a.yaml,
+    # while a record applied on THIS tick is handed off (positive control).
+    clock.at(30)
+    r = _reconcile(paths, _Audit(set() if final == "completed" else {X}),
+                   applied_record_paths=["r/b.yaml"])
+    assert r["outcome"] in rbl.FINAL_OUTCOMES
+    assert r["stamp_targets"] == ["r/b.yaml"]
+    assert sorted(rbl.pending_stamp(paths["stamp"])["records"]) == ["r/b.yaml"]
+
+
+def test_f3_a_target_still_pending_keeps_its_first_annotation(clock, paths, monkeypatch):
+    """F3: a target already in stamp-pending (not yet acked) is not handed off
+    again, so its first annotation (and at_utc) is kept."""
+    _seed(paths, [], episode_since_utc=_iso(-20), episode_unexpected=[X],
+          pinned_unexpected=[X])
+    clock.at(0)
+    real = _crash_after_merge(monkeypatch)
+    with pytest.raises(_Crash):
+        _reconcile(paths, _Audit({X}), applied_record_paths=["r/a.yaml"])
+    monkeypatch.setattr(rbl, "_merge_stamp_pending", real)
+    first = dict(rbl.pending_stamp(paths["stamp"])["records"]["r/a.yaml"])
+    clock.at(6)
+    r = _reconcile(paths, _Audit({X}), applied_record_paths=["r/b.yaml"])
+    assert r["outcome"] == "unexpected_drift"
+    records = rbl.pending_stamp(paths["stamp"])["records"]
+    assert records["r/a.yaml"] == first
+    assert records["r/b.yaml"]["at_utc"] == _iso(6)  # control: new target handed off
+    assert rbl.read_token(paths["token"]).get("awaiting_stamp", []) == []
