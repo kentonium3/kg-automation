@@ -19,11 +19,13 @@ notes: 'Ships the rebaseline confirmation window (#1164). Verification-only: fel
 
   The rebaseline is automatic. No expected_baselines: this commit changes no file
   on a drifting surface. The felix-deployer *.py files are not hashed by any baseline
-  (only its *.service / *.timer units are, and they are unchanged); the manifest
-  maps to deploy-pipeline, which has no baselines. Expected outcome: cleared_clean.
+  (only its *.service / *.timer units are, and they are unchanged); the manifest maps
+  to deploy-pipeline, which has no baselines. Expected outcome: cleared_clean.
 
-  Live check at the next Vikunja cutover (quickstart.md): the ACTIVATE tick logs
-  unexpected_held with no ntfy alert, the next tick logs completed, and the activate
-  applied record is stamped rebaseline.outcome completed with held_then_cleared true.
+  Live check at the next Vikunja cutover (quickstart.md): the ACTIVATE tick logs unexpected_held
+  with no ntfy alert, the next tick logs completed, and the activate applied record
+  is stamped rebaseline.outcome completed with held_then_cleared true.
 
   Rollback: revert the merge; the next tick pulls the previous engine.'
+apply_mode: manifest
+applied_at: '2026-12-01T01:11:15Z'
