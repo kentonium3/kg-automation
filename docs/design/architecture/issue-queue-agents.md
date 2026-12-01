@@ -49,7 +49,10 @@ resolution. `expected_actions_digest` is empty or 64 lowercase hexadecimal chara
 The writer prepares all fresh and pending rows read-only before any save/mutation,
 hashes canonical effective actions, checks an optional expected digest, then executes
 those same rows. Effects include protected effective priority, managed metadata,
-duplicate targets, group members/resolved parent and actual new-parent content.
+duplicate targets, group members/resolved parent, each member's intended group-or-
+retained-other-parent outcome, and actual new-parent content. Own completed attachment
+prefixes and authenticated creation discovery normalize to the same intended group
+relationship; external parent changes alter or invalidate the prepared effects.
 Explanatory receipt prose, usage/time/provenance/progress are excluded. New-parent
 title/body/labels/type remain bound. Mismatch exposes only current digest, a fixed
 boolean and numeric usage and makes zero writes. A matching guard preserves all

@@ -185,10 +185,13 @@ Mismatch fails with `actions_digest_mismatch: true`, current digest and preserve
 usage, with zero writes. It does not repair or retry a changed model proposal.
 
 The digest binds effective type, managed labels/protected priority, operations,
-duplicate IDs, group members/resolved existing parent, and actual new-parent
+duplicate IDs, group members/resolved existing parent, each member's reserved
+group-or-retained-other-parent outcome, and actual new-parent
 title/body/labels/type. Sorting, usage, timestamps, progress/provenance and
 nonoperative receipt explanation do not change it. A changed new-parent title or
-body does. This approves administrative effects, not exact-copy explanatory comments.
+body does. Own completed attachment prefixes and authenticated lost-parent discovery
+preserve that intended outcome; an external parent change does not. This approves
+administrative effects, not exact-copy explanatory comments.
 Duplicate links appear in source bot receipts; no reciprocal target comment is
 promised. Independent stale-state, hold, permission, provenance and reconciliation
 checks still apply. Verified own batch metadata can advance only matching later

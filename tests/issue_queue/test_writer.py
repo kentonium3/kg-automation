@@ -729,6 +729,133 @@ def test_digest_ignores_order_usage_time_and_nonoperative_group_explanation() ->
     assert not api.writes
 
 
+@pytest.mark.parametrize(("before", "after"), [(5, None), (None, 5), (5, 6)])
+def test_group_digest_binds_each_members_retained_parent_outcome(
+    before: int | None, after: int | None
+) -> None:
+    api = API(6)
+    if before is not None:
+        api.parents[1] = before
+
+    def selected() -> dict[str, Any]:
+        return collect(api.github(), api.policy, "group", issue_numbers=[1, 2, 3])
+
+    s = selected()
+    expected = apply(
+        api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]), preview=True
+    )["actions_digest"]
+    if after is None:
+        api.parents.pop(1, None)
+    else:
+        api.parents[1] = after
+    fresh = selected()
+    with pytest.raises(WriterError) as rejected:
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(fresh, groups=[group(parent=4)]),
+            expected_actions_digest=expected,
+        )
+    assert (
+        rejected.value.summary is not None
+        and rejected.value.summary["actions_digest_mismatch"] is True
+    )
+    assert not api.writes
+    if before is None:
+        api.parents.pop(1, None)
+    else:
+        api.parents[1] = before
+    matching = selected()
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            matching,
+            bundle(matching, groups=[group(parent=4)]),
+            expected_actions_digest=expected,
+        )["changed"]
+        == 1
+    )
+    assert api.parents[1] == (before or 4)
+
+
+@pytest.mark.parametrize("failure", ["lost-parent", "partial-members"])
+def test_original_group_digest_survives_authenticated_own_creation_and_partial_progress(
+    failure: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = API(3)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    origin = hosted_writer(monkeypatch, 901)
+
+    def selected() -> dict[str, Any]:
+        return collect(api.github(), api.policy, "group", issue_numbers=[1, 2, 3])
+
+    s = selected()
+    proposed = bundle(s, groups=[group(parent=None)])
+    expected = apply(
+        api.github(), api.policy, s, proposed, preview=True, provenance=origin
+    )["actions_digest"]
+    api.fail, api.fail_after = (
+        ("POST", "/issues" if failure == "lost-parent" else "/issues/4/sub_issues"),
+        True,
+    )
+    with pytest.raises(WriterError):
+        apply(
+            api.github(),
+            api.policy,
+            s,
+            proposed,
+            expected_actions_digest=expected,
+            provenance=origin,
+        )
+    resume = hosted_writer(monkeypatch, 902)
+    fresh = selected()
+    recovery = bundle(eligible_snapshot(fresh, api.policy))
+    preview = apply(
+        api.github(), api.policy, fresh, recovery, preview=True, provenance=resume
+    )
+    assert preview["actions_digest"] == expected
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            recovery,
+            expected_actions_digest=expected,
+            provenance=resume,
+        )["resumed"]
+        == 1
+    )
+    assert len(api.issues) == 4 and api.parents == {1: 4, 2: 4, 3: 4}
+
+
+def test_group_member_parent_change_after_digest_is_not_silently_replanned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts.issue_queue import writer
+
+    api = API(5)
+    api.parents[1] = 5
+    s = collect(api.github(), api.policy, "group", issue_numbers=[1, 2, 3])
+    proposed = bundle(s, groups=[group(parent=4)])
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    original_digest = writer._actions_digest
+
+    def changed(*args: Any, **kwargs: Any) -> str:
+        digest = original_digest(*args, **kwargs)
+        del api.parents[1]
+        return digest
+
+    monkeypatch.setattr(writer, "_actions_digest", changed)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)
+    assert not any(path.endswith("/sub_issues") for _, path, _ in api.writes)
+
+
 def test_positive_changes_are_verified_and_replay_is_zero_write() -> None:
     api = API()
     s = api.snapshot()

@@ -1228,6 +1228,7 @@ def _execute_group(
     row: dict[str, Any],
     comment_id: int,
     stats: dict[str, Any],
+    relationships: list[dict[str, Any]],
 ) -> None:
     if row["policy_hash"] != canonical_hash(policy):
         raise WriterError(
@@ -1266,8 +1267,13 @@ def _execute_group(
         _save(github, policy, row, comment_id)
     _group_parent(github, policy, row)
     reviewed_members: dict[int, tuple[str, str]] = {}
+    reserved = {item["member"]: item for item in relationships}
     for number in row["members"]:
         issue = _group_member(github, policy, row, number)
+        if _group_relationship(issue, row["parent"]) != reserved[number]:
+            raise WriterError(
+                "Prepared member relationship changed; reconciliation required"
+            )
         if issue["parent"] is None:
             _group_parent(github, policy, row)
             github.request(
@@ -1333,6 +1339,40 @@ def _plan_group(
     }
 
 
+def _group_relationship(
+    issue: dict[str, Any], group_parent: int | None
+) -> dict[str, Any]:
+    """Final relationship: the reserved group, or an exact retained other parent.
+
+    Already attached and not-yet-attached members share one outcome, so our own
+    completed prefix is bookkeeping rather than a different reviewed effect.
+    """
+    current = issue["parent"]["number"] if issue["parent"] else None
+    return {
+        "member": issue["number"],
+        "retained_parent": current
+        if current is not None and current != group_parent
+        else None,
+    }
+
+
+def _prepare_group_relationships(
+    github: GitHub, policy: dict[str, Any], row: dict[str, Any]
+) -> list[dict[str, Any]]:
+    parent = row["parent"]
+    if parent is None:
+        discovered = _discover_parent(github, policy, row["key"])
+        if discovered is not None:
+            prospective = copy.deepcopy(row)
+            prospective["parent"] = discovered
+            _reserved_new_parent(github, policy, prospective)
+            parent = discovered
+    return [
+        _group_relationship(_group_member(github, policy, row, number), parent)
+        for number in sorted(row["members"])
+    ]
+
+
 def _actions_digest(
     policy: dict[str, Any], snapshot: dict[str, Any], prepared: list[dict[str, Any]]
 ) -> str:
@@ -1372,6 +1412,7 @@ def _actions_digest(
                     "members": sorted(row["members"]),
                     "parent": None if creation else row["parent"],
                     "new_parent": _new_parent_data(row, policy) if creation else None,
+                    "relationships": item["relationships"],
                 }
             )
     effects.sort(key=lambda value: canonical_hash(value))
@@ -1501,6 +1542,11 @@ def apply(
                         )
                         if fresh is not None
                         else None,
+                        "relationships": _prepare_group_relationships(
+                            github, policy, row
+                        )
+                        if row["kind"] == "group"
+                        else None,
                     }
                 )
         originals = {x["number"]: x for x in eligible["targets"]}
@@ -1579,6 +1625,7 @@ def apply(
                     "pending": False,
                     "lineage_changed": False,
                     "comparison_before": None,
+                    "relationships": _prepare_group_relationships(github, policy, row),
                 }
             )
         result["actions_digest"] = _actions_digest(policy, snapshot, prepared)
@@ -1602,7 +1649,7 @@ def apply(
                 if not row["classified"]:
                     result["abstained"] += 1
             else:
-                _execute_group(github, policy, row, cid, result)
+                _execute_group(github, policy, row, cid, result, item["relationships"])
             if item["pending"]:
                 result["processed"] += 1
                 result["resumed"] += 1

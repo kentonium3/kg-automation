@@ -117,7 +117,10 @@ of the same targets. Invalid format/nonmanual controls fail before inference. A
 valid but different digest permits inference/read-only preparation, then refuses
 all writes with the current digest and `actions_digest_mismatch: true`. A fresh
 independent preview does not approve newly inferred effects without this guard.
-Explainable bot prose can vary; actual new-parent content is digest-bound.
+Explainable bot prose can vary; actual new-parent content and each member's reserved
+group-or-retained-other-parent outcome are digest-bound. Own partial attachments and
+authenticated lost-parent discovery preserve the original intended outcome; changed
+external parent ownership requires a fresh reviewed action set.
 
 Classification capacity is `min(max_targets, max_calls // 2)` and rotation uses that
 stride; grouping keeps `max_targets`. Preserve original snapshots for pending
