@@ -50,4 +50,14 @@ changed preserved parent ID, matching positives, a post-digest external transiti
 and distinct hosted-origin/resumption recovery after lost parent creation or a
 partial member-attachment response. Ruff, strict mypy13files, docs, strict
 architecture (zero findings), generated standards and whitespace checks passed.
-Independent review and whole-diff rereview remain required before handoff.
+Independent profile-loaded Reviewer Renata approved the correction, independently
+passing six new controls, ten existing parent/recovery controls and two additional
+in-memory transition probes. A low wording precision finding was closed without
+runtime changes; see [fix review](post-consolidation-fix-review.md).
+
+Final plain Codex complete-diff rereview approved all 43 changed files through
+`6f3a26a501b82b11a550624de6e051a6dc27a87d`, no material findings. It independently
+passed37focused in-memory checks/probes, including hosted pending-member drift
+zero-write/no-lineage-save refusal and restored original-digest recovery. Log:
+`/tmp/queue-consistency-complete-rereview.log`. **Finding closed.** Successful
+runner/live canaries and conditional agent-bus-only activation remain parent gates.
