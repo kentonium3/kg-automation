@@ -445,3 +445,72 @@ def test_filter_alerts_cli_withholds_held_baseline(tmp_path):
                           input=stdin, capture_output=True, text=True, env=env, check=False)
     assert proc.returncode == 0
     assert "openclaw-cron.txt changed since baseline" in proc.stdout
+
+
+# ---------------------------------------------------------------------------
+# #1164 F1b — a fresh token with no episode yet withholds ALL baseline drift.
+# The reconcile audit runs BEFORE the engine opens an episode, so the first
+# tick of a new unexpected drift would otherwise page.
+# ---------------------------------------------------------------------------
+
+
+def _cli(token: pathlib.Path, payload, stdin_lines) -> str:
+    if payload is not None:
+        token.write_text(json.dumps(payload), encoding="utf-8")
+    elif token.exists():
+        token.unlink()
+    env = {**__import__("os").environ, "EXPECTED_DRIFT_TOKEN_PATH": str(token)}
+    proc = subprocess.run([sys.executable, str(HELPER_PATH), "--filter-alerts"],
+                          input="\n".join(stdin_lines) + "\n",
+                          capture_output=True, text=True, env=env, check=False)
+    assert proc.returncode == 0
+    return proc.stdout
+
+
+def _activate_token(real_now, age_seconds, **over):
+    payload = {
+        "pending_since_utc": _iso(real_now - _dt.timedelta(seconds=age_seconds)),
+        "expected_baselines": ["docker-containers.txt"],
+    }
+    payload.update(over)
+    return payload
+
+
+def test_f1b_fresh_token_without_episode_withholds_unexpected_drift(tmp_path):
+    real_now = _dt.datetime.now(tz=_dt.UTC)
+    out = _cli(tmp_path / "t.json", _activate_token(real_now, 30), _CRON_RECORD + _IOC_RECORD)
+    assert "openclaw-cron.txt" not in out
+    assert "IOC: /tmp/pglog" in out  # IOC records always push
+
+
+@pytest.mark.parametrize("case", ["old_token", "no_token", "malformed", "naive", "future",
+                                  "episode_past_window", "pinned"])
+def test_f1b_controls_push(tmp_path, case):
+    import rebaseline  # type: ignore[import-not-found]
+
+    real_now = _dt.datetime.now(tz=_dt.UTC)
+    window = rebaseline.CONFIRM_WINDOW_SECONDS
+    payload = {
+        "old_token": _activate_token(real_now, window + 60),
+        "no_token": None,
+        "malformed": _activate_token(real_now, 30, pending_since_utc="not-a-date"),
+        "naive": _activate_token(real_now, 30, pending_since_utc=(
+            real_now - _dt.timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%S")),
+        "future": _activate_token(real_now, -120),
+        "episode_past_window": _activate_token(
+            real_now, 30, episode_since_utc=_iso(real_now - _dt.timedelta(seconds=window + 60)),
+            episode_unexpected=["openclaw-cron.txt"], pinned_unexpected=["openclaw-cron.txt"]),
+        # A pinned baseline is withheld only by the episode rule, never by the blanket.
+        "pinned": _activate_token(real_now, 30, pinned_unexpected=["openclaw-cron.txt"]),
+    }[case]
+    out = _cli(tmp_path / "t.json", payload, _CRON_RECORD + _IOC_RECORD)
+    assert "openclaw-cron.txt changed since baseline" in out
+
+
+def test_f1b_pinned_no_episode_still_pushed_with_drift_named(tmp_path, monkeypatch):
+    """C-001 kept: the pinned-without-episode case with the drift named."""
+    payload = _held_payload(60, pending_since_utc=_iso(_NOW - _dt.timedelta(seconds=60)))
+    del payload["episode_since_utc"]
+    del payload["episode_unexpected"]
+    _write_token(tmp_path, monkeypatch, payload)
+    assert ed.push_lines(_CRON_RECORD, now=_NOW) == _CRON_RECORD

@@ -20,6 +20,10 @@ Design (see kitty-specs/drift-alert-rebaseline-suppression-01KY7GZZ/):
   open episode is withheld from the push only while the episode is inside
   ``rebaseline.CONFIRM_WINDOW_SECONDS``; after that it pages.  A pinned
   baseline with no open episode is never withheld (C-001).
+- **Fresh token, no episode yet (#1164 F1b)**: the reconcile audit runs before
+  the engine opens an episode, so while a token with no episode is younger than
+  the window every baseline-drift record (pinned ones excepted) is withheld;
+  felix-deployer's window alert is the authority.  IOC records always push.
 - **Fail-safe by construction**: ANY error (import failure, missing/malformed token,
   unparseable timestamp, future timestamp) yields an EMPTY set and exit 0, so the
   audit pages exactly as it does today (FR-004/FR-005/NFR-002/NFR-003).
@@ -120,13 +124,71 @@ def held_episode_baselines(now: _dt.datetime | None = None) -> set[str]:
         return set()
 
 
-def withheld_baselines(now: _dt.datetime | None = None) -> set[str]:
+def pre_episode_blanket(now: _dt.datetime | None = None) -> set[str] | None:
+    """F1b (#1164): withhold ALL baseline drift for a fresh token with no episode.
+
+    The reconcile audit runs BEFORE the engine opens an episode, so the first
+    tick of a new unexpected drift would page.  While a pending token exists,
+    has NO episode fields at all, and is fresh
+    (``0 <= now - pending_since_utc < CONFIRM_WINDOW_SECONDS``),
+    felix-deployer is reconciling exactly that drift and its own
+    confirmation-window alert is the authority.  Returns the baselines
+    EXCLUDED from the blanket (``pinned_unexpected``: the engine already
+    adjudicated them, so they are withheld only by the episode rule), or
+    ``None`` when the blanket does not apply.  Fail-safe: a malformed,
+    naive or future ``pending_since_utc``, malformed pins, any episode field
+    present, or any error -> ``None`` (withhold nothing extra).  Never raises.
+    """
+    try:
+        rebaseline = _import_rebaseline()
+        token = rebaseline.read_token(_override_token_path())
+        if not isinstance(token, dict):
+            return None
+        if "episode_since_utc" in token or "episode_unexpected" in token:
+            return None
+        since = token.get("pending_since_utc")
+        if not isinstance(since, str) or not since:
+            return None
+        since_dt = _dt.datetime.fromisoformat(since)
+        if since_dt.tzinfo is None:
+            return None
+        now_dt = now if now is not None else _dt.datetime.now(tz=_dt.UTC)
+        elapsed = (now_dt - since_dt).total_seconds()
+        if not 0 <= elapsed < int(rebaseline.CONFIRM_WINDOW_SECONDS):
+            return None
+        pinned = token.get("pinned_unexpected")
+        if pinned is None:
+            return set()
+        if isinstance(pinned, list) and all(isinstance(b, str) and b for b in pinned):
+            return set(pinned)
+        return None
+    except Exception:  # noqa: BLE001 - fail-safe: withhold nothing extra (push)
+        return None
+
+
+def withheld_baselines(
+    now: _dt.datetime | None = None, drifted: set[str] | None = None
+) -> set[str]:
     """The baselines whose drift records the audit push withholds.
 
     ``(fresh expected - pinned) | (episode_unexpected, while inside the
-    confirmation window)``.  Never raises.
+    confirmation window) | (every drifted baseline except pinned, while a
+    token with no episode is inside the window — F1b)``.  *drifted* names the
+    baselines in the alert file; without it the F1b term is empty.
+    Never raises.
     """
-    return fresh_expected_baselines(now) | held_episode_baselines(now)
+    out = fresh_expected_baselines(now) | held_episode_baselines(now)
+    if drifted:
+        excluded = pre_episode_blanket(now)
+        if excluded is not None:
+            out |= set(drifted) - excluded
+    return out
+
+
+def push_lines(lines: list[str], now: _dt.datetime | None = None) -> list[str]:
+    """The alert lines to PUSH (the ``--filter-alerts`` core)."""
+    drifted = {m.group(1) for m in map(_BASELINE_ALERT_RE.match, lines) if m}
+    return filter_alert_lines(lines, withheld_baselines(now, drifted))
 
 
 def fresh_expected_baselines(now: _dt.datetime | None = None) -> set[str]:
@@ -249,7 +311,7 @@ def _run_filter_alerts() -> int:
     raw = sys.stdin.read()
     try:
         lines = raw.splitlines()
-        kept = filter_alert_lines(lines, withheld_baselines())
+        kept = push_lines(lines)
         sys.stdout.write("\n".join(kept) + ("\n" if kept else ""))
     except Exception:  # noqa: BLE001 - fail-safe: emit original input, push everything
         sys.stdout.write(raw)

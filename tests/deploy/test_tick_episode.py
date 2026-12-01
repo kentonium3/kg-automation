@@ -686,3 +686,37 @@ def test_f8_equal_but_dirty_record_is_reset_before_the_stamp_commit(world, monke
     assert committed["rebaseline"]["outcome"] == "completed"
     assert committed["entrypoint"] == "scripts/deploy/noop.sh"
     assert rebaseline.pending_stamp() is None
+
+
+_ED = _load_module("felix_deployer_expected_drift_tick_test", FELIX_DEPLOYER_DIR / "expected_drift.py")
+_CRON_ALERT = [f"[ALERT] {CRON} changed since baseline: 1c1", "< a", "> b"]
+
+
+def _audit_push(monkeypatch, at: float) -> list[str]:
+    """What audit.sh would PUSH for a cron drift record at clock time *at*."""
+    monkeypatch.setenv("EXPECTED_DRIFT_TOKEN_PATH", str(rebaseline.DEFAULT_TOKEN_PATH))
+    return _ED.push_lines(_CRON_ALERT, now=T0 + _dt.timedelta(seconds=at))
+
+
+@pytest.mark.parametrize("persist", [False, True])
+def test_f1b_activate_sequence_pages_nobody_unless_drift_persists(world, monkeypatch, persist):
+    """ACTIVATE shape: the apply tick's fresh token sees an unexpected cron
+    drift -> the audit push is withheld (before AND after the episode opens);
+    next tick it has cleared -> no page at all.  Control (persist=True): past
+    the window the audit pushes and felix-deployer alerts once."""
+    w = world
+    w["seed_token"](pending_since_utc=_iso(-10))  # created by this apply tick
+    w["queue"]("0401-activate")
+    assert _audit_push(monkeypatch, 0) == []        # first audit: no episode yet
+    entries = w["run"](0, _Audit([CRON]))
+    assert _reconcile(entries)["outcome"] == "unexpected_held"
+    assert _audit_push(monkeypatch, 300) == []      # held inside the window
+    if not persist:
+        entries = w["run"](300, _Audit([EXPECTED]))
+        assert _reconcile(entries)["outcome"] == "completed"
+        assert w["sent"] == []
+        assert not rebaseline.DEFAULT_TOKEN_PATH.exists()
+        return
+    assert _audit_push(monkeypatch, WINDOW + 60) == _CRON_ALERT
+    w["run"](WINDOW + 60, _Audit([CRON]))
+    assert len(_unexpected_alerts(w["sent"])) == 1

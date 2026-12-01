@@ -774,9 +774,11 @@ and is held as `unexpected_held` for about 15 minutes (a 14-minute window,
 `CONFIRM_WINDOW_SECONDS = 840`) from that first observation.
 The start never moves while the episode is open; only a clean audit closes it.
 Held baselines are recorded in `pinned_unexpected` for the token's life.
-`expected_drift.py` (the #862 push filter) withholds the audit push for the
-open episode's baselines only while the episode is inside the window, and
-never treats a pinned baseline as expected.
+`expected_drift.py` (the #862 push filter) withholds the audit push while an
+audited deploy's pending rebaseline is fresh (younger than the window, no
+episode open yet) or its unexpected drift is held inside the window;
+felix-deployer's window alert is the authority and pushes resume after the
+window. It never treats a pinned baseline as expected.
 
 Applied records on non-final ticks queue in the token's `awaiting_stamp`. On a
 final outcome the engine merges the targets and their `rebaseline:` block

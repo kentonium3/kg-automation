@@ -246,7 +246,14 @@ Invariants that keep this safe:
 - **Fail-safe** — a missing, malformed, stale, or unreadable token (or any helper error)
   suppresses nothing; the audit pages exactly as before.
 - **Scoped to baseline drift** — IOC alerts and unexpected baseline drift always push.
-- **Held baselines are suppressed only inside the window (#1164)** — a baseline
+- **Fresh deploys and held drift are suppressed only inside the window (#1164)** —
+  while an audited deploy's pending rebaseline is fresh (younger than the
+  confirmation window, with no episode open yet) or its unexpected drift is held
+  inside the window, the audit withholds the push for baseline drift (IOC records
+  always push). `felix-deployer`'s window alert (`unexpected_drift`) is the
+  authority; pushes resume after the window. The fresh-token rule covers the first
+  reconcile audit, which runs before the engine has opened an episode; it never
+  covers a pinned baseline. A baseline
   `felix-deployer` holds as unexpected is recorded in the token's open episode
   (`episode_since_utc`, `episode_unexpected`) and in `pinned_unexpected`.
   `felix-deployer`'s reconcile runs this same audit every tick, so

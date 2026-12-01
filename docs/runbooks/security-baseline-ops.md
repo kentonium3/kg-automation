@@ -138,10 +138,12 @@ audited surface. **No operator action is needed on the happy path.**
      `failed`).
    - It **fails closed**. An inconclusive audit after the window has ended
      still alerts, on the last known unexpected set.
-   - The security audit's own push is **withheld for held baselines only
-     inside the window**. The deployer's reconcile runs `audit.sh` every
-     tick; `expected_drift.py` withholds the push for the open episode's
-     baselines until the window ends, then lets them page.
+   - The security audit's own push is **withheld only inside the window**.
+     While an audited deploy's pending rebaseline is fresh (younger than the
+     window, no episode open yet) or its unexpected drift is held inside the
+     window, `expected_drift.py` withholds the push for baseline drift (IOC
+     records always push). The deployer's window alert is the authority;
+     pushes resume after the window.
    - Every baseline held as unexpected is **pinned** for the life of the
      pending token. A later deploy that declares it in `expected_baselines`
      does not make it expected, and once its episode has closed or its
