@@ -945,6 +945,11 @@ def reconcile(
         _queue_awaiting(token, ctx.paths)
         write_token(token, token_path)
 
+    # G1b (#1164): the window anchor uses the clock reading taken BEFORE the
+    # audit.  The audit's push filter decided freshness when it started, so an
+    # audit that begins fresh and returns past the deadline must not open a
+    # second window.
+    ctx.audit_start_iso = _utc_now_iso()
     try:
         proc = runner(audit_cmd)
     except Exception as exc:  # noqa: BLE001 - a runner failure is no verdict
@@ -1045,6 +1050,7 @@ class _ReconcileCtx:
         self.paths = paths
         self.max_age_seconds = max_age_seconds
         self.now_iso = ""
+        self.audit_start_iso = ""
 
 
 def _valid_str_list(value: Any, field: str) -> list[str] | None:
@@ -1147,6 +1153,9 @@ def _close_episode(token: _TokenDict) -> None:
 def _episode_start(token: _TokenDict, now_iso: str) -> str:
     """Start of a NEW episode (G1, #1164): one shared deadline.
 
+    *now_iso* is the reconcile clock read BEFORE the audit ran (G1b), never
+    after it: that is when the audit's push filter judged freshness.
+
     While the token is still fresh (``0 <= now - pending_since_utc <
     CONFIRM_WINDOW_SECONDS``) the audit's pre-episode push blanket
     (``expected_drift.py``) already covers drift since ``pending_since_utc``,
@@ -1193,7 +1202,7 @@ def _unexpected(
     """``U ≠ ∅``: open or extend the episode, then hold or escalate (C2.2-4)."""
     episode = _open_episode(token)
     if episode is None:
-        since, members = _episode_start(token, ctx.now_iso), sorted(unexpected)
+        since, members = _episode_start(token, ctx.audit_start_iso or ctx.now_iso), sorted(unexpected)
     else:
         since, members = _clamp_future(episode[0], ctx.now_iso), sorted(set(episode[1]) | unexpected)
     pinned = _read_pins(token)

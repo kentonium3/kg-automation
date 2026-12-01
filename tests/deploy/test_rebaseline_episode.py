@@ -901,3 +901,33 @@ def test_g2_failed_token_retirement_keeps_the_stamp_pending_entry(clock, paths, 
     rbl.ack_stamp(["r/a.yaml"], paths["stamp"], token_path=paths["token"])
     assert rbl.pending_stamp(paths["stamp"]) is None
     assert rbl.read_token(paths["token"])["awaiting_stamp"] == []
+
+
+class _SlowAudit(_Audit):
+    """An audit that advances the fake clock while it runs."""
+
+    def __init__(self, drift, clock, end_minute):
+        super().__init__(drift)
+        self.clock, self.end = clock, end_minute
+
+    def __call__(self, cmd):
+        self.clock.at(self.end)
+        return super().__call__(cmd)
+
+
+def test_g1b_audit_started_while_fresh_anchors_at_pending_since(clock, paths):
+    """An audit that BEGINS while the token is fresh (839 s) and returns after
+    the deadline (841 s) must not start a second window."""
+    _seed(paths, [], pending_since_utc=_iso(0))
+    clock.at(839 / 60)
+    r = _reconcile(paths, _SlowAudit({X}, clock, 841 / 60))
+    assert r["episode_since_utc"] == _iso(0)
+    assert r["outcome"] == rbl.OUTCOME_UNEXPECTED_DRIFT
+
+
+def test_g1b_control_audit_starting_after_the_deadline_gets_a_full_window(clock, paths):
+    _seed(paths, [], pending_since_utc=_iso(0))
+    clock.at(841 / 60)
+    r = _reconcile(paths, _SlowAudit({X}, clock, 842 / 60))
+    assert r["outcome"] == rbl.OUTCOME_UNEXPECTED_HELD
+    assert r["episode_since_utc"] == _iso(841 / 60)
