@@ -48,9 +48,16 @@ def policy() -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("mode", ["catchup", "group"])
+@pytest.mark.parametrize("context", ["local", "workflow_dispatch"])
 def test_mode_cap_bounds_default_collection_and_explicit_manual_targets(
-    mode: str,
+    mode: str, context: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    if context == "local":
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+        monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
     api = API()
     reports = [issue(number) for number in range(1, 5)]
     for report in reports:
@@ -67,6 +74,19 @@ def test_mode_cap_bounds_default_collection_and_explicit_manual_targets(
         row["number"]
         for row in collect(client(api), value, mode, issue_numbers=chosen)["targets"]
     ] == chosen
+
+
+@pytest.mark.parametrize("mode", ["catchup", "group"])
+@pytest.mark.parametrize("event", ["pull_request", "schedule"])
+def test_hosted_nonmanual_targets_refuse_before_collection_reads(
+    mode: str, event: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    api = API()
+    with pytest.raises(CollectionError, match="Invalid manual issue selection"):
+        collect(client(api), policy(), mode, issue_numbers=[1, 2])
+    assert api.calls == []
 
 
 @pytest.mark.parametrize("numbers", [[], [1, 1], [0], [True], [1, 2, 3], "1,2"])
