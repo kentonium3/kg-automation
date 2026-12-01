@@ -168,12 +168,17 @@ FIELD_EPISODE_UNEXPECTED = "episode_unexpected"
 FIELD_PINNED_UNEXPECTED = "pinned_unexpected"
 FIELD_EPISODE_PROVENANCE = "episode_provenance"
 FIELD_AWAITING_STAMP = "awaiting_stamp"
+# Set when the open episode escalated to ``unexpected_drift`` (F7, #1164
+# post-merge): closing such an episode records no ``held_then_cleared``
+# provenance, because it was not held-then-cleared, it alerted.
+FIELD_EPISODE_ALERTED = "episode_alerted"
 V2_FIELDS = (
     FIELD_EPISODE_SINCE,
     FIELD_EPISODE_UNEXPECTED,
     FIELD_PINNED_UNEXPECTED,
     FIELD_EPISODE_PROVENANCE,
     FIELD_AWAITING_STAMP,
+    FIELD_EPISODE_ALERTED,
 )
 
 
@@ -963,11 +968,11 @@ def reconcile(
 
     expected: set[str] = set(_valid_str_list(token.get("expected_baselines", []),
                                              "expected_baselines") or [])
-    pinned: set[str] = set(_valid_str_list(token.get(FIELD_PINNED_UNEXPECTED, []),
-                                           FIELD_PINNED_UNEXPECTED) or [])
+    pinned = _read_pins(token)
     # FR-009: a baseline once held on this token is never "expected" again,
-    # whatever a later fold or observe adds.
-    expected_eff = expected - pinned
+    # whatever a later fold or observe adds.  Unreadable pins (F6): no drift
+    # can be trusted as expected, so every drifted baseline is unexpected.
+    expected_eff = expected - pinned if pinned is not None else set()
     unexpected = drifted - expected_eff
 
     if unexpected:
@@ -1048,6 +1053,15 @@ def _valid_str_list(value: Any, field: str) -> list[str] | None:
     return None
 
 
+def _read_pins(token: _TokenDict) -> set[str] | None:
+    """``pinned_unexpected`` as a set; absent → empty; malformed → ``None`` (F6)."""
+    raw = token.get(FIELD_PINNED_UNEXPECTED)
+    if raw is None:
+        return set()
+    valid = _valid_str_list(raw, FIELD_PINNED_UNEXPECTED)
+    return set(valid) if valid is not None else None
+
+
 def _dedupe(items: Iterable[str]) -> list[str]:
     """Order-preserving de-duplication."""
     return list(dict.fromkeys(items))
@@ -1110,7 +1124,11 @@ def _queue_awaiting(token: _TokenDict, paths: list[str]) -> None:
 def _close_episode(token: _TokenDict) -> None:
     """Close an open episode, recording its provenance (v2 delta C2.5)."""
     episode = _open_episode(token)
-    if episode is not None:
+    alerted = token.pop(FIELD_EPISODE_ALERTED, None) is True
+    if episode is not None and alerted:
+        _log.info("rebaseline.reconcile: alerted episode since %s closed (no provenance)",
+                  episode[0])
+    elif episode is not None:
         since, members = episode
         token[FIELD_EPISODE_PROVENANCE] = {
             "held_since_utc": since,
@@ -1119,6 +1137,12 @@ def _close_episode(token: _TokenDict) -> None:
         _log.info("rebaseline.reconcile: episode since %s closed (held %s)", since, members)
     token.pop(FIELD_EPISODE_SINCE, None)
     token.pop(FIELD_EPISODE_UNEXPECTED, None)
+
+
+def _mark_alerted(token: _TokenDict) -> None:
+    """The open episode escalated (F7): drop provenance, mark the episode."""
+    token.pop(FIELD_EPISODE_PROVENANCE, None)
+    token[FIELD_EPISODE_ALERTED] = True
 
 
 def _unexpected(
@@ -1141,10 +1165,13 @@ def _unexpected(
             _log.warning("rebaseline.reconcile: episode start %s is in the future — "
                          "clamped to %s", since, ctx.now_iso)
             since = ctx.now_iso
-    pinned = _valid_str_list(token.get(FIELD_PINNED_UNEXPECTED, []), FIELD_PINNED_UNEXPECTED) or []
+    pinned = _read_pins(token)
     token[FIELD_EPISODE_SINCE] = since
     token[FIELD_EPISODE_UNEXPECTED] = members
-    token[FIELD_PINNED_UNEXPECTED] = sorted(set(pinned) | unexpected)
+    if pinned is not None:
+        token[FIELD_PINNED_UNEXPECTED] = sorted(pinned | unexpected)
+    # else (F6): a malformed pinned_unexpected is preserved verbatim for the
+    # operator; reconcile already treats every drifted baseline as unexpected.
 
     result: dict[str, Any] = {
         "drifted": sorted(drifted),
@@ -1169,6 +1196,7 @@ def _unexpected(
         sorted(drifted), sorted(expected_eff), sorted(unexpected), since,
     )
     result = {"outcome": OUTCOME_UNEXPECTED_DRIFT, **result, "alert_key": _alert_key(unexpected)}
+    _mark_alerted(token)
     _finalize(result, token, ctx, delete_token=False)
     result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
     return result
@@ -1181,8 +1209,9 @@ def _inconclusive(token: _TokenDict, ctx: _ReconcileCtx) -> dict[str, Any]:
         since, members = episode
         expected = set(_valid_str_list(token.get("expected_baselines", []),
                                        "expected_baselines") or [])
-        pinned = set(_valid_str_list(token.get(FIELD_PINNED_UNEXPECTED, []),
-                                     FIELD_PINNED_UNEXPECTED) or [])
+        pinned = _read_pins(token)
+        if pinned is None:
+            pinned = expected  # unreadable pins: nothing reported as expected
         _log.warning(
             "rebaseline.reconcile: inconclusive audit with episode since %s past the "
             "window — fail closed: unexpected_drift %s",
@@ -1198,6 +1227,7 @@ def _inconclusive(token: _TokenDict, ctx: _ReconcileCtx) -> dict[str, Any]:
             "inconclusive_audit": True,
             "alert_key": _alert_key(members),
         }
+        _mark_alerted(token)
         _finalize(result, token, ctx, delete_token=False)
         result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
         return result
@@ -1794,6 +1824,7 @@ __all__ = [
     "DEFAULT_STATE_DIR",
     "DEFAULT_TOKEN_PATH",
     "FIELD_AWAITING_STAMP",
+    "FIELD_EPISODE_ALERTED",
     "FIELD_EPISODE_PROVENANCE",
     "FIELD_EPISODE_SINCE",
     "FIELD_EPISODE_UNEXPECTED",

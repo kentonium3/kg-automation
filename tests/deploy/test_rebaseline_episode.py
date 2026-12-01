@@ -726,3 +726,57 @@ def test_f3_a_target_still_pending_keeps_its_first_annotation(clock, paths, monk
     assert records["r/a.yaml"] == first
     assert records["r/b.yaml"]["at_utc"] == _iso(6)  # control: new target handed off
     assert rbl.read_token(paths["token"]).get("awaiting_stamp", []) == []
+
+
+@pytest.mark.parametrize("bad", ["garbage", 7, {"a": 1}, [X, 3]])
+def test_f6_malformed_pins_are_preserved_and_fail_safe(clock, paths, bad):
+    """F6: a malformed pinned_unexpected is never overwritten, and with the
+    pins unreadable no drift is trusted as expected: it is held, then alerts."""
+    _seed(paths, [DOCKER], pinned_unexpected=bad)
+    clock.at(0)
+    audit = _Audit({DOCKER})
+    r = _reconcile(paths, audit)
+    assert r["outcome"] == rbl.OUTCOME_UNEXPECTED_HELD
+    assert r["unexpected"] == [DOCKER]
+    assert audit.rebaselines == 0
+    assert rbl.read_token(paths["token"])["pinned_unexpected"] == bad
+    clock.at(18)
+    assert _reconcile(paths, _Audit({DOCKER}))["outcome"] == rbl.OUTCOME_UNEXPECTED_DRIFT
+    assert rbl.read_token(paths["token"])["pinned_unexpected"] == bad
+
+
+def test_f6_control_wellformed_empty_pins_rebaseline(clock, paths):
+    _seed(paths, [DOCKER], pinned_unexpected=[])
+    clock.at(0)
+    audit = _Audit({DOCKER})
+    assert _reconcile(paths, audit)["outcome"] == rbl.OUTCOME_COMPLETED
+    assert audit.rebaselines == 1
+
+
+@pytest.mark.parametrize("escalate", ["conclusive", "inconclusive"])
+def test_f7_an_alerted_episode_leaves_no_held_then_cleared_provenance(clock, paths, escalate):
+    """F7: once an episode escalated to unexpected_drift it was not "held then
+    cleared"; later records on the token must not be stamped that way."""
+    _seed(paths, [DOCKER], episode_provenance={"held_since_utc": _iso(-30),
+                                               "held_unexpected": [Y]})
+    clock.at(0)
+    assert _reconcile(paths, _Audit({DOCKER, CRON}))["outcome"] == "unexpected_held"
+    clock.at(18)
+    r = _reconcile(paths, _Audit({DOCKER, CRON} if escalate == "conclusive" else None))
+    assert r["outcome"] == "unexpected_drift"
+    assert rbl.FIELD_EPISODE_PROVENANCE not in rbl.read_token(paths["token"])
+    clock.at(24)
+    r = _reconcile(paths, _Audit({DOCKER}), applied_record_paths=["r/z.yaml"])
+    assert r["outcome"] == rbl.OUTCOME_COMPLETED
+    assert r["annotation_extra"] == {}
+    assert "held_then_cleared" not in rbl.pending_stamp(paths["stamp"])["records"]["r/z.yaml"]
+
+
+def test_f7_control_a_held_episode_that_clears_keeps_provenance(clock, paths):
+    _seed(paths, [DOCKER])
+    clock.at(0)
+    assert _reconcile(paths, _Audit({DOCKER, CRON}))["outcome"] == "unexpected_held"
+    clock.at(12)
+    r = _reconcile(paths, _Audit({DOCKER}), applied_record_paths=["r/z.yaml"])
+    assert r["outcome"] == rbl.OUTCOME_COMPLETED
+    assert r["annotation_extra"] == {"held_then_cleared": True, "held_since_utc": _iso(0)}
