@@ -281,6 +281,48 @@ def test_rebaseline_first_send_builds_alert_and_mutates_token(monkeypatch):
     assert alert.action == "rm baselines/* && audit.sh"
 
 
+def test_rebaseline_set_keyed_dedupe_once_per_set(monkeypatch):
+    """#1164 C5: unexpected_drift dedupes on the set key, not the bare event."""
+    spy = _EmitSpy(_ok())
+    monkeypatch.setattr(notify, "emit", spy)
+    token = _make_token(alerts_emitted=[])
+    key_a = "unexpected_drift:a.txt"
+
+    for _ in range(2):
+        notify.dispatch_rebaseline_alert(
+            event_key="unexpected_drift", token=token, detail="a", head_sha="h",
+            dedupe_key=key_a,
+        )
+    assert len(spy.calls) == 1  # same set twice -> one send
+    assert key_a in token["alerts_emitted"]
+    assert "unexpected_drift" not in token["alerts_emitted"]
+    assert spy.last.title == "felix-deployer rebaseline: unexpected_drift"
+
+    # Control: a different set on the same token sends once more.
+    notify.dispatch_rebaseline_alert(
+        event_key="unexpected_drift", token=token, detail="b", head_sha="h",
+        dedupe_key="unexpected_drift:b.txt",
+    )
+    assert len(spy.calls) == 2
+
+
+def test_rebaseline_legacy_bare_marker_does_not_suppress_set_key(monkeypatch):
+    spy = _EmitSpy(_ok())
+    monkeypatch.setattr(notify, "emit", spy)
+    token = _make_token(alerts_emitted=["unexpected_drift"])
+
+    notify.dispatch_rebaseline_alert(
+        event_key="unexpected_drift", token=token, detail="a", head_sha="h",
+        dedupe_key="unexpected_drift:a.txt",
+    )
+    assert len(spy.calls) == 1
+    # Control: without a set key the legacy marker still dedupes (v1 behaviour).
+    notify.dispatch_rebaseline_alert(
+        event_key="unexpected_drift", token=token, detail="a", head_sha="h",
+    )
+    assert len(spy.calls) == 1
+
+
 def test_rebaseline_not_delivered_does_not_mutate_token(monkeypatch):
     spy = _EmitSpy(_fail("NTFY_MISSING_TOPIC", topic_configured=False))
     monkeypatch.setattr(notify, "emit", spy)

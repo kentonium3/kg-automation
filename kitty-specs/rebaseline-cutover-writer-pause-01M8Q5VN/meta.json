@@ -1,0 +1,47 @@
+{
+  "accept_commit": "8298d122df8b2913fc439ed565ed27ef92d395c8",
+  "acceptance_history": [
+    {
+      "accept_commit": "8298d122df8b2913fc439ed565ed27ef92d395c8",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T23:45:56.678386+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "9e0eaf95226c22ffd5877b812193b31dbf99983a"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T23:45:56.678386+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "9e0eaf95226c22ffd5877b812193b31dbf99983a",
+  "baseline_merge_commit": "8b7ded4d5742fa036b5d942d143ec8ddd27e4c84",
+  "create_return_branch": "fix/rebaseline-cutover-writer-pause",
+  "created_at": "2026-11-30T21:30:30.875707+00:00",
+  "flattened": true,
+  "friendly_name": "Rebaseline survives the cutover writer pause",
+  "merged_at": "2026-11-30T23:47:22.748886+00:00",
+  "merged_commit": "001c2b4562b3058e45c0943817778071de7ee5eb",
+  "mid8": "01M8Q5VN",
+  "mission_base_sha": "8b7ded4d5742fa036b5d942d143ec8ddd27e4c84",
+  "mission_branch": "kitty/mission-rebaseline-cutover-writer-pause-01M8Q5VN",
+  "mission_id": "01M8Q5VN22BDYR7SWWB1AF847Q",
+  "mission_number": 129,
+  "mission_slug": "rebaseline-cutover-writer-pause-01M8Q5VN",
+  "mission_type": "software-dev",
+  "purpose_context": "Each Vikunja cutover pauses the Felix crons before activation, and felix-deployer checks for security drift while they are still paused, so it reports unexpected drift and Kent must reset the security baselines by hand. The fix must remove that false alarm without hiding a genuine cron change made during a cutover (kentonium3/kg-automation#1164).",
+  "purpose_tldr": "Stop every Vikunja release activation from ending in a false security-drift alert, while a real cron change during a cutover still alerts.",
+  "slug": "rebaseline-cutover-writer-pause-01M8Q5VN",
+  "status_phase": "1",
+  "target_branch": "fix/rebaseline-cutover-writer-pause",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-11-30T22:29:11.426747+00:00"
+}

@@ -42,7 +42,7 @@ def _load_expected_drift():
 
 ed = _load_expected_drift()
 
-_NOW = _dt.datetime(2026, 7, 23, 12, 0, 0, tzinfo=_dt.timezone.utc)
+_NOW = _dt.datetime(2026, 7, 23, 12, 0, 0, tzinfo=_dt.UTC)
 
 
 def _iso(dt: _dt.datetime) -> str:
@@ -189,7 +189,7 @@ def test_filter_alerts_cli_roundtrip(tmp_path):
     The subprocess computes freshness against REAL wall-clock now (it can't see the
     test's injected _NOW), so the token's pending_since_utc must be real-now-relative.
     """
-    real_now = _dt.datetime.now(tz=_dt.timezone.utc)
+    real_now = _dt.datetime.now(tz=_dt.UTC)
     token = tmp_path / "rebaseline-pending.json"
     token.write_text(
         json.dumps(
@@ -296,3 +296,221 @@ def test_a_future_token_is_rejected_even_with_a_fresh_fold(tmp_path, monkeypatch
 def test_a_malformed_expected_list_suppresses_nothing(tmp_path, monkeypatch, expected):
     _write_token(tmp_path, monkeypatch, _fresh_payload(expected_baselines=expected))
     assert ed.fresh_expected_baselines(now=_NOW) == set()
+
+
+# ---------------------------------------------------------------------------
+# #1164 (WP01 / T006) — pinned_unexpected is never suppressed (C-001, FR-009)
+# ---------------------------------------------------------------------------
+
+
+def test_pinned_unexpected_is_subtracted(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch, _fresh_payload(
+        expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+        pinned_unexpected=["openclaw-cron.txt"],
+    ))
+    assert ed.fresh_expected_baselines(now=_NOW) == {"docker-containers.txt"}
+
+
+def test_pinned_control_without_field_suppresses_both(tmp_path, monkeypatch):
+    """Positive control: the same token without pinned_unexpected."""
+    _write_token(tmp_path, monkeypatch, _fresh_payload(
+        expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+    ))
+    assert ed.fresh_expected_baselines(now=_NOW) == {
+        "docker-containers.txt", "openclaw-cron.txt"}
+
+
+@pytest.mark.parametrize("bad", ["openclaw-cron.txt", 7, {"a": 1}, [1, 2], None])
+def test_malformed_pinned_subtracts_nothing_and_never_raises(tmp_path, monkeypatch, bad):
+    _write_token(tmp_path, monkeypatch, _fresh_payload(
+        expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+        pinned_unexpected=bad,
+    ))
+    assert ed.fresh_expected_baselines(now=_NOW) == {
+        "docker-containers.txt", "openclaw-cron.txt"}
+
+
+# ---------------------------------------------------------------------------
+# #1164 post-merge F1 — the audit push is withheld for HELD baselines only
+# inside the confirmation window.  felix-deployer's reconcile runs audit.sh
+# every tick; without this, a held openclaw-cron.txt paged during the hold.
+# ---------------------------------------------------------------------------
+
+_CRON_RECORD = [
+    "[ALERT] openclaw-cron.txt changed since baseline: 1c1",
+    "< jobs-before",
+    "> jobs-after",
+]
+
+
+def _held_payload(episode_age_seconds: float, **over):
+    """A token holding openclaw-cron.txt (pinned + open episode); the deploy's
+    own expectation (docker) is old, so only the episode can withhold cron."""
+    payload = {
+        "schema_version": 1,
+        "pending_since_utc": _iso(_NOW - _dt.timedelta(hours=1)),
+        "expected_baselines": ["docker-containers.txt"],
+        "pinned_unexpected": ["openclaw-cron.txt"],
+        "episode_since_utc": _iso(_NOW - _dt.timedelta(seconds=episode_age_seconds)),
+        "episode_unexpected": ["openclaw-cron.txt"],
+    }
+    payload.update(over)
+    return payload
+
+
+def test_window_constant_is_the_engines():
+    import rebaseline  # type: ignore[import-not-found]
+
+    assert ed.confirm_window_seconds() == rebaseline.CONFIRM_WINDOW_SECONDS
+
+
+def test_held_baseline_within_window_is_withheld(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch, _held_payload(60))
+    assert ed.withheld_baselines(now=_NOW) == {"openclaw-cron.txt"}
+    kept = ed.filter_alert_lines(_CRON_RECORD + _IOC_RECORD, ed.withheld_baselines(now=_NOW))
+    assert kept == _IOC_RECORD
+
+
+def test_held_baseline_past_window_is_pushed(tmp_path, monkeypatch):
+    """Control: the same token once the window has passed -> cron is pushed."""
+    import rebaseline  # type: ignore[import-not-found]
+
+    _write_token(tmp_path, monkeypatch, _held_payload(rebaseline.CONFIRM_WINDOW_SECONDS))
+    assert ed.withheld_baselines(now=_NOW) == set()
+    kept = ed.filter_alert_lines(_CRON_RECORD + _IOC_RECORD, ed.withheld_baselines(now=_NOW))
+    assert kept == _CRON_RECORD + _IOC_RECORD
+
+
+@pytest.mark.parametrize("over", [
+    {"episode_since_utc": "not-a-date"},
+    {"episode_since_utc": 7},
+    {"episode_since_utc": "2026-07-23T11:59:00"},  # naive: no timezone
+    {"episode_unexpected": "openclaw-cron.txt"},
+    {"episode_unexpected": []},
+    {"episode_unexpected": ["openclaw-cron.txt", 7]},
+    {"episode_unexpected": None},
+])
+def test_malformed_episode_is_pushed(tmp_path, monkeypatch, over):
+    _write_token(tmp_path, monkeypatch, _held_payload(60, **over))
+    assert ed.withheld_baselines(now=_NOW) == set()
+
+
+def test_future_episode_start_is_pushed(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch, _held_payload(-60))
+    assert ed.withheld_baselines(now=_NOW) == set()
+
+
+def test_pinned_without_open_episode_is_pushed(tmp_path, monkeypatch):
+    """C-001: a pinned baseline whose episode closed is never withheld, even
+    while it is (re)listed as a fresh expectation."""
+    payload = _held_payload(60, expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+                            pending_since_utc=_iso(_NOW - _dt.timedelta(seconds=60)))
+    del payload["episode_since_utc"]
+    del payload["episode_unexpected"]
+    _write_token(tmp_path, monkeypatch, payload)
+    assert ed.withheld_baselines(now=_NOW) == {"docker-containers.txt"}
+
+
+def test_withheld_is_union_of_fresh_expected_and_held(tmp_path, monkeypatch):
+    payload = _held_payload(60, pending_since_utc=_iso(_NOW - _dt.timedelta(seconds=60)))
+    _write_token(tmp_path, monkeypatch, payload)
+    assert ed.withheld_baselines(now=_NOW) == {"docker-containers.txt", "openclaw-cron.txt"}
+
+
+def test_filter_alerts_cli_withholds_held_baseline(tmp_path):
+    """The real audit entry point: --filter-alerts drops a held baseline's record."""
+    real_now = _dt.datetime.now(tz=_dt.UTC)
+    token = tmp_path / "rebaseline-pending.json"
+    payload = {
+        "pending_since_utc": _iso(real_now - _dt.timedelta(hours=1)),
+        "expected_baselines": ["docker-containers.txt"],
+        "pinned_unexpected": ["openclaw-cron.txt"],
+        "episode_since_utc": _iso(real_now - _dt.timedelta(seconds=60)),
+        "episode_unexpected": ["openclaw-cron.txt"],
+    }
+    env = {**__import__("os").environ, "EXPECTED_DRIFT_TOKEN_PATH": str(token)}
+    stdin = "\n".join(_CRON_RECORD + _IOC_RECORD) + "\n"
+
+    token.write_text(json.dumps(payload), encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(HELPER_PATH), "--filter-alerts"],
+                          input=stdin, capture_output=True, text=True, env=env, check=False)
+    assert proc.returncode == 0
+    assert "openclaw-cron.txt" not in proc.stdout
+    assert "IOC: /tmp/pglog" in proc.stdout
+
+    # Control: the same episode past the window is pushed.
+    payload["episode_since_utc"] = _iso(real_now - _dt.timedelta(hours=1))
+    token.write_text(json.dumps(payload), encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(HELPER_PATH), "--filter-alerts"],
+                          input=stdin, capture_output=True, text=True, env=env, check=False)
+    assert proc.returncode == 0
+    assert "openclaw-cron.txt changed since baseline" in proc.stdout
+
+
+# ---------------------------------------------------------------------------
+# #1164 F1b — a fresh token with no episode yet withholds ALL baseline drift.
+# The reconcile audit runs BEFORE the engine opens an episode, so the first
+# tick of a new unexpected drift would otherwise page.
+# ---------------------------------------------------------------------------
+
+
+def _cli(token: pathlib.Path, payload, stdin_lines) -> str:
+    if payload is not None:
+        token.write_text(json.dumps(payload), encoding="utf-8")
+    elif token.exists():
+        token.unlink()
+    env = {**__import__("os").environ, "EXPECTED_DRIFT_TOKEN_PATH": str(token)}
+    proc = subprocess.run([sys.executable, str(HELPER_PATH), "--filter-alerts"],
+                          input="\n".join(stdin_lines) + "\n",
+                          capture_output=True, text=True, env=env, check=False)
+    assert proc.returncode == 0
+    return proc.stdout
+
+
+def _activate_token(real_now, age_seconds, **over):
+    payload = {
+        "pending_since_utc": _iso(real_now - _dt.timedelta(seconds=age_seconds)),
+        "expected_baselines": ["docker-containers.txt"],
+    }
+    payload.update(over)
+    return payload
+
+
+def test_f1b_fresh_token_without_episode_withholds_unexpected_drift(tmp_path):
+    real_now = _dt.datetime.now(tz=_dt.UTC)
+    out = _cli(tmp_path / "t.json", _activate_token(real_now, 30), _CRON_RECORD + _IOC_RECORD)
+    assert "openclaw-cron.txt" not in out
+    assert "IOC: /tmp/pglog" in out  # IOC records always push
+
+
+@pytest.mark.parametrize("case", ["old_token", "no_token", "malformed", "naive", "future",
+                                  "episode_past_window", "pinned"])
+def test_f1b_controls_push(tmp_path, case):
+    import rebaseline  # type: ignore[import-not-found]
+
+    real_now = _dt.datetime.now(tz=_dt.UTC)
+    window = rebaseline.CONFIRM_WINDOW_SECONDS
+    payload = {
+        "old_token": _activate_token(real_now, window + 60),
+        "no_token": None,
+        "malformed": _activate_token(real_now, 30, pending_since_utc="not-a-date"),
+        "naive": _activate_token(real_now, 30, pending_since_utc=(
+            real_now - _dt.timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%S")),
+        "future": _activate_token(real_now, -120),
+        "episode_past_window": _activate_token(
+            real_now, 30, episode_since_utc=_iso(real_now - _dt.timedelta(seconds=window + 60)),
+            episode_unexpected=["openclaw-cron.txt"], pinned_unexpected=["openclaw-cron.txt"]),
+        # A pinned baseline is withheld only by the episode rule, never by the blanket.
+        "pinned": _activate_token(real_now, 30, pinned_unexpected=["openclaw-cron.txt"]),
+    }[case]
+    out = _cli(tmp_path / "t.json", payload, _CRON_RECORD + _IOC_RECORD)
+    assert "openclaw-cron.txt changed since baseline" in out
+
+
+def test_f1b_pinned_no_episode_still_pushed_with_drift_named(tmp_path, monkeypatch):
+    """C-001 kept: the pinned-without-episode case with the drift named."""
+    payload = _held_payload(60, pending_since_utc=_iso(_NOW - _dt.timedelta(seconds=60)))
+    del payload["episode_since_utc"]
+    del payload["episode_unexpected"]
+    _write_token(tmp_path, monkeypatch, payload)
+    assert ed.push_lines(_CRON_RECORD, now=_NOW) == _CRON_RECORD

@@ -46,6 +46,8 @@ import pathlib
 import subprocess
 from typing import Any
 
+import yaml
+
 from scripts.deploy.lib import apply as _apply
 from scripts.deploy.lib import applied as _applied
 from scripts.deploy.lib import health as _health
@@ -507,6 +509,7 @@ def run_tick(
             )
             status = "deferred"
             rc = 0
+            _alert_expired_episode_on_skip("", log_path)
         return rc
     finally:
         # Freshness signal for the canary (service-inventory felix-deployer
@@ -586,9 +589,25 @@ def _run_tick_locked(
                 "stderr": (result.stderr or "")[:200],
             },
         )
+        _alert_expired_episode_on_skip(result.pre_head or "", log_path)
         return 0
 
     head_sha = post_pull_head  # deployer bookkeeping commits reference this
+
+    # Commit SHAs the deployer itself created this tick — used to advance the
+    # watermark past our own bookkeeping commits (T004 / C4).
+    own_commit_shas: list[str] = []
+
+    # #1164 — retry a stamp-pending batch left by an earlier tick (crash or
+    # failed commit) BEFORE the queue, so a later failure in this tick's
+    # rebaseline block cannot starve it.  Runs after the advance, not before:
+    # a commit made before the fast-forward would sit off ``post_pull_head``,
+    # could diverge the checkout, and would fail C4's descendant check.
+    try:
+        if _rebaseline.pending_stamp() is not None:
+            _stamp_pending_records(repo_root, log_path, own_commit_shas)
+    except Exception as exc:  # noqa: BLE001 - never crash the tick
+        _log(log_path, {"event": "rebaseline_record_stamp_error", "error": str(exc)[:200]})
 
     # 2. Scan deploys/queued/ in alphabetical order.
     queued_dir = repo_root / "deploys" / "queued"
@@ -618,9 +637,6 @@ def _run_tick_locked(
     # applied_this_tick: a failed manifest is never stamped as applied.
     reported_baselines: set[str] = set()
     reported_contributors: list[str] = []
-    # Commit SHAs the deployer itself created this tick — used to advance the
-    # watermark past our own bookkeeping commits (T004 / C4).
-    own_commit_shas: list[str] = []
 
     # 3. Process each manifest in turn. One failure does NOT abort the
     #    remaining manifests in the queue.
@@ -858,7 +874,12 @@ def _run_tick_locked(
 
         # C2 — reconcile (only meaningful when a pending token exists, but
         # reconcile() is idempotent on no-token: returns not_required).
-        rec_result = _rebaseline.reconcile()
+        # #1164 C2 — hand the engine this tick's applied records (repo-relative).
+        # It queues them on a non-final outcome and returns them, with any
+        # earlier queued ones, as ``stamp_targets`` on a final one.
+        rec_result = _rebaseline.reconcile(
+            applied_record_paths=[_repo_relative(p, repo_root) for p in applied_record_paths]
+        )
         rec_outcome = rec_result.get("outcome", "not_required")
         rec_entry: dict[str, Any] = {
             "event": "rebaseline_reconcile",
@@ -869,10 +890,14 @@ def _run_tick_locked(
             rec_entry["baseline_count"] = rec_result.get("baseline_count")
         elif rec_outcome == _rebaseline.OUTCOME_FAILED:
             rec_entry["error_summary"] = rec_result.get("error_summary", "")
-        elif rec_outcome == _rebaseline.OUTCOME_UNEXPECTED_DRIFT:
+        elif rec_outcome in (
+            _rebaseline.OUTCOME_UNEXPECTED_DRIFT, _rebaseline.OUTCOME_UNEXPECTED_HELD
+        ):
             rec_entry["drifted"] = rec_result.get("drifted", [])
             rec_entry["expected"] = rec_result.get("expected", [])
             rec_entry["unexpected"] = rec_result.get("unexpected", [])
+            if rec_result.get("episode_since_utc"):
+                rec_entry["episode_since_utc"] = rec_result["episode_since_utc"]
         if rec_result.get("stale"):
             rec_entry["stale"] = True
         _log(log_path, rec_entry)
@@ -899,103 +924,31 @@ def _run_tick_locked(
                 stamp["stale"] = True
             _log(log_path, stamp)
 
-        # #688 — stamp the reconcile outcome onto the applied deploy record(s)
-        # written this tick, so a deploy's rebaseline disposition is legible
-        # from the durable YAML artefact (not only the tick-log stream). The
-        # record was committed early in the queue loop (idempotency: a crash
-        # must never re-run a non-idempotent entrypoint), so the outcome —
-        # known only now, after reconcile — is written in a SECOND commit whose
-        # SHA is appended to ``own_commit_shas`` BEFORE the watermark advance, so
-        # the advance still lands on the deployer's last own commit (C4) and the
-        # stamp commit is never re-observed next tick. Crash-safe: any failure is
-        # logged and the tick proceeds (NFR-001).
-        #
-        # Gated on an outcome OTHER than ``not_required``: a ``not_required``
-        # reconcile means no pending token existed (a non-audited deploy — the
-        # common case), so there is no rebaseline disposition worth a second
-        # commit. The applied record simply carries no ``rebaseline`` field then;
-        # its absence means "no rebaseline was in play". Only audited deploys
-        # (completed / cleared_clean / pending_clean / unexpected_drift /
-        # failed / inconclusive) are stamped.
-        if applied_record_paths and rec_outcome != _rebaseline.OUTCOME_NOT_REQUIRED:
-            try:
-                annotation = _build_rebaseline_annotation(rec_outcome, rec_result)
-                stamped_rel: list[str] = []
-                for rec_path in applied_record_paths:
-                    if not pathlib.Path(rec_path).exists():
-                        continue
-                    res = _applied.stamp_rebaseline(rec_path, annotation)
-                    if res.ok:
-                        stamped_rel.append(
-                            str(pathlib.Path(rec_path).relative_to(repo_root))
-                        )
-                    else:
-                        _log(
-                            log_path,
-                            {
-                                "event": "rebaseline_record_stamp_error",
-                                "path": rec_path,
-                                "reason": res.summary,
-                            },
-                        )
-                if stamped_rel:
-                    # On ANY git failure below, restore the stamped paths to HEAD
-                    # (`git checkout HEAD -- <paths>` resets both index and
-                    # working tree) so no dirty/staged record write leaks into
-                    # the next tick's `deploy(applied)` commit or a later pull
-                    # (Codex #688 MED-2).
-                    add = _git(["add", *stamped_rel], cwd=repo_root)
-                    if add.returncode != 0:
-                        _git(["checkout", "HEAD", "--", *stamped_rel], cwd=repo_root)
-                        _log(
-                            log_path,
-                            {
-                                "event": "rebaseline_record_stamp_error",
-                                "reason": f"git add failed: {add.stderr[:200]}",
-                            },
-                        )
-                    else:
-                        commit_msg = (
-                            f"deploy(rebaseline): {rec_outcome} for "
-                            f"{', '.join(applied_this_tick)}"
-                        )
-                        commit = _git(["commit", "-m", commit_msg], cwd=repo_root)
-                        if commit.returncode != 0:
-                            _git(["checkout", "HEAD", "--", *stamped_rel], cwd=repo_root)
-                            _log(
-                                log_path,
-                                {
-                                    "event": "rebaseline_record_stamp_error",
-                                    "reason": f"git commit failed: {commit.stderr[:200]}",
-                                },
-                            )
-                        else:
-                            stamp_sha = _resolve_head_sha(repo_root)
-                            if stamp_sha:
-                                own_commit_shas.append(stamp_sha)
-                            push = _git(["push"], cwd=repo_root)
-                            _log(
-                                log_path,
-                                {
-                                    "event": "rebaseline_record_stamped",
-                                    "applied_records": stamped_rel,
-                                    "outcome": rec_outcome,
-                                    "commit_sha": stamp_sha,
-                                    "pushed": push.returncode == 0,
-                                },
-                            )
-            except Exception as exc:  # noqa: BLE001 - never crash the tick
-                _log(
-                    log_path,
-                    {
-                        "event": "rebaseline_record_stamp_error",
-                        "error": str(exc)[:200],
-                    },
-                )
-
-        # Dispatch ntfy alerts for off-happy-path events (C5).
-        # Alert dispatch is best-effort: errors must NEVER propagate.
+        # Dispatch ntfy alerts for off-happy-path events (C5) BEFORE the stamp
+        # commit/push below (F5, #1164 post-merge): a hanging push must never
+        # delay the operator alert.  Best-effort: errors must NEVER propagate.
         _maybe_dispatch_rebaseline_alert(rec_outcome, rec_result, head_sha, log_path)
+
+        # #688, amended by #1164 — stamp the engine's final outcome onto the
+        # applied deploy record(s).  The engine has already merged any
+        # ``stamp_targets`` into the stamp-pending file; the tick stamps EVERY
+        # record in it (this tick's and any left by earlier ticks) in one second
+        # commit whose SHA joins ``own_commit_shas`` BEFORE the watermark
+        # advance (C4), then acknowledges only what landed.  Records applied on
+        # a non-final tick (unexpected_held / pending_clean / inconclusive) are
+        # stamped later, by the tick that reaches the final outcome.  A
+        # ``not_required`` reconcile (no token: a non-audited deploy) leaves the
+        # record with no ``rebaseline`` field.  Crash-safe (NFR-001).
+        try:
+            _stamp_pending_records(repo_root, log_path, own_commit_shas)
+        except Exception as exc:  # noqa: BLE001 - never crash the tick
+            _log(
+                log_path,
+                {
+                    "event": "rebaseline_record_stamp_error",
+                    "error": str(exc)[:200],
+                },
+            )
 
         # T004 / C4 — advance the observe watermark past our own bookkeeping
         # commit(s), crash-safe.  Skip on a TRANSIENT classification so we never
@@ -1039,32 +992,132 @@ def _run_tick_locked(
     return 0
 
 
-def _build_rebaseline_annotation(
-    rec_outcome: str, rec_result: dict[str, Any]
-) -> dict[str, Any]:
-    """Build the ``rebaseline`` annotation stamped onto an applied record (#688).
+def _repo_relative(path: str, repo_root: pathlib.Path) -> str:
+    """*path* relative to *repo_root* (the form the engine queues), else as given."""
+    try:
+        return str(pathlib.Path(path).resolve().relative_to(pathlib.Path(repo_root).resolve()))
+    except (OSError, ValueError):
+        return str(path)
 
-    Mirrors the fields in the ``rebaseline_stamped`` tick-log event so the
-    durable record and the real-time log agree. ``at_utc`` timestamps the stamp
-    so a non-terminal outcome's staleness is visible (a deploy whose drift lands
-    in the grace window may be stamped ``pending_clean`` and is not re-stamped by
-    a later tick in this MVP — see docs/runbooks/deployment.md).
+
+def _porcelain(repo_root: pathlib.Path, rel: str) -> str | None:
+    """``git status --porcelain -- <rel>``, stripped; ``None`` on git failure.
+
+    ``""`` means tracked and matching HEAD; ``"?? …"`` untracked; anything
+    else modified.  Uses status (not ``diff HEAD``, which is silent for an
+    untracked path).  A git failure is never read as clean, so the record goes
+    through the stamp commit rather than being acked unverified.
     """
-    annotation: dict[str, Any] = {
-        "outcome": rec_outcome,
-        "at_utc": _utc_now_iso(),
-    }
-    if rec_outcome == _rebaseline.OUTCOME_COMPLETED:
-        bc = rec_result.get("baseline_count")
-        if isinstance(bc, int):
-            annotation["baseline_count"] = bc
-    elif rec_outcome == _rebaseline.OUTCOME_FAILED:
-        annotation["error_summary"] = (rec_result.get("error_summary") or "")[:500]
-    elif rec_outcome == _rebaseline.OUTCOME_UNEXPECTED_DRIFT:
-        unexpected = rec_result.get("unexpected") or []
-        if unexpected:
-            annotation["unexpected"] = list(unexpected)
-    return annotation
+    res = _git(["status", "--porcelain", "--", rel], cwd=repo_root)
+    if res.returncode != 0:
+        return None
+    return (res.stdout or "").strip()
+
+
+def _stamp_pending_records(
+    repo_root: pathlib.Path,
+    log_path: pathlib.Path,
+    own_commit_shas: list[str],
+) -> None:
+    """Stamp every record in the engine's stamp-pending batch (#688, #1164).
+
+    Reads the batch ONLY through ``rebaseline.pending_stamp()``.  For each
+    record: a ``rebaseline:`` block already equal to its target annotation AND
+    clean against HEAD is idempotent replay (a crash between commit and ack)
+    and is acknowledged with no write; an equal block that is NOT committed is
+    reset to HEAD and re-stamped (F8: no unrelated edit rides the commit), or
+    joins the commit as is when the record is untracked; a record whose file
+    is gone can never be stamped and is
+    acknowledged with a log entry rather than retried forever; anything else
+    goes through ``applied.stamp_rebaseline``.  The written records land in ONE
+    commit whose SHA is appended to *own_commit_shas* (C4).  Only records that
+    were committed (plus the already-equal and missing ones) are passed to
+    ``ack_stamp``: a failed write or a failed commit stays pending for the
+    next tick.  Exceptions propagate to the caller's no-crash guard.
+    """
+    batch = _rebaseline.pending_stamp()
+    if not batch:
+        return
+    records: dict[str, Any] = batch.get("records") or {}
+    already: list[str] = []
+    written: list[str] = []
+    for rel, annotation in sorted(records.items()):
+        path = pathlib.Path(repo_root) / rel
+        if not path.exists():
+            _log(log_path, {"event": "rebaseline_record_stamp_skipped",
+                            "path": rel, "reason": "applied record not found"})
+            already.append(rel)
+            continue
+        try:
+            current = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 - unreadable: let stamp_rebaseline report it
+            current = None
+        if isinstance(current, dict) and current.get("rebaseline") == annotation:
+            porcelain = _porcelain(repo_root, rel)
+            if porcelain == "":
+                already.append(rel)  # replay: the equal block is committed
+                continue
+            if porcelain is not None and porcelain.startswith("??"):
+                # Untracked: the record's own commit never landed; the whole
+                # file is the change, so it rides the stamp commit as is.
+                written.append(rel)
+                continue
+            # Equal but uncommitted (a commit AND its restore failed, or a kill
+            # before the commit).  Reset to HEAD and re-stamp, so an unrelated
+            # working-tree edit cannot ride the stamp commit (F8, #1164
+            # post-merge; review cycle 1).  A failed reset leaves it pending.
+            reset = _git(["checkout", "HEAD", "--", rel], cwd=repo_root)
+            if reset.returncode != 0:
+                _log(log_path, {"event": "rebaseline_record_stamp_error", "path": rel,
+                                "reason": f"reset before re-stamp failed: {(reset.stderr or '')[:200]}"})
+                continue
+            _log(log_path, {"event": "rebaseline_record_reset", "path": rel,
+                            "reason": "equal stamp uncommitted; reset to HEAD and re-stamped"})
+        res = _applied.stamp_rebaseline(path, annotation)
+        if res.ok:
+            written.append(rel)
+        else:
+            _log(log_path, {"event": "rebaseline_record_stamp_error",
+                            "path": rel, "reason": res.summary})
+
+    committed: list[str] = []
+    if written:
+        # On ANY git failure, restore the written paths to HEAD (index and
+        # working tree) so no dirty record leaks into a later commit or pull
+        # (Codex #688 MED-2); the targets stay pending for the next tick.
+        add = _git(["add", *written], cwd=repo_root)
+        if add.returncode != 0:
+            _git(["checkout", "HEAD", "--", *written], cwd=repo_root)
+            _log(log_path, {"event": "rebaseline_record_stamp_error",
+                            "reason": f"git add failed: {add.stderr[:200]}"})
+        else:
+            outcomes = sorted({str(records[r].get("outcome")) for r in written})
+            names = ", ".join(pathlib.Path(r).stem for r in written)
+            commit = _git(
+                ["commit", "-m", f"deploy(rebaseline): {'/'.join(outcomes)} for {names}"],
+                cwd=repo_root,
+            )
+            if commit.returncode != 0:
+                _git(["checkout", "HEAD", "--", *written], cwd=repo_root)
+                _log(log_path, {"event": "rebaseline_record_stamp_error",
+                                "reason": f"git commit failed: {commit.stderr[:200]}"})
+            else:
+                stamp_sha = _resolve_head_sha(repo_root)
+                if stamp_sha:
+                    own_commit_shas.append(stamp_sha)  # C4: before the watermark write
+                committed = written
+                push = _git(["push"], cwd=repo_root)
+                _log(log_path, {
+                    "event": "rebaseline_record_stamped",
+                    "applied_records": written,
+                    "outcome": "/".join(outcomes),
+                    "commit_sha": stamp_sha,
+                    "pushed": push.returncode == 0,
+                })
+
+    acked = [*already, *committed]
+    if acked:
+        _rebaseline.ack_stamp(acked)
 
 
 def _select_watermark_advance(
@@ -1088,6 +1141,31 @@ def _select_watermark_advance(
     return post_pull_head
 
 
+def _alert_expired_episode_on_skip(head_sha: str, log_path: pathlib.Path) -> None:
+    """Fail closed on a tick that skips reconcile (F4, #1164 post-merge).
+
+    A held episode past its confirmation window still alerts (once per set,
+    via the same dedupe as reconcile) even when the tick cannot reach
+    reconcile.  The engine decides (``expired_episode_alert``); the tick only
+    dispatches and persists the key through ``record_alert``.  Never raises.
+    """
+    try:
+        expired = _rebaseline.expired_episode_alert()
+        if expired is None:
+            return
+        _log(log_path, {
+            "event": "rebaseline_expired_episode_on_skip",
+            "unexpected": expired.get("unexpected", []),
+            "episode_since_utc": expired.get("episode_since_utc"),
+        })
+        _maybe_dispatch_rebaseline_alert(
+            _rebaseline.OUTCOME_UNEXPECTED_DRIFT, expired, head_sha, log_path
+        )
+    except Exception as exc:  # noqa: BLE001 - never crash the tick
+        _log(log_path, {"event": "rebaseline_alert_dispatch_error",
+                        "event_key": "unexpected_drift", "error": str(exc)[:200]})
+
+
 def _maybe_dispatch_rebaseline_alert(
     rec_outcome: str,
     rec_result: dict[str, Any],
@@ -1096,17 +1174,25 @@ def _maybe_dispatch_rebaseline_alert(
 ) -> None:
     """Dispatch ntfy alerts for off-happy-path rebaseline events (C5 / FR-006/009).
 
-    Handles ``rebaseline_failed``, ``unexpected_drift``, and ``stale``
-    outcomes.  Reads the pending token to check/update ``alerts_emitted``
-    (dedupe).  Errors are caught and logged — NEVER raised.
+    Handles ``rebaseline_failed``, ``unexpected_drift`` and ``stale``.
+    ``unexpected_held`` maps to NO alert (#1164 C5): the episode is still
+    inside its confirmation window.  ``unexpected_drift`` dedupes on the
+    engine's set key (``rec_result["alert_key"]``), so the same set alerts once
+    per token and a different set alerts once more.  The token is read only to
+    give ``notify`` the dedupe state and alert details; the dedupe key is
+    persisted through ``rebaseline.record_alert`` — the tick never writes the
+    token.  Errors are caught and logged — NEVER raised.
     """
-    # Map reconcile outcomes to the C5 event keys that require alerts.
-    # ``stale`` may be co-emitted with ``unexpected_drift`` or ``inconclusive``.
-    alert_events: list[str] = []
+    # (event_key, dedupe_key) pairs.  ``stale`` may be co-emitted with
+    # ``unexpected_drift``, ``unexpected_held`` or ``inconclusive``.
+    alert_events: list[tuple[str, str]] = []
     if rec_outcome == _rebaseline.OUTCOME_FAILED:
-        alert_events.append("rebaseline_failed")
+        alert_events.append(("rebaseline_failed", "rebaseline_failed"))
     elif rec_outcome == _rebaseline.OUTCOME_UNEXPECTED_DRIFT:
-        alert_events.append("unexpected_drift")
+        key = rec_result.get("alert_key") or (
+            "unexpected_drift:" + ",".join(sorted(rec_result.get("unexpected") or []))
+        )
+        alert_events.append(("unexpected_drift", key))
     if rec_result.get("stale"):
         # Use a DISTINCT dispatch key ("stale_ntfy") for the stale ntfy alert.
         # The engine's _maybe_stale pre-appends "stale" to token["alerts_emitted"]
@@ -1114,7 +1200,7 @@ def _maybe_dispatch_rebaseline_alert(
         # to dedupe (skip) the send if we used "stale" as the event_key here.
         # "stale_ntfy" is the WP03-layer dedupe key; "stale" remains the engine's
         # classification marker.  The two are intentionally decoupled.
-        alert_events.append("stale_ntfy")
+        alert_events.append(("stale_ntfy", "stale_ntfy"))
 
     if not alert_events:
         return
@@ -1125,7 +1211,7 @@ def _maybe_dispatch_rebaseline_alert(
         # No token means nothing pending — alerts are not needed.
         return
 
-    for event_key in alert_events:
+    for event_key, dedupe_key in alert_events:
         try:
             detail = _build_alert_detail(event_key, rec_result)
             _notify.dispatch_rebaseline_alert(
@@ -1133,10 +1219,12 @@ def _maybe_dispatch_rebaseline_alert(
                 token=token,
                 detail=detail,
                 head_sha=head_sha,
+                dedupe_key=dedupe_key,
             )
-            # Persist the updated alerts_emitted list (dispatch_rebaseline_alert
-            # mutated ``token`` in place on successful send or dedupe).
-            _rebaseline.write_token(token)
+            # dispatch_rebaseline_alert appends the key to this in-memory copy
+            # only on a delivered send; persist it through the engine.
+            if dedupe_key in (token.get("alerts_emitted") or []):
+                _rebaseline.record_alert(dedupe_key)
         except Exception as exc:  # noqa: BLE001 - defence in depth
             _log(
                 log_path,

@@ -130,6 +130,15 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Baselines that drifted beyond the expected set (outcome=unexpected_drift)."
+        },
+        "held_then_cleared": {
+          "type": "boolean",
+          "description": "True when an unexpected drift was held inside the confirmation window and cleared before this final outcome (#1164)."
+        },
+        "held_since_utc": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the held episode began (UTC); present with held_then_cleared (#1164)."
         }
       }
     }

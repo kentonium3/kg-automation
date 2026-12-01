@@ -5,7 +5,7 @@ audience: agents_and_humans
 status: approved
 created: 2026-05-27
 last_validated: 2026-05-27
-last_updated: '2026-09-08'
+last_updated: '2026-11-30'
 version: v1.0
 owners: [kgale]
 ---
@@ -114,10 +114,43 @@ audited surface. **No operator action is needed on the happy path.**
      edit to an audited path, or the surface already matched the
      baseline). Token is cleared with `rebaseline: not_required`.
 
-   - **Drift extends beyond the expected baselines** — potential
-     security event. The deployer does NOT auto-rebaseline; it emits an
-     ntfy alert (`rebaseline_unexpected_drift`) and leaves the baselines
+   - **Drift extends beyond the expected baselines** — possible
+     security event. The deployer never auto-rebaselines it. It first
+     **holds** the drift for a confirmation window (below), with no alert.
+     If the unexpected drift is still there when the window ends, it emits
+     an ntfy alert (`rebaseline_unexpected_drift`) and leaves the baselines
      intact for human review.
+
+   **Confirmation window (#1164).** A planned writer pause, such as the
+   Vikunja cutover's paused crons, briefly drifts a baseline the deploy did
+   not declare. The window lets that drift clear on its own:
+
+   - It lasts **about 15 minutes (a 14-minute window) from the first
+     unexpected observation** (`CONFIRM_WINDOW_SECONDS = 840`), or from
+     the pending token's creation when the drift first appears while the
+     token is still fresh, so the audit's push suppression and the
+     deployer's alert share one deadline. At the
+     5-minute deploy timer the alert lands at about 15-18 minutes, inside
+     the 20-minute ceiling. Inside the window, reconcile returns
+     `unexpected_held`: no alert, no reset.
+   - It is **one episode**. A change in which baselines are unexpected
+     (alternating, growing, or a new deploy folding in) **never restarts**
+     it; the new baselines join the open episode.
+   - Only a **clean audit** closes it: no drift outside the expected set.
+     The deployer then proceeds as usual (`completed`, `cleared_clean` or
+     `failed`).
+   - It **fails closed**. An inconclusive audit after the window has ended
+     still alerts, on the last known unexpected set.
+   - The security audit's own push is **withheld only inside the window**.
+     While an audited deploy's pending rebaseline is fresh (younger than the
+     window, no episode open yet) or its unexpected drift is held inside the
+     window, `expected_drift.py` withholds the push for baseline drift (IOC
+     records always push). The deployer's window alert is the authority;
+     pushes resume after the window.
+   - Every baseline held as unexpected is **pinned** for the life of the
+     pending token. A later deploy that declares it in `expected_baselines`
+     does not make it expected, and once its episode has closed or its
+     window has passed the #862 push suppression never hides it.
 
 3. If the pending token ages past the configured max age and no drift is
    ever confirmed, the deployer emits an ntfy alert
@@ -131,10 +164,19 @@ log (`/data/services/felix-deployer/logs/<date>.jsonl`, `rebaseline_reconcile` /
 `rebaseline_stamped` events correlated to the applied manifest name) AND, as the
 durable per-deploy annotation, a `rebaseline:` field stamped onto the
 `deploys/applied/<NNNN>-<name>.yaml` entry after reconcile (`outcome` + `at_utc`
-+ details), in a follow-up `deploy(rebaseline): …` commit. Note: the field holds
-the outcome as of the applying tick — a deploy whose drift lands in the grace
-window is stamped `pending_clean` and is not re-stamped by the later tick that
-resolves it (same-tick MVP; the tick log carries the terminal outcome).
++ details), in a follow-up `deploy(rebaseline): …` commit.
+
+Only a **final** outcome (`completed`, `cleared_clean`, `unexpected_drift`,
+`failed`) is stamped. A record applied on a tick that ends `unexpected_held`,
+`pending_clean` or `inconclusive` is queued and stamped later, by the tick that
+reaches the final outcome (#1164). Queued records survive a crash: the engine
+writes them to the durable stamp-pending file
+`/data/services/felix-deployer/state/rebaseline-stamp-pending.json` before it
+deletes the token or clears its `awaiting_stamp`. Every tick retries a leftover
+file after the git pull, before the queue, so the stamp commit lands on top of
+the post-pull head. When a held episode
+cleared before the outcome, the stamp also carries `held_then_cleared: true`
+and `held_since_utc`.
 
 | Outcome | Meaning |
 |---|---|
@@ -142,7 +184,10 @@ resolves it (same-tick MVP; the tick log carries the terminal outcome).
 | `pending_set` | Audited surface observed; pending token written; awaiting drift confirmation. |
 | `completed` | Expected drift confirmed; baselines regenerated and verified healthy. |
 | `cleared_clean` | Pending token cleared because the audit was clean (no drift to confirm). |
-| `unexpected_drift` | Drift beyond the expected set; operator alert emitted; baselines left intact. |
+| `unexpected_held` | Drift beyond the expected set, held inside the confirmation window (about 15 minutes; a 14-minute window); no alert, no reset; records queued, not stamped. |
+| `pending_clean` | No drift yet and the token is inside its grace window; records queued, not stamped. |
+| `inconclusive` | The read-only audit could not decide; the episode is unchanged and records are queued. After the confirmation window it fails closed to `unexpected_drift`. |
+| `unexpected_drift` | Drift beyond the expected set persisted for about 15 minutes (the 14-minute window; or the audit was inconclusive after the window); operator alert emitted once per unexpected set; baselines left intact. |
 | `failed` | Rebaseline attempted but verification failed (count mismatch or audit not clear); operator alert emitted; applied code left in place. |
 | `stale` | Pending token exceeded max age without drift confirmation; operator alert emitted. |
 
@@ -153,7 +198,7 @@ felix-deployer emits exactly one ntfy alert per event:
 | Topic suffix | Trigger |
 |---|---|
 | `rebaseline_failed` | Regeneration failed or baseline-count mismatch after a rebaseline attempt. |
-| `rebaseline_unexpected_drift` | Observed drift extends beyond the expected baseline set. |
+| `rebaseline_unexpected_drift` | Drift beyond the expected baseline set **persisted for about 15 minutes** (the 14-minute confirmation window). `unexpected_held` sends nothing. |
 | `rebaseline_stale` | Pending token aged out without drift confirmation. |
 
 ### When a human is still involved
@@ -163,10 +208,11 @@ felix-deployer emits exactly one ntfy alert per event:
   audit surfaces it as drift. Investigate, then reset manually (see the
   manual procedure below).
 
-- **Unexpected drift** — if the `unexpected_drift` alert fires, do not
-  auto-reset. Inspect the alert and the audit log to determine whether
-  the drift is a security event or a misconfiguration before deciding
-  whether to reset.
+- **Unexpected drift** — if the `unexpected_drift` alert fires, the
+  unexpected drift has persisted for about 15 minutes (14-minute window). Do not
+  auto-reset; investigate. Inspect the alert and the audit log to
+  determine whether the drift is a security event or a misconfiguration
+  before deciding whether to reset.
 
 - **Rebaseline failed** — if the `rebaseline_failed` alert fires, the
   applied code is in place and working, but the baseline reset failed.

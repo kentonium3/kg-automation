@@ -71,7 +71,8 @@ import pathlib
 import re
 import subprocess
 import sys
-from typing import Any, Callable
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 _log = logging.getLogger(__name__)
 
@@ -91,6 +92,20 @@ MAX_AGE_SECONDS: int = 86_400
 # younger than this is NOT ``cleared_clean`` on ``D=∅`` (C8 / FR-010 / R7).
 GRACE_SECONDS: int = 330
 
+# Episode confirmation window (seconds) — #1164, contract v2 delta C2.  An
+# unexpected drift is held (``unexpected_held``, no alert) until the episode
+# that first observed it has lasted this long; then it escalates to
+# ``unexpected_drift``.  14 min (#1164 F8): the timer is OnUnitActiveSec=5min,
+# so ticks land every 5-6 min and the third tick after the first observation
+# alerts at about 15-18 min, inside NFR-001's 20 min.  A 900 s window let a
+# tick landing at 899 s slip the alert to ~20 min.
+CONFIRM_WINDOW_SECONDS: int = 840
+
+# Stamp-pending file (#1164, contract v2 delta "Stamp-pending file").  Resolved
+# at CALL time from DEFAULT_STATE_DIR (see ``default_stamp_pending_path``) so a
+# redirect of the state dir (tests/deploy/conftest.py) also redirects it.
+STAMP_PENDING_FILENAME = "rebaseline-stamp-pending.json"
+
 # ---------------------------------------------------------------------------
 # Tooling-scripts path bootstrap so ``audited_surfaces`` resolves
 # ---------------------------------------------------------------------------
@@ -103,7 +118,7 @@ if str(_TOOLING_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_TOOLING_SCRIPTS))
 
 # Late import after sys.path bootstrap (same pattern as check_audited_surface_drift.py).
-from audited_surfaces import (  # noqa: E402  # type: ignore[import-not-found]
+from audited_surfaces import (  # type: ignore[import-not-found]
     load_audited_surfaces,
     load_audited_surfaces_or_error,
     match_surfaces,
@@ -122,6 +137,13 @@ OUTCOME_UNEXPECTED_DRIFT = "unexpected_drift"
 OUTCOME_FAILED = "failed"
 OUTCOME_STALE = "stale"
 OUTCOME_INCONCLUSIVE = "inconclusive"
+OUTCOME_UNEXPECTED_HELD = "unexpected_held"
+
+#: Outcomes that end a rebaseline disposition: they carry ``stamp_targets``
+#: and write the stamp-pending file (contract v2 delta C2.6).
+FINAL_OUTCOMES = frozenset(
+    {OUTCOME_COMPLETED, OUTCOME_CLEARED_CLEAN, OUTCOME_UNEXPECTED_DRIFT, OUTCOME_FAILED}
+)
 
 # ---------------------------------------------------------------------------
 # Watermark validity classifications (T002 / FR-004 / contract C3)
@@ -139,6 +161,42 @@ WATERMARK_TRANSIENT = "transient"
 SCHEMA_VERSION = 1
 
 _TokenDict = dict[str, Any]
+
+# Token v2 fields (#1164).  All optional; ``schema_version`` stays 1.  The
+# engine owns every one of them; ``observe`` and ``fold_manifest_baselines``
+# preserve them on merge (contract v2 delta C1).
+FIELD_EPISODE_SINCE = "episode_since_utc"
+FIELD_EPISODE_UNEXPECTED = "episode_unexpected"
+FIELD_PINNED_UNEXPECTED = "pinned_unexpected"
+FIELD_EPISODE_PROVENANCE = "episode_provenance"
+FIELD_AWAITING_STAMP = "awaiting_stamp"
+# Set when the open episode escalated to ``unexpected_drift`` (F7, #1164
+# post-merge): closing such an episode records no ``held_then_cleared``
+# provenance, because it was not held-then-cleared, it alerted.
+FIELD_EPISODE_ALERTED = "episode_alerted"
+V2_FIELDS = (
+    FIELD_EPISODE_SINCE,
+    FIELD_EPISODE_UNEXPECTED,
+    FIELD_PINNED_UNEXPECTED,
+    FIELD_EPISODE_PROVENANCE,
+    FIELD_AWAITING_STAMP,
+    FIELD_EPISODE_ALERTED,
+)
+
+
+def _carry_v2(existing: _TokenDict | None, new: _TokenDict) -> _TokenDict:
+    """Copy every v2 field present on *existing* onto *new* (C1, #1164).
+
+    Values are carried verbatim, malformed or not: ``reconcile`` is the one
+    place that interprets them, and a rebuild must never silently drop the
+    episode or the awaiting-stamp queue.  ``alerts_emitted`` (including
+    set-keyed entries) is carried by every rebuild site already.
+    """
+    if existing:
+        for key in V2_FIELDS:
+            if key in existing:
+                new[key] = existing[key]
+    return new
 
 
 def read_token(token_path: pathlib.Path | None = None) -> _TokenDict | None:
@@ -159,11 +217,12 @@ def read_token(token_path: pathlib.Path | None = None) -> _TokenDict | None:
         return None
 
 
-def write_token(token: _TokenDict, token_path: pathlib.Path | None = None) -> None:
+def write_token(token: _TokenDict, token_path: pathlib.Path | None = None) -> bool:
     """Atomically write *token* to *token_path* (``.tmp`` + ``os.replace``).
 
     Creates the parent directory if needed.  On OS failure the error is
-    logged and swallowed so the tick continues.
+    logged and swallowed so the tick continues.  Returns ``True`` when the
+    token is durable (callers that must fail closed check it, F8).
     """
     path = token_path if token_path is not None else DEFAULT_TOKEN_PATH
     try:
@@ -171,8 +230,10 @@ def write_token(token: _TokenDict, token_path: pathlib.Path | None = None) -> No
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(token, indent=2, default=str), encoding="utf-8")
         os.replace(tmp, path)
+        return True
     except OSError as exc:
         _log.error("rebaseline: failed to write token to %s: %s", path, exc)
+        return False
 
 
 def clear_token(token_path: pathlib.Path | None = None) -> None:
@@ -240,7 +301,7 @@ RunnerFn = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 
 def _default_git_runner(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         ["git", *args],
         cwd=str(_REPO_ROOT),
         capture_output=True,
@@ -250,7 +311,7 @@ def _default_git_runner(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _utc_now_iso() -> str:
-    return _dt.datetime.now(tz=_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return _dt.datetime.now(tz=_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def observe(
@@ -363,6 +424,9 @@ def observe(
         "alerts_emitted": alerts_emitted,
         **carried,
     }
+    # #1164 C1: an audited pull mid-hold must not erase the episode, the pins
+    # or the awaiting-stamp queue.
+    _carry_v2(existing, token)
     write_token(token, token_path)
 
     _log.info(
@@ -465,10 +529,10 @@ def classify_watermark(
 
 
 def fold_manifest_baselines(
-    declared: "set[str] | list[str]",
+    declared: set[str] | list[str],
     *,
     observed_head_sha: str,
-    manifest_names: "list[str] | None" = None,
+    manifest_names: list[str] | None = None,
     token_path: pathlib.Path | None = None,
 ) -> dict[str, Any]:
     """Enter manifest-declared baselines into the pending token (C5 / FR-005/006).
@@ -768,7 +832,7 @@ AuditRunnerFn = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 def _default_audit_runner(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     """Run the audit command locally (no SSH — office2-local context)."""
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         cmd,
         capture_output=True,
         text=True,
@@ -784,8 +848,10 @@ def reconcile(
     max_age_seconds: int = MAX_AGE_SECONDS,
     baselines_dir: pathlib.Path | None = None,
     grace_seconds: int = GRACE_SECONDS,
+    applied_record_paths: Sequence[str] = (),
+    stamp_pending_path: pathlib.Path | None = None,
 ) -> dict[str, Any]:
-    """Classify pending drift and act (C2).
+    """Classify pending drift and act (C2, amended by the v2 delta, #1164).
 
     If no pending token exists, returns ``{"outcome": "not_required"}``.
 
@@ -798,6 +864,36 @@ def reconcile(
         grace_seconds: same-tick clear grace window (C8 / FR-010).  A token
             whose age is within this window is NOT ``cleared_clean`` on
             ``D=∅`` — reconcile returns ``pending_clean`` and leaves the token.
+        applied_record_paths: applied-record paths written on this tick.
+            Queued in the token's ``awaiting_stamp`` on a non-final outcome;
+            returned in ``stamp_targets`` (and merged into the stamp-pending
+            file) on a final one.  Defaults to none, so a caller that passes
+            nothing (v1 ``_tick``) keeps working.
+        stamp_pending_path: injectable stamp-pending file (tests); defaults to
+            ``DEFAULT_STATE_DIR / STAMP_PENDING_FILENAME`` at call time.
+
+    Episode window (v2 delta C2): ``E_eff = expected − pinned_unexpected``,
+    ``U = D − E_eff``.  A non-empty ``U`` opens (or extends) an episode whose
+    start never moves; inside ``CONFIRM_WINDOW_SECONDS`` the outcome is
+    ``unexpected_held`` (no alert, no reset), at or after it
+    ``unexpected_drift``.  An empty ``U`` from a CONCLUSIVE audit closes the
+    episode (keeping ``episode_provenance``) and v1 classification proceeds
+    against ``E_eff``.  An inconclusive audit leaves the episode untouched but
+    fails closed: an episode already past the window returns
+    ``unexpected_drift`` for ``episode_unexpected``.
+
+    Alert key (C5): ``unexpected_drift`` results carry
+    ``alert_key = "unexpected_drift:" + ",".join(sorted(unexpected))``.  Keys
+    are scoped to the token and are never cleared when an episode closes, so a
+    set alerts once per token and a different set alerts once more.  A bare
+    legacy ``unexpected_drift`` entry in ``alerts_emitted`` (v1 token) is not
+    a set key and is ignored by this scheme: at worst one repeat alert per
+    in-flight token at upgrade.
+
+    Every result carries ``stamp_targets`` (``[]`` on non-final outcomes).
+    Final outcomes also carry ``annotation`` (the ``rebaseline:`` block) and
+    ``annotation_extra`` (``{held_then_cleared, held_since_utc}`` when a held
+    episode preceded a non-``unexpected_drift`` final outcome, else ``{}``).
 
     Returns a dict with at least ``{"outcome": <str>}``.  On
     ``completed`` the dict carries ``rebaselined_at_utc`` and
@@ -806,6 +902,16 @@ def reconcile(
     token = read_token(token_path)
     if token is None:
         return {"outcome": OUTCOME_NOT_REQUIRED}
+    if not isinstance(token, dict):
+        _log.warning("rebaseline.reconcile: token is not a mapping — inconclusive")
+        return {"outcome": OUTCOME_INCONCLUSIVE, "stamp_targets": []}
+
+    ctx = _ReconcileCtx(
+        token_path=token_path,
+        stamp_pending_path=stamp_pending_path,
+        paths=_valid_str_list(list(applied_record_paths or ()), "applied_record_paths") or [],
+        max_age_seconds=max_age_seconds,
+    )
 
     if registry is not None:
         reg = registry
@@ -813,26 +919,50 @@ def reconcile(
         # NON-exiting read only — a malformed/missing registry must never
         # ``sys.exit`` inside the deployer tick (Codex HIGH-3 / NFR-001).  A
         # pending token exists but we cannot classify drift this tick, so we
-        # degrade to ``inconclusive`` (token left intact, next tick retries).
+        # degrade to ``inconclusive`` (token left intact, next tick retries),
+        # which still fails closed on an expired episode (v2 delta C2.1).
         reg, reason = load_audited_surfaces_or_error()
         if reg is None:
             _log.warning(
                 "rebaseline.reconcile: registry unreadable (%s) — inconclusive",
                 reason,
             )
-            return {"outcome": OUTCOME_INCONCLUSIVE}
+            token = dict(token)
+            ctx.now_iso = _utc_now_iso()
+            token["last_check_utc"] = ctx.now_iso
+            return _inconclusive(token, ctx)
     runner = audit_runner if audit_runner is not None else _default_audit_runner
 
     # Build the read-only audit command (local, no SSH wrapper).
     audit_cmd_str = reg.get("rebaseline_command", "")
     audit_cmd = _build_readonly_audit_cmd(audit_cmd_str)
 
-    proc = runner(audit_cmd)
+    token = dict(token)
+    if ctx.paths:
+        # F2 (#1164 post-merge): this tick's records are durable in
+        # ``awaiting_stamp`` BEFORE the audit runs, so an audit that crashes
+        # or hangs the process can never lose them.
+        _queue_awaiting(token, ctx.paths)
+        write_token(token, token_path)
+
+    # G1b (#1164): the window anchor uses the clock reading taken BEFORE the
+    # audit.  The audit's push filter decided freshness when it started, so an
+    # audit that begins fresh and returns past the deadline must not open a
+    # second window.
+    ctx.audit_start_iso = _utc_now_iso()
+    try:
+        proc = runner(audit_cmd)
+    except Exception as exc:  # noqa: BLE001 - a runner failure is no verdict
+        _log.warning("rebaseline.reconcile: audit runner raised %s: %s — inconclusive",
+                     type(exc).__name__, exc)
+        proc = None
     now_iso = _utc_now_iso()
+    ctx.now_iso = now_iso
 
     # Update last_check_utc regardless of audit outcome.
-    token = dict(token)
     token["last_check_utc"] = now_iso
+    if proc is None:
+        return _inconclusive(token, ctx)
 
     # Parse the audit output using exit code as primary signal.
     drifted: set[str] | None = _parse_drifted_baselines(
@@ -840,17 +970,26 @@ def reconcile(
     )
 
     if drifted is None:
-        # Inconclusive — leave token, no reset.
-        write_token(token, token_path)
         _log.warning(
             "rebaseline.reconcile: inconclusive audit output (rc=%d)",
             proc.returncode,
         )
-        result: dict[str, Any] = {"outcome": OUTCOME_INCONCLUSIVE}
-        result.update(_maybe_stale(token, token_path, now_iso, max_age_seconds))
-        return result
+        return _inconclusive(token, ctx)
 
-    expected: set[str] = set(token.get("expected_baselines", []))
+    expected: set[str] = set(_valid_str_list(token.get("expected_baselines", []),
+                                             "expected_baselines") or [])
+    pinned = _read_pins(token)
+    # FR-009: a baseline once held on this token is never "expected" again,
+    # whatever a later fold or observe adds.  Unreadable pins (F6): no drift
+    # can be trusted as expected, so every drifted baseline is unexpected.
+    expected_eff = expected - pinned if pinned is not None else set()
+    unexpected = drifted - expected_eff
+
+    if unexpected:
+        return _unexpected(token, ctx, drifted, expected_eff, unexpected)
+
+    # U = ∅ from a conclusive audit → close any open episode (v2 delta C2.5).
+    _close_episode(token)
 
     if drifted == set():
         # D = ∅.  Same-tick clear grace rule (C8 / FR-010 / Codex HIGH-2):
@@ -858,52 +997,599 @@ def reconcile(
         # audited effect materializes AFTER this same-tick audit — clearing it
         # now would delete the only memory of the pending rebaseline.  Defer.
         if _within_grace(token, now_iso, grace_seconds):
+            _queue_awaiting(token, ctx.paths)
             write_token(token, token_path)
             _log.info(
                 "rebaseline.reconcile: pending_clean (D=∅, token within grace)"
             )
             # A fold can extend grace past pending_since_utc, so a token can now
             # sit here while old; staleness is still measured and alerted (#1072).
-            result = {"outcome": OUTCOME_PENDING_CLEAN}
+            result: dict[str, Any] = {"outcome": OUTCOME_PENDING_CLEAN, "stamp_targets": []}
             result.update(_maybe_stale(token, token_path, now_iso, max_age_seconds))
             return result
         # Token older than the grace window → cleared_clean: delete token.
-        clear_token(token_path)
         _log.info("rebaseline.reconcile: cleared_clean (D=∅)")
-        return {"outcome": OUTCOME_CLEARED_CLEAN}
+        result = {"outcome": OUTCOME_CLEARED_CLEAN}
+        _finalize(result, token, ctx, delete_token=True)
+        return result
 
-    if drifted <= expected:
-        # D ⊆ E, D ≠ ∅ → trigger rebaseline.
-        _log.info(
-            "rebaseline.reconcile: expected drift D=%s E=%s → rebaseline",
-            sorted(drifted),
-            sorted(expected),
-        )
-        rbl_result = rebaseline_and_verify(
-            token=token,
-            drifted=drifted,
-            token_path=token_path,
-            audit_runner=audit_runner,
-            registry=reg,
-            baselines_dir=baselines_dir,
-        )
-        return rbl_result
-
-    # D ⊄ E → unexpected drift (FR-009: do NOT reset).
+    # D ⊆ E_eff, D ≠ ∅ → trigger rebaseline.  The token (episode closed,
+    # this tick's records queued) is persisted first so a crash inside the
+    # rebaseline loses neither the provenance nor the targets.
+    _queue_awaiting(token, ctx.paths)
     write_token(token, token_path)
-    _log.warning(
-        "rebaseline.reconcile: unexpected_drift D=%s E=%s",
+    _log.info(
+        "rebaseline.reconcile: expected drift D=%s E=%s → rebaseline",
         sorted(drifted),
-        sorted(expected),
+        sorted(expected_eff),
     )
-    result = {
-        "outcome": OUTCOME_UNEXPECTED_DRIFT,
+    return rebaseline_and_verify(
+        token=token,
+        drifted=drifted,
+        token_path=token_path,
+        audit_runner=audit_runner,
+        registry=reg,
+        baselines_dir=baselines_dir,
+        stamp_pending_path=stamp_pending_path,
+    )
+
+
+class _ReconcileCtx:
+    """Per-call inputs threaded through the reconcile helpers."""
+
+    def __init__(
+        self,
+        *,
+        token_path: pathlib.Path | None,
+        stamp_pending_path: pathlib.Path | None,
+        paths: list[str],
+        max_age_seconds: int,
+    ) -> None:
+        self.token_path = token_path
+        self.stamp_pending_path = stamp_pending_path
+        self.paths = paths
+        self.max_age_seconds = max_age_seconds
+        self.now_iso = ""
+        self.audit_start_iso = ""
+
+
+def _valid_str_list(value: Any, field: str) -> list[str] | None:
+    """Return *value* if it is a list of non-empty strings, else ``None`` (logged).
+
+    Malformed v2 fields are treated as absent (NFR-002); never raises.
+    """
+    if isinstance(value, list) and all(isinstance(v, str) and v for v in value):
+        return list(value)
+    _log.warning("rebaseline: malformed %s=%r — treated as absent", field, value)
+    return None
+
+
+def _read_pins(token: _TokenDict) -> set[str] | None:
+    """``pinned_unexpected`` as a set; absent → empty; malformed → ``None`` (F6)."""
+    raw = token.get(FIELD_PINNED_UNEXPECTED)
+    if raw is None:
+        return set()
+    valid = _valid_str_list(raw, FIELD_PINNED_UNEXPECTED)
+    return set(valid) if valid is not None else None
+
+
+def _dedupe(items: Iterable[str]) -> list[str]:
+    """Order-preserving de-duplication."""
+    return list(dict.fromkeys(items))
+
+
+def _parse_utc(value: Any) -> _dt.datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = _dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed
+
+
+def _open_episode(token: _TokenDict) -> tuple[str, list[str]] | None:
+    """Return ``(episode_since_utc, episode_unexpected)`` of a VALID open
+    episode, else ``None``.  Malformed or partial fields → ``None``, which
+    opens a fresh episode at ``now`` (contract: bounds NFR-001)."""
+    since = token.get(FIELD_EPISODE_SINCE)
+    if since is None and FIELD_EPISODE_UNEXPECTED not in token:
+        return None
+    members = token.get(FIELD_EPISODE_UNEXPECTED)
+    if _parse_utc(since) is None or not (
+        isinstance(members, list) and members and all(isinstance(m, str) and m for m in members)
+    ):
+        _log.warning(
+            "rebaseline: malformed episode (%s=%r, %s=%r) — treated as no episode",
+            FIELD_EPISODE_SINCE, since, FIELD_EPISODE_UNEXPECTED, members,
+        )
+        return None
+    return since, list(members)
+
+
+def _episode_elapsed(since_iso: str, now_iso: str) -> float:
+    """Seconds from episode start to now.  A clock that ran backwards gives a
+    negative value, which reads as "inside the window" and never moves t0."""
+    since = _parse_utc(since_iso)
+    now = _parse_utc(now_iso)
+    if since is None or now is None:  # pragma: no cover - validated upstream
+        return 0.0
+    return (now - since).total_seconds()
+
+
+def _alert_key(unexpected: Iterable[str]) -> str:
+    return "unexpected_drift:" + ",".join(sorted(unexpected))
+
+
+def _queue_awaiting(token: _TokenDict, paths: list[str]) -> None:
+    """Append *paths* to ``awaiting_stamp`` (de-duplicated, order kept)."""
+    prior = token.get(FIELD_AWAITING_STAMP)
+    queued = _valid_str_list(prior, FIELD_AWAITING_STAMP) if prior is not None else []
+    merged = _dedupe([*(queued or []), *paths])
+    if merged or FIELD_AWAITING_STAMP in token:
+        token[FIELD_AWAITING_STAMP] = merged
+
+
+def _close_episode(token: _TokenDict) -> None:
+    """Close an open episode, recording its provenance (v2 delta C2.5)."""
+    episode = _open_episode(token)
+    alerted = token.pop(FIELD_EPISODE_ALERTED, None) is True
+    if episode is not None and alerted:
+        _log.info("rebaseline.reconcile: alerted episode since %s closed (no provenance)",
+                  episode[0])
+    elif episode is not None:
+        since, members = episode
+        token[FIELD_EPISODE_PROVENANCE] = {
+            "held_since_utc": since,
+            "held_unexpected": sorted(members),
+        }
+        _log.info("rebaseline.reconcile: episode since %s closed (held %s)", since, members)
+    token.pop(FIELD_EPISODE_SINCE, None)
+    token.pop(FIELD_EPISODE_UNEXPECTED, None)
+
+
+def _episode_start(token: _TokenDict, now_iso: str) -> str:
+    """Start of a NEW episode (G1, #1164): one shared deadline.
+
+    *now_iso* is the reconcile clock read BEFORE the audit ran (G1b), never
+    after it: that is when the audit's push filter judged freshness.
+
+    While the token is still fresh (``0 <= now - pending_since_utc <
+    CONFIRM_WINDOW_SECONDS``) the audit's pre-episode push blanket
+    (``expected_drift.py``) already covers drift since ``pending_since_utc``,
+    so the episode starts there too: both end at ``pending_since + W`` and
+    the alert lands by then.  A stale, malformed, naive or future
+    ``pending_since_utc`` gives a full window from *now*.
+    """
+    pending = token.get("pending_since_utc")
+    if _parse_utc(pending) is None or _parse_utc(now_iso) is None:
+        return now_iso
+    elapsed = _episode_elapsed(pending, now_iso)
+    if 0 <= elapsed < CONFIRM_WINDOW_SECONDS:
+        return pending
+    return now_iso
+
+
+def _clamp_future(since: str, now_iso: str) -> str:
+    """Clamp an episode start more than one window in the future to *now*.
+
+    Such a start would hold the drift indefinitely.  Clamping only ever moves
+    t0 EARLIER, so it can never delay the alert (security invariant, NFR-001).
+    Used by the conclusive and the inconclusive path alike (F8).
+    """
+    if _episode_elapsed(since, now_iso) < -CONFIRM_WINDOW_SECONDS:
+        _log.warning("rebaseline.reconcile: episode start %s is in the future — "
+                     "clamped to %s", since, now_iso)
+        return now_iso
+    return since
+
+
+def _mark_alerted(token: _TokenDict) -> None:
+    """The open episode escalated (F7): drop provenance, mark the episode."""
+    token.pop(FIELD_EPISODE_PROVENANCE, None)
+    token[FIELD_EPISODE_ALERTED] = True
+
+
+def _unexpected(
+    token: _TokenDict,
+    ctx: _ReconcileCtx,
+    drifted: set[str],
+    expected_eff: set[str],
+    unexpected: set[str],
+) -> dict[str, Any]:
+    """``U ≠ ∅``: open or extend the episode, then hold or escalate (C2.2-4)."""
+    episode = _open_episode(token)
+    if episode is None:
+        since, members = _episode_start(token, ctx.audit_start_iso or ctx.now_iso), sorted(unexpected)
+    else:
+        since, members = _clamp_future(episode[0], ctx.now_iso), sorted(set(episode[1]) | unexpected)
+    pinned = _read_pins(token)
+    token[FIELD_EPISODE_SINCE] = since
+    token[FIELD_EPISODE_UNEXPECTED] = members
+    if pinned is not None:
+        token[FIELD_PINNED_UNEXPECTED] = sorted(pinned | unexpected)
+    # else (F6): a malformed pinned_unexpected is preserved verbatim for the
+    # operator; reconcile already treats every drifted baseline as unexpected.
+
+    result: dict[str, Any] = {
         "drifted": sorted(drifted),
-        "expected": sorted(expected),
-        "unexpected": sorted(drifted - expected),
+        "expected": sorted(expected_eff),
+        "unexpected": sorted(unexpected),
+        "episode_since_utc": since,
+        "episode_unexpected": members,
     }
-    result.update(_maybe_stale(token, token_path, now_iso, max_age_seconds))
+    if _episode_elapsed(since, ctx.now_iso) < CONFIRM_WINDOW_SECONDS:
+        _queue_awaiting(token, ctx.paths)
+        if write_token(token, ctx.token_path):
+            _log.warning(
+                "rebaseline.reconcile: unexpected_held U=%s since %s",
+                sorted(unexpected), since,
+            )
+            result = {"outcome": OUTCOME_UNEXPECTED_HELD, **result, "stamp_targets": []}
+            result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
+            return result
+        # F8 (#1164 post-merge): the episode is not durable, so every tick
+        # would reopen it at now and hold forever.  Fail closed: alert.
+        _log.error("rebaseline.reconcile: episode could not be persisted — fail closed: "
+                   "unexpected_drift U=%s", sorted(unexpected))
+        result["token_write_failed"] = True
+
+    _log.warning(
+        "rebaseline.reconcile: unexpected_drift D=%s E=%s U=%s (episode since %s)",
+        sorted(drifted), sorted(expected_eff), sorted(unexpected), since,
+    )
+    result = {"outcome": OUTCOME_UNEXPECTED_DRIFT, **result, "alert_key": _alert_key(unexpected)}
+    _mark_alerted(token)
+    _finalize(result, token, ctx, delete_token=False)
+    result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
     return result
+
+
+def _inconclusive(token: _TokenDict, ctx: _ReconcileCtx) -> dict[str, Any]:
+    """Inconclusive audit: queue, leave the episode, fail closed (C2.1, rev 3)."""
+    episode = _open_episode(token)
+    if episode is not None:
+        clamped = _clamp_future(episode[0], ctx.now_iso)
+        if clamped != episode[0]:
+            token[FIELD_EPISODE_SINCE] = clamped
+            episode = (clamped, episode[1])
+    if episode is not None and _episode_elapsed(episode[0], ctx.now_iso) >= CONFIRM_WINDOW_SECONDS:
+        since, members = episode
+        expected = set(_valid_str_list(token.get("expected_baselines", []),
+                                       "expected_baselines") or [])
+        pinned = _read_pins(token)
+        if pinned is None:
+            pinned = expected  # unreadable pins: nothing reported as expected
+        _log.warning(
+            "rebaseline.reconcile: inconclusive audit with episode since %s past the "
+            "window — fail closed: unexpected_drift %s",
+            since, members,
+        )
+        result: dict[str, Any] = {
+            "outcome": OUTCOME_UNEXPECTED_DRIFT,
+            "drifted": [],
+            "expected": sorted(expected - pinned),
+            "unexpected": sorted(members),
+            "episode_since_utc": since,
+            "episode_unexpected": sorted(members),
+            "inconclusive_audit": True,
+            "alert_key": _alert_key(members),
+        }
+        _mark_alerted(token)
+        _finalize(result, token, ctx, delete_token=False)
+        result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
+        return result
+
+    # Inconclusive — leave token (and any episode), no reset.
+    _queue_awaiting(token, ctx.paths)
+    write_token(token, ctx.token_path)
+    result = {"outcome": OUTCOME_INCONCLUSIVE, "stamp_targets": []}
+    if episode is not None:
+        result["episode_since_utc"] = episode[0]
+    result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
+    return result
+
+
+def _build_annotation(result: dict[str, Any], at_utc: str, extra: dict[str, Any]) -> dict[str, Any]:
+    """The ``rebaseline:`` block a final outcome stamps onto applied records.
+
+    Replaces ``_tick._build_rebaseline_annotation`` (#688; removed by #1164
+    WP02) so a record stamped from the stamp-pending file after a crash, when
+    the reconcile result is gone, carries the same detail; plus the v2
+    ``held_then_cleared`` extra.
+    """
+    outcome = result["outcome"]
+    annotation: dict[str, Any] = {"outcome": outcome, "at_utc": at_utc}
+    if outcome == OUTCOME_COMPLETED and isinstance(result.get("baseline_count"), int):
+        annotation["baseline_count"] = result["baseline_count"]
+    elif outcome == OUTCOME_FAILED:
+        annotation["error_summary"] = (result.get("error_summary") or "")[:500]
+    elif outcome == OUTCOME_UNEXPECTED_DRIFT and result.get("unexpected"):
+        annotation["unexpected"] = list(result["unexpected"])
+    annotation.update(extra)
+    return annotation
+
+
+def _finalize(
+    result: dict[str, Any],
+    token: _TokenDict,
+    ctx: _ReconcileCtx,
+    *,
+    delete_token: bool,
+) -> None:
+    """Final outcome (C2.6): stamp-pending FIRST, then delete or trim the token.
+
+    Durable ordering (rev 3): the token is first written with this tick's
+    records queued (skipped only when it is to be deleted and this tick adds
+    no records), then the stamp-pending file is merged, then the token is
+    deleted or its ``awaiting_stamp`` cleared.  A FAILED stamp-pending write
+    keeps the token and its queue, so a target is never lost; the result then
+    carries ``stamp_pending_write_failed``.
+    Mutates *result* in place.  Never raises an ``Exception``.
+    """
+    _queue_awaiting(token, ctx.paths)
+    # F3 (#1164 post-merge): idempotent handoff.  A target already in the
+    # stamp-pending file was handed off by an earlier final outcome whose
+    # token cleanup never ran (a crash between merge and clear); it keeps its
+    # first annotation and is not handed off again with a new at_utc.  (A
+    # target already stamped and acked was removed from awaiting_stamp by
+    # ``ack_stamp``.)  Records applied on THIS tick are always handed off: a
+    # record in both batches keeps the latest annotation (merge rule, rev 3).
+    already = _pending_targets(ctx.stamp_pending_path) - set(ctx.paths)
+    targets = [t for t in (token.get(FIELD_AWAITING_STAMP) or []) if t not in already]
+    extra: dict[str, Any] = {}
+    prov = token.get(FIELD_EPISODE_PROVENANCE)
+    if (
+        result["outcome"] != OUTCOME_UNEXPECTED_DRIFT
+        and isinstance(prov, dict)
+        and _parse_utc(prov.get("held_since_utc")) is not None
+    ):
+        extra = {"held_then_cleared": True, "held_since_utc": prov["held_since_utc"]}
+    annotation = _build_annotation(result, ctx.now_iso or _utc_now_iso(), extra)
+    result["stamp_targets"] = targets
+    result["annotation"] = annotation
+    result["annotation_extra"] = extra
+
+    if not delete_token or ctx.paths:
+        # Episode state + this tick's records, durable before anything else, so
+        # a crash before the stamp-pending write still holds every target.
+        write_token(token, ctx.token_path)
+    stamped_ok = True
+    if targets:
+        stamped_ok = _merge_stamp_pending(result["outcome"], targets, annotation,
+                                          ctx.stamp_pending_path)
+    if not stamped_ok:
+        result["stamp_pending_write_failed"] = True
+        if delete_token:
+            # Keep the token: its awaiting_stamp is the only durable copy.
+            write_token(token, ctx.token_path)
+        return
+    if delete_token:
+        clear_token(ctx.token_path)
+    elif FIELD_AWAITING_STAMP in token:
+        token[FIELD_AWAITING_STAMP] = []
+        write_token(token, ctx.token_path)
+
+
+# ---------------------------------------------------------------------------
+# Stamp-pending file (#1164, v2 delta "Stamp-pending file")
+# ---------------------------------------------------------------------------
+
+
+def record_alert(key: str, token_path: pathlib.Path | None = None) -> bool:
+    """Persist alert-dedupe *key* in the token's ``alerts_emitted`` (C5, #1164).
+
+    Out-of-map addition by WP02 (``rebaseline.py`` is WP01's file): the v2
+    delta makes the engine the sole token writer, so the tick's dedupe
+    persistence routes through here instead of a tick-side read-modify-write.
+    Idempotent; a missing token is a no-op (``False``).  Never raises.
+    """
+    token = read_token(token_path)
+    if not isinstance(token, dict) or not isinstance(key, str) or not key:
+        return False
+    alerts = token.get("alerts_emitted")
+    alerts = list(alerts) if isinstance(alerts, list) else []
+    if key not in alerts:
+        alerts.append(key)
+        token["alerts_emitted"] = alerts
+        write_token(token, token_path)
+    return True
+
+
+def expired_episode_alert(token_path: pathlib.Path | None = None) -> dict[str, Any] | None:
+    """Fail-closed check for a tick that skips reconcile (F4, #1164 post-merge).
+
+    A tick that cannot reconcile (lock busy, advance failure) would otherwise
+    delay the ``unexpected_drift`` alert without bound.  Returns a
+    reconcile-shaped ``unexpected_drift`` result for the LAST KNOWN
+    ``episode_unexpected`` when the token holds a valid open episode with
+    ``now - episode_since_utc >= CONFIRM_WINDOW_SECONDS`` whose set key is
+    not yet in ``alerts_emitted``; else ``None``.  Read-only: the caller
+    persists the key with :func:`record_alert`.  Never raises.
+    """
+    try:
+        token = read_token(token_path)
+        if not isinstance(token, dict):
+            return None
+        episode = _open_episode(token)
+        if episode is None:
+            return None
+        since, members = episode
+        if _episode_elapsed(since, _utc_now_iso()) < CONFIRM_WINDOW_SECONDS:
+            return None
+        key = _alert_key(members)
+        emitted = token.get("alerts_emitted")
+        if isinstance(emitted, list) and key in emitted:
+            return None
+        return {
+            "outcome": OUTCOME_UNEXPECTED_DRIFT,
+            "unexpected": sorted(members),
+            "episode_since_utc": since,
+            "episode_unexpected": sorted(members),
+            "alert_key": key,
+            "skipped_reconcile": True,
+        }
+    except Exception as exc:  # noqa: BLE001 - never raise into the tick
+        _log.warning("rebaseline.expired_episode_alert: %s", exc)
+        return None
+
+
+def default_stamp_pending_path() -> pathlib.Path:
+    """The stamp-pending file, resolved from ``DEFAULT_STATE_DIR`` at call time."""
+    return DEFAULT_STATE_DIR / STAMP_PENDING_FILENAME
+
+
+def _read_stamp_file(path: pathlib.Path) -> tuple[dict[str, Any] | None, bool]:
+    """Return ``(data, malformed)``.  Absent → ``(None, False)``."""
+    try:
+        if not path.exists():
+            return None, False
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        _log.warning("rebaseline: malformed stamp-pending file %s: %s", path, exc)
+        return None, True
+    records = data.get("records") if isinstance(data, dict) else None
+    if not isinstance(records, dict) or not all(
+        isinstance(k, str) and k and isinstance(v, dict) for k, v in records.items()
+    ):
+        _log.warning("rebaseline: malformed stamp-pending file %s (records)", path)
+        return None, True
+    return data, False
+
+
+def _write_stamp_file(path: pathlib.Path, outcome: str, records: dict[str, Any]) -> bool:
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "outcome": outcome,
+        "targets": sorted(records),
+        "records": records,
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+        os.replace(tmp, path)
+        return True
+    except OSError as exc:
+        _log.error("rebaseline: failed to write stamp-pending file %s: %s", path, exc)
+        return False
+
+
+def _merge_stamp_pending(
+    outcome: str,
+    targets: list[str],
+    annotation: dict[str, Any],
+    stamp_pending_path: pathlib.Path | None,
+) -> bool:
+    """Union a final batch into the stamp-pending file; never overwrite (rev 3).
+
+    A record present in both batches keeps the latest annotation.  A malformed
+    existing file is moved aside (``.corrupt-<ts>``), never silently deleted.
+    Returns ``True`` when the batch is durable.
+    """
+    path = stamp_pending_path if stamp_pending_path is not None else default_stamp_pending_path()
+    data, malformed = _read_stamp_file(path)
+    if malformed:
+        aside = path.with_name(f"{path.name}.corrupt-{_utc_now_iso().replace(':', '')}")
+        try:
+            os.replace(path, aside)
+            _log.error("rebaseline: moved malformed stamp-pending file to %s", aside)
+        except OSError as exc:
+            _log.error("rebaseline: could not move malformed stamp-pending file: %s", exc)
+            return False
+    records: dict[str, Any] = dict(data["records"]) if data else {}
+    for target in targets:
+        records[target] = dict(annotation)
+    return _write_stamp_file(path, outcome, records)
+
+
+def _pending_targets(stamp_pending_path: pathlib.Path | None) -> set[str]:
+    """Record paths already in the stamp-pending file (empty when absent or malformed)."""
+    path = stamp_pending_path if stamp_pending_path is not None else default_stamp_pending_path()
+    data, _ = _read_stamp_file(path)
+    return set(data["records"]) if data else set()
+
+
+def pending_stamp(path: pathlib.Path | None = None) -> dict[str, Any] | None:
+    """Return the stamp-pending batch, or ``None`` when absent, empty or malformed.
+
+    Shape: ``{"schema_version": 1, "outcome": <latest final outcome>,
+    "targets": [<record path>, ...], "records": {<record path>: <rebaseline
+    block>}}``.  ``records`` is authoritative: after a merge, records from
+    different batches may carry different annotations.  Never raises; a
+    malformed file is logged and left in place.
+    """
+    p = path if path is not None else default_stamp_pending_path()
+    data, _ = _read_stamp_file(p)
+    if not data or not data["records"]:
+        return None
+    return {
+        "schema_version": data.get("schema_version", SCHEMA_VERSION),
+        "outcome": data.get("outcome"),
+        "targets": sorted(data["records"]),
+        "records": data["records"],
+    }
+
+
+def ack_stamp(
+    stamped: Iterable[str],
+    path: pathlib.Path | None = None,
+    *,
+    token_path: pathlib.Path | None = None,
+) -> None:
+    """Remove ONLY the *stamped* records; delete the file when it is empty.
+
+    Records not named stay, so a partial stamp never drops a target.  A
+    missing file is a no-op; a malformed one is logged and left in place.
+    The acknowledged records are also dropped from the pending token's
+    ``awaiting_stamp`` (F3, #1164 post-merge): a crash between the
+    stamp-pending merge and the token cleanup leaves them queued there, and a
+    later final outcome would otherwise stamp them a second time.
+    Never raises.
+    """
+    p = path if path is not None else default_stamp_pending_path()
+    try:
+        done = {s for s in stamped if isinstance(s, str)}
+    except TypeError:
+        _log.warning("rebaseline.ack_stamp: stamped is not iterable — ignored")
+        return
+    if not _drop_from_awaiting(done, token_path):
+        # G2: the token still queues them; dropping the stamp-pending entry
+        # now would let a later final outcome stamp them again.  Keep it so
+        # the next tick's replay retries the retirement idempotently.
+        _log.error("rebaseline.ack_stamp: could not retire %s from awaiting_stamp — "
+                   "stamp-pending kept for retry", sorted(done))
+        return
+    data, _ = _read_stamp_file(p)
+    if not data:
+        return
+    records = {k: v for k, v in data["records"].items() if k not in done}
+    if records:
+        _write_stamp_file(p, str(data.get("outcome") or ""), records)
+        return
+    try:
+        p.unlink(missing_ok=True)
+    except OSError as exc:
+        _log.warning("rebaseline.ack_stamp: failed to delete %s: %s", p, exc)
+
+
+def _drop_from_awaiting(done: set[str], token_path: pathlib.Path | None) -> bool:
+    """Remove *done* from the token's ``awaiting_stamp``, if any are queued there.
+
+    Returns ``False`` only when a needed token write failed (G2).
+    """
+    if not done:
+        return True
+    token = read_token(token_path)
+    if not isinstance(token, dict):
+        return True
+    queued = token.get(FIELD_AWAITING_STAMP)
+    if not isinstance(queued, list) or not done.intersection(q for q in queued if isinstance(q, str)):
+        return True
+    token[FIELD_AWAITING_STAMP] = [q for q in queued if q not in done]
+    return write_token(token, token_path)
 
 
 def baselines_for_installed_report(
@@ -1002,14 +1688,14 @@ def _within_grace(
     if not pending_since:
         return False
     try:
-        since_dt = _dt.datetime.fromisoformat(pending_since.replace("Z", "+00:00"))
+        since_dt = _dt.datetime.fromisoformat(pending_since)
         last_fold = token.get("last_fold_utc")
         if last_fold:
             # #1072: a fold into an old token adds NEW expectations; give them
             # a fresh grace window rather than the token's expired one.
-            fold_dt = _dt.datetime.fromisoformat(last_fold.replace("Z", "+00:00"))
+            fold_dt = _dt.datetime.fromisoformat(last_fold)
             since_dt = max(since_dt, fold_dt)
-        now_dt = _dt.datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+        now_dt = _dt.datetime.fromisoformat(now_iso)
         age_seconds = (now_dt - since_dt).total_seconds()
     except (ValueError, TypeError, AttributeError):
         return False
@@ -1033,8 +1719,8 @@ def _maybe_stale(
     if not pending_since:
         return {}
     try:
-        since_dt = _dt.datetime.fromisoformat(pending_since.replace("Z", "+00:00"))
-        now_dt = _dt.datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+        since_dt = _dt.datetime.fromisoformat(pending_since)
+        now_dt = _dt.datetime.fromisoformat(now_iso)
         age_seconds = (now_dt - since_dt).total_seconds()
     except (ValueError, TypeError):
         return {}
@@ -1068,6 +1754,8 @@ def rebaseline_and_verify(
     audit_runner: AuditRunnerFn | None = None,
     registry: dict | None = None,
     baselines_dir: pathlib.Path | None = None,
+    applied_record_paths: Sequence[str] = (),
+    stamp_pending_path: pathlib.Path | None = None,
 ) -> dict[str, Any]:
     """Run the delete-then-regenerate rebaseline and verify the result (C3).
 
@@ -1082,11 +1770,16 @@ def rebaseline_and_verify(
     On success: clear token, return ``completed`` + ``rebaselined_at_utc``.
     On failure: leave token, return ``failed`` + ``error_summary``.
 
+    Both are final outcomes (v2 delta C2.6, #1164): the token's
+    ``awaiting_stamp`` plus *applied_record_paths* are merged into the
+    stamp-pending file BEFORE the token is deleted (completed) or its queue is
+    cleared (failed), and are returned as ``stamp_targets``.
+
     **Never raises** to the caller — all exceptions are caught and converted
     to ``failed`` outcomes.
     """
     try:
-        return _rebaseline_and_verify_inner(
+        result = _rebaseline_and_verify_inner(
             token=token,
             drifted=drifted,
             token_path=token_path,
@@ -1094,9 +1787,19 @@ def rebaseline_and_verify(
             registry=registry,
             baselines_dir=baselines_dir,
         )
-    except Exception as exc:  # pragma: no cover — defence in depth
+    except Exception as exc:  # noqa: BLE001  # pragma: no cover — defence in depth
         _log.exception("rebaseline_and_verify: unexpected exception: %s", exc)
-        return {"outcome": OUTCOME_FAILED, "error_summary": str(exc)[:500]}
+        result = {"outcome": OUTCOME_FAILED, "error_summary": str(exc)[:500]}
+    ctx = _ReconcileCtx(
+        token_path=token_path,
+        stamp_pending_path=stamp_pending_path,
+        paths=_valid_str_list(list(applied_record_paths or ()), "applied_record_paths") or [],
+        max_age_seconds=MAX_AGE_SECONDS,
+    )
+    ctx.now_iso = result.get("rebaselined_at_utc") or _utc_now_iso()
+    _finalize(result, dict(token), ctx,
+              delete_token=result["outcome"] == OUTCOME_COMPLETED)
+    return result
 
 
 def _rebaseline_and_verify_inner(
@@ -1153,8 +1856,8 @@ def _rebaseline_and_verify_inner(
         _log.error("rebaseline_and_verify: %s", error_summary)
         return {"outcome": OUTCOME_FAILED, "error_summary": error_summary}
 
-    # Success.
-    clear_token(token_path)
+    # Success.  The token is deleted by the caller, after the stamp-pending
+    # write (v2 delta C2.6 ordering, #1164).
     _log.info(
         "rebaseline_and_verify: completed at %s count=%d",
         rebaselined_at,
@@ -1171,42 +1874,53 @@ def _rebaseline_and_verify_inner(
 # Public API surface
 # ---------------------------------------------------------------------------
 
+# Sorted (RUF022); names added by #1164 are the episode window, the token v2
+# fields and the stamp-pending API.
 __all__ = [
-    # Constants
+    "CONFIRM_WINDOW_SECONDS",
+    "DEFAULT_BASELINES_DIR",
+    "DEFAULT_OBSERVED_HEAD_PATH",
     "DEFAULT_STATE_DIR",
     "DEFAULT_TOKEN_PATH",
-    "DEFAULT_OBSERVED_HEAD_PATH",
-    "DEFAULT_BASELINES_DIR",
-    "MAX_AGE_SECONDS",
+    "FIELD_AWAITING_STAMP",
+    "FIELD_EPISODE_ALERTED",
+    "FIELD_EPISODE_PROVENANCE",
+    "FIELD_EPISODE_SINCE",
+    "FIELD_EPISODE_UNEXPECTED",
+    "FIELD_PINNED_UNEXPECTED",
+    "FINAL_OUTCOMES",
     "GRACE_SECONDS",
-    "SCHEMA_VERSION",
-    # Outcome strings
-    "OUTCOME_NOT_REQUIRED",
-    "OUTCOME_PENDING_SET",
-    "OUTCOME_COMPLETED",
+    "MAX_AGE_SECONDS",
     "OUTCOME_CLEARED_CLEAN",
-    "OUTCOME_PENDING_CLEAN",
-    "OUTCOME_UNEXPECTED_DRIFT",
+    "OUTCOME_COMPLETED",
     "OUTCOME_FAILED",
-    "OUTCOME_STALE",
     "OUTCOME_INCONCLUSIVE",
-    # Watermark classifications
+    "OUTCOME_NOT_REQUIRED",
+    "OUTCOME_PENDING_CLEAN",
+    "OUTCOME_PENDING_SET",
+    "OUTCOME_STALE",
+    "OUTCOME_UNEXPECTED_DRIFT",
+    "OUTCOME_UNEXPECTED_HELD",
+    "SCHEMA_VERSION",
+    "STAMP_PENDING_FILENAME",
+    "V2_FIELDS",
     "WATERMARK_FALLBACK",
-    "WATERMARK_VALID",
     "WATERMARK_SELF_HEAL",
     "WATERMARK_TRANSIENT",
-    # Token store
-    "read_token",
-    "write_token",
-    "clear_token",
-    # Watermark store
-    "read_observed_head",
-    "write_observed_head",
-    # Engine
-    "observe",
-    "classify_watermark",
-    "fold_manifest_baselines",
+    "WATERMARK_VALID",
+    "ack_stamp",
     "baselines_for_installed_report",
-    "reconcile",
+    "classify_watermark",
+    "clear_token",
+    "default_stamp_pending_path",
+    "expired_episode_alert",
+    "fold_manifest_baselines",
+    "observe",
+    "pending_stamp",
+    "read_observed_head",
+    "read_token",
     "rebaseline_and_verify",
+    "reconcile",
+    "write_observed_head",
+    "write_token",
 ]

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "mission_slug": "rebaseline-cutover-writer-pause-01M8Q5VN",
+  "mission_id": "01M8Q5VN22BDYR7SWWB1AF847Q",
+  "mission_branch": "kitty/mission-rebaseline-cutover-writer-pause-01M8Q5VN",
+  "target_branch": "fix/rebaseline-cutover-writer-pause",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "scripts/deploy/felix-deployer/expected_drift.py",
+        "scripts/deploy/felix-deployer/rebaseline.py",
+        "tests/deploy/test_expected_drift.py",
+        "tests/deploy/test_rebaseline.py",
+        "tests/deploy/test_rebaseline_episode.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tests",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "deploys/schema/manifest-v1.schema.json",
+        "scripts/deploy/felix-deployer/_tick.py",
+        "scripts/deploy/felix-deployer/notify.py",
+        "scripts/deploy/lib/applied.py",
+        "tests/deploy/test_applied.py",
+        "tests/deploy/test_manifest_schema.py",
+        "tests/deploy/test_notify.py",
+        "tests/deploy/test_tick_episode.py",
+        "tests/deploy/test_tick_rebaseline.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "deploys/queued/felix-deployer-confirmation-window.yaml",
+        "docs/INDEX.md",
+        "docs/design/architecture/data-flows.md",
+        "docs/design/architecture/data/service-inventory.json",
+        "docs/design/architecture/security-posture.md",
+        "docs/design/architecture/service-inventory.md",
+        "docs/runbooks/security-baseline-ops.md",
+        "docs/runbooks/vikunja-release-cutover.md",
+        "scripts/deploy/verify-felix-deployer-confirmation-window.py",
+        "tests/deploy/test_verify_felix_deployer_confirmation_window.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    }
+  ],
+  "computed_at": "2026-11-30T22:27:40.572900+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "8b7ded4d5742fa036b5d942d143ec8ddd27e4c84"
+}

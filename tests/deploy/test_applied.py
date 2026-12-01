@@ -295,6 +295,24 @@ def test_stamp_rebaseline_rejects_invalid_annotation(tmp_path):
     assert "rebaseline" not in written
 
 
+def test_stamp_rebaseline_round_trips_hold_provenance(tmp_path):
+    """#1164: held_then_cleared / held_since_utc validate and round-trip."""
+    rec = _write_applied_record(tmp_path)
+    ann = {
+        "outcome": "completed", "at_utc": "2026-11-30T12:05:00Z", "baseline_count": 14,
+        "held_then_cleared": True, "held_since_utc": "2026-11-30T12:00:00Z",
+    }
+    result = applied.stamp_rebaseline(rec, ann, schema_path=SCHEMA_PATH)
+    assert result.ok is True, result.summary
+    assert yaml.safe_load(rec.read_text(encoding="utf-8"))["rebaseline"] == ann
+
+    # Control: an unknown key in the block is still refused.
+    bad = dict(ann, held_for_review=True)
+    rec2 = _write_applied_record(tmp_path)
+    assert applied.stamp_rebaseline(rec2, bad, schema_path=SCHEMA_PATH).ok is False
+    assert "rebaseline" not in yaml.safe_load(rec2.read_text(encoding="utf-8"))
+
+
 def test_stamp_rebaseline_missing_file_returns_not_ok(tmp_path):
     result = applied.stamp_rebaseline(
         tmp_path / "0009-nope.yaml",

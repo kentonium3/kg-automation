@@ -1,0 +1,72 @@
+{
+  "event_count": 31,
+  "last_event_id": "01M8QDP5E978G0ZAMMF9DAC3WT",
+  "materialized_at": "2026-11-30T23:47:19.625610+00:00",
+  "mission_number": "",
+  "mission_slug": "rebaseline-cutover-writer-pause-01M8Q5VN",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 3,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M8QDP16M9K28BKA6427M7K9T",
+      "last_transition_at": "2026-11-30T23:47:15.284622+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/rebaseline-cutover-writer-pause-01M8Q5VN-coord/kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/tasks/WP01-engine-episode-window/review-cycle-1.md",
+        "reference": "review-cycle://rebaseline-cutover-writer-pause-01M8Q5VN/WP01-engine-episode-window/review-cycle-1.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2970120,
+      "shell_pid_created_at": "1796077748.06"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M8QDP39SVG48M2ME7GMH0B4S",
+      "last_transition_at": "2026-11-30T23:47:17.433844+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/rebaseline-cutover-writer-pause-01M8Q5VN-coord/kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/tasks/WP02-tick-wiring-dedupe-schema/review-cycle-2.md",
+        "reference": "review-cycle://rebaseline-cutover-writer-pause-01M8Q5VN/WP02-tick-wiring-dedupe-schema/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3788543,
+      "shell_pid_created_at": "1796080897.63"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M8QDP5E978G0ZAMMF9DAC3WT",
+      "last_transition_at": "2026-11-30T23:47:19.625610+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/rebaseline-cutover-writer-pause-01M8Q5VN-coord/kitty-specs/rebaseline-cutover-writer-pause-01M8Q5VN/tasks/WP03-docs-and-deploy/review-cycle-2.md",
+        "reference": "review-cycle://rebaseline-cutover-writer-pause-01M8Q5VN/WP03-docs-and-deploy/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3765128,
+      "shell_pid_created_at": "1796080799.43"
+    }
+  }
+}
