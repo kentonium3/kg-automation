@@ -29,3 +29,6 @@ notes: 'Ships the rebaseline confirmation window (#1164). Verification-only: fel
   Rollback: revert the merge; the next tick pulls the previous engine.'
 apply_mode: manifest
 applied_at: '2026-12-01T01:11:15Z'
+rebaseline:
+  outcome: pending_clean
+  at_utc: '2026-12-01T01:11:20Z'
