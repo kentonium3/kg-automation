@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mission_slug": "queue-prompt-contract-01M8S8XS",
+  "mission_id": "01M8S8XSDVPX6AHKFDPBNRWDVS",
+  "mission_branch": "kitty/mission-queue-prompt-contract-01M8S8XS",
+  "target_branch": "codex/queue-prompt-contract",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/architecture/data/issue-queue-agents.json",
+        "docs/design/architecture/issue-queue-agents.md",
+        "docs/runbooks/issue-queue-agents.md",
+        "scripts/issue_queue/README.md",
+        "scripts/issue_queue/prompts/classifier.md",
+        "scripts/issue_queue/prompts/grouping.md",
+        "scripts/issue_queue/prompts/organizer.md",
+        "tests/issue_queue/test_inference.py"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-01T17:07:17.113809+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "e050641b63d0dd4437eaabb571f886d25519cec5"
+}

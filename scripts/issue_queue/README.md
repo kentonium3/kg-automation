@@ -109,6 +109,16 @@ model produced it. Validation predicates and failure exit remain unchanged.
 Stage is one of `classify`, `organize`, `group`, or `validation`, normalized
 against a fixed allowlist independently of application text.
 
+All three system prompts assign collected identifiers such as `issue:59`,
+`comment:11` and `event:12` exclusively to the appropriate `evidence` arrays.
+Top-level rationale, each duplicate rationale, and group rationale/summary use
+normal prose references such as “Issue 59”. These text fields must not contain
+scheme-shaped strings or a colon without a following space, mentions, HTML or
+URLs/links. For example, `Issue 59 has a workaround: use the keyboard shortcut.`
+is prose; `issue:59` belongs in evidence. Existing single-line and 500/120-character
+limits still apply. The runtime validates returned output unchanged; it does not
+repair, normalize or retry a proposal that breaks these rules.
+
 Optionally preserve rejected application evidence locally:
 
 ```sh
