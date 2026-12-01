@@ -509,6 +509,7 @@ def run_tick(
             )
             status = "deferred"
             rc = 0
+            _alert_expired_episode_on_skip("", log_path)
         return rc
     finally:
         # Freshness signal for the canary (service-inventory felix-deployer
@@ -588,6 +589,7 @@ def _run_tick_locked(
                 "stderr": (result.stderr or "")[:200],
             },
         )
+        _alert_expired_episode_on_skip(result.pre_head or "", log_path)
         return 0
 
     head_sha = post_pull_head  # deployer bookkeeping commits reference this
@@ -922,6 +924,11 @@ def _run_tick_locked(
                 stamp["stale"] = True
             _log(log_path, stamp)
 
+        # Dispatch ntfy alerts for off-happy-path events (C5) BEFORE the stamp
+        # commit/push below (F5, #1164 post-merge): a hanging push must never
+        # delay the operator alert.  Best-effort: errors must NEVER propagate.
+        _maybe_dispatch_rebaseline_alert(rec_outcome, rec_result, head_sha, log_path)
+
         # #688, amended by #1164 — stamp the engine's final outcome onto the
         # applied deploy record(s).  The engine has already merged any
         # ``stamp_targets`` into the stamp-pending file; the tick stamps EVERY
@@ -942,10 +949,6 @@ def _run_tick_locked(
                     "error": str(exc)[:200],
                 },
             )
-
-        # Dispatch ntfy alerts for off-happy-path events (C5).
-        # Alert dispatch is best-effort: errors must NEVER propagate.
-        _maybe_dispatch_rebaseline_alert(rec_outcome, rec_result, head_sha, log_path)
 
         # T004 / C4 — advance the observe watermark past our own bookkeeping
         # commit(s), crash-safe.  Skip on a TRANSIENT classification so we never
@@ -1119,6 +1122,31 @@ def _select_watermark_advance(
         if r.returncode == 0:
             return sha
     return post_pull_head
+
+
+def _alert_expired_episode_on_skip(head_sha: str, log_path: pathlib.Path) -> None:
+    """Fail closed on a tick that skips reconcile (F4, #1164 post-merge).
+
+    A held episode past its confirmation window still alerts (once per set,
+    via the same dedupe as reconcile) even when the tick cannot reach
+    reconcile.  The engine decides (``expired_episode_alert``); the tick only
+    dispatches and persists the key through ``record_alert``.  Never raises.
+    """
+    try:
+        expired = _rebaseline.expired_episode_alert()
+        if expired is None:
+            return
+        _log(log_path, {
+            "event": "rebaseline_expired_episode_on_skip",
+            "unexpected": expired.get("unexpected", []),
+            "episode_since_utc": expired.get("episode_since_utc"),
+        })
+        _maybe_dispatch_rebaseline_alert(
+            _rebaseline.OUTCOME_UNEXPECTED_DRIFT, expired, head_sha, log_path
+        )
+    except Exception as exc:  # noqa: BLE001 - never crash the tick
+        _log(log_path, {"event": "rebaseline_alert_dispatch_error",
+                        "event_key": "unexpected_drift", "error": str(exc)[:200]})
 
 
 def _maybe_dispatch_rebaseline_alert(

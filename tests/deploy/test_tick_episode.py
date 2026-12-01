@@ -565,3 +565,93 @@ def test_leftover_stamp_is_retried_at_tick_start_before_the_queue(world, monkeyp
     assert rebaseline.pending_stamp() is None
     names = [e.get("event") for e in entries]
     assert names.index("rebaseline_record_stamped") < names.index("queue_scanned")
+
+
+# ---------------------------------------------------------------------------
+# Post-merge fix round (#1164)
+# ---------------------------------------------------------------------------
+
+
+def _fail_advance(monkeypatch):
+    monkeypatch.setattr(
+        tick, "advance_checkout",
+        lambda repo_root, **kw: tick.AdvanceResult(
+            ok=False, advanced=False, pre_head=PRE, post_head=PRE, origin_head=POST,
+            behind=1, ahead=0, diverged=False, reason="fetch_failed", stderr="net down",
+        ),
+    )
+
+
+def _lock_unavailable(monkeypatch):
+    import contextlib
+
+    @contextlib.contextmanager
+    def _busy():
+        raise tick.LockUnavailable("held by agent-prompt-sync")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(tick, "deploylock", _busy)
+
+
+@pytest.mark.parametrize("skip", [_fail_advance, _lock_unavailable])
+def test_f4_skipped_ticks_past_the_window_alert_exactly_once(world, monkeypatch, skip):
+    """F4: a hold followed by skipped ticks (advance failure / lock busy) must
+    still alert once the window has passed, exactly once."""
+    w = world
+    w["seed_token"]()
+    entries = w["run"](0, _Audit([CRON]))
+    assert _reconcile(entries)["outcome"] == "unexpected_held"
+    skip(monkeypatch)
+
+    # Control: skipped ticks inside the window send nothing.
+    for at in (360, WINDOW - 60):
+        w["run"](at, _Audit([CRON]))
+    assert w["sent"] == []
+
+    for at in (WINDOW, WINDOW + 360, WINDOW + 720):
+        entries = w["run"](at, _Audit([CRON]))
+    alerts = _unexpected_alerts(w["sent"])
+    assert len(alerts) == 1
+    assert CRON in alerts[0].details["detail"]
+    assert f"unexpected_drift:{CRON}" in rebaseline.read_token()["alerts_emitted"]
+
+
+def test_f4_skipped_tick_after_an_alert_does_not_repeat_it(world, monkeypatch):
+    """The reconcile path already alerted the set: a later skipped tick is silent."""
+    w = world
+    w["seed_token"]()
+    w["run"](0, _Audit([CRON]))
+    w["run"](WINDOW + 60, _Audit([CRON]))
+    assert len(_unexpected_alerts(w["sent"])) == 1
+    _fail_advance(monkeypatch)
+    w["run"](WINDOW + 400, _Audit([CRON]))
+    assert len(_unexpected_alerts(w["sent"])) == 1
+
+
+def test_f5_alert_is_dispatched_before_the_stamp_commit_and_push(world, monkeypatch):
+    """F5: a hanging stamp push must not delay the unexpected_drift alert."""
+    w = world
+    git = w["git"]
+    w["seed_token"]()
+    w["queue"]("0301-order")
+    w["run"](0, _Audit([CRON]))
+    order: list[str] = []
+
+    def _g(args, cwd):
+        if args and args[0] in ("commit", "push"):
+            order.append(args[0])
+        return git(args, cwd)
+
+    real_emit = notify.emit
+
+    def _emit(alert):
+        order.append("emit")
+        return real_emit(alert)
+
+    monkeypatch.setattr(tick, "_git", _g)
+    monkeypatch.setattr(notify, "emit", _emit)
+    w["run"](WINDOW + 60, _Audit([CRON]))
+    # Control: both happened on this tick.
+    assert len(_unexpected_alerts(w["sent"])) == 1
+    assert len(git.stamp_commits()) == 1
+    assert order.index("emit") < order.index("commit") < order.index("push")

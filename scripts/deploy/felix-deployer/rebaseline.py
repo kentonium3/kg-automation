@@ -1318,6 +1318,44 @@ def record_alert(key: str, token_path: pathlib.Path | None = None) -> bool:
     return True
 
 
+def expired_episode_alert(token_path: pathlib.Path | None = None) -> dict[str, Any] | None:
+    """Fail-closed check for a tick that skips reconcile (F4, #1164 post-merge).
+
+    A tick that cannot reconcile (lock busy, advance failure) would otherwise
+    delay the ``unexpected_drift`` alert without bound.  Returns a
+    reconcile-shaped ``unexpected_drift`` result for the LAST KNOWN
+    ``episode_unexpected`` when the token holds a valid open episode with
+    ``now - episode_since_utc >= CONFIRM_WINDOW_SECONDS`` whose set key is
+    not yet in ``alerts_emitted``; else ``None``.  Read-only: the caller
+    persists the key with :func:`record_alert`.  Never raises.
+    """
+    try:
+        token = read_token(token_path)
+        if not isinstance(token, dict):
+            return None
+        episode = _open_episode(token)
+        if episode is None:
+            return None
+        since, members = episode
+        if _episode_elapsed(since, _utc_now_iso()) < CONFIRM_WINDOW_SECONDS:
+            return None
+        key = _alert_key(members)
+        emitted = token.get("alerts_emitted")
+        if isinstance(emitted, list) and key in emitted:
+            return None
+        return {
+            "outcome": OUTCOME_UNEXPECTED_DRIFT,
+            "unexpected": sorted(members),
+            "episode_since_utc": since,
+            "episode_unexpected": sorted(members),
+            "alert_key": key,
+            "skipped_reconcile": True,
+        }
+    except Exception as exc:  # noqa: BLE001 - never raise into the tick
+        _log.warning("rebaseline.expired_episode_alert: %s", exc)
+        return None
+
+
 def default_stamp_pending_path() -> pathlib.Path:
     """The stamp-pending file, resolved from ``DEFAULT_STATE_DIR`` at call time."""
     return DEFAULT_STATE_DIR / STAMP_PENDING_FILENAME
@@ -1785,6 +1823,7 @@ __all__ = [
     "classify_watermark",
     "clear_token",
     "default_stamp_pending_path",
+    "expired_episode_alert",
     "fold_manifest_baselines",
     "observe",
     "pending_stamp",
