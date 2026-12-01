@@ -67,7 +67,7 @@ def _override_token_path() -> pathlib.Path | None:
     return pathlib.Path(override) if override else None
 
 
-def _import_rebaseline():  # noqa: ANN202 - returns the sibling module
+def _import_rebaseline():
     """Import the sibling engine; raises on failure (callers fail safe)."""
     # A sibling of rebaseline.py: its own dir on sys.path[0] resolves the import
     # when run as a script; insert defensively for the imported-in-tests case.
