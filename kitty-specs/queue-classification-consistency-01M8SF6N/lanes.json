@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "mission_slug": "queue-classification-consistency-01M8SF6N",
+  "mission_id": "01M8SF6NFWQN6NTEA0NA1Z425T",
+  "mission_branch": "kitty/mission-queue-classification-consistency-01M8SF6N",
+  "target_branch": "codex/queue-classification-consistency",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        ".github/workflows/issue-queue-reusable.yml",
+        "docs/design/architecture/data/issue-queue-agents.json",
+        "docs/design/architecture/issue-queue-agents.md",
+        "docs/runbooks/issue-queue-agents.md",
+        "scripts/issue_queue/README.md",
+        "scripts/issue_queue/__main__.py",
+        "scripts/issue_queue/model.py",
+        "scripts/issue_queue/policy.py",
+        "scripts/issue_queue/prompts/classifier.md",
+        "scripts/issue_queue/proposals.py",
+        "scripts/issue_queue/snapshot.py",
+        "scripts/issue_queue/writer.py",
+        "tests/issue_queue/test_cli_workflow.py",
+        "tests/issue_queue/test_collection.py",
+        "tests/issue_queue/test_inference.py",
+        "tests/issue_queue/test_policy.py",
+        "tests/issue_queue/test_writer.py"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-01T19:04:25.312440+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "8fc777b56a921459ae80cbd7678c1ffa9052c5ab"
+}

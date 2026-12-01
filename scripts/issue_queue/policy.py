@@ -59,7 +59,8 @@ def _names(value: Any, name: str) -> list[str]:
 def validate_policy(value: dict[str, Any]) -> dict[str, Any]:
     """Validate plain-data policy, returning a defensive normalized copy.
 
-    ``enabled`` is the only optional field and defaults to False. No hooks,
+    ``enabled`` defaults to False; optional ``type_definitions`` supplies trusted
+    meanings for exactly the configured native types. No hooks,
     templates, endpoints, references or other executable extensions are accepted.
     """
     fields = {
@@ -67,6 +68,7 @@ def validate_policy(value: dict[str, Any]) -> dict[str, Any]:
         "repository",
         "enabled",
         "types",
+        "type_definitions",
         "labels",
         "classifier_labels",
         "priority_labels",
@@ -79,7 +81,7 @@ def validate_policy(value: dict[str, Any]) -> dict[str, Any]:
     if (
         not isinstance(value, dict)
         or set(value) - fields
-        or (fields - {"enabled"}) - set(value)
+        or (fields - {"enabled", "type_definitions"}) - set(value)
     ):
         raise PolicyError("Unknown or missing policy fields")
     result = copy.deepcopy(value)
@@ -94,6 +96,18 @@ def validate_policy(value: dict[str, Any]) -> dict[str, Any]:
     if type(result["enabled"]) is not bool:
         raise PolicyError("Invalid enabled flag")
     result["types"] = _names(result["types"], "types")
+    if "type_definitions" in result:
+        definitions = result["type_definitions"]
+        if (
+            not isinstance(definitions, dict)
+            or not 1 <= len(definitions) <= 100
+            or set(definitions) != set(result["types"])
+        ):
+            raise PolicyError("Type definitions must exactly cover configured types")
+        for definition in definitions.values():
+            _text(definition, "type definition", 1000)
+            if any(127 <= ord(character) <= 159 for character in definition):
+                raise PolicyError("Invalid type definition")
     classifier = result["classifier_labels"]
     if classifier == []:
         result["classifier_labels"] = []
@@ -132,6 +146,22 @@ def validate_policy(value: dict[str, Any]) -> dict[str, Any]:
     if limits["max_targets"] > limits["max_open"]:
         raise PolicyError("Target budget exceeds candidate budget")
     return result
+
+
+def effective_target_limit(policy: dict[str, Any], mode: str) -> int:
+    """Return the conservative target cap for an already validated policy.
+
+    Classification may need both classifier and organizer calls for every target;
+    explicit grouping uses one call for the whole group. This does not grant work
+    eligibility or alter configured global ceilings.
+    """
+    if mode == "group":
+        return int(policy["limits"]["max_targets"])
+    if mode not in {"event", "catchup", "preview", "apply"}:
+        raise PolicyError("Unknown queue mode")
+    return min(
+        int(policy["limits"]["max_targets"]), int(policy["limits"]["max_calls"]) // 2
+    )
 
 
 def load_policy(path: str | Path) -> dict[str, Any]:

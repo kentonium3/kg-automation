@@ -962,7 +962,7 @@ def _execute_issue(
     row: dict[str, Any],
     comment_id: int,
     stats: dict[str, Any],
-) -> None:
+) -> dict[str, Any]:
     _verify_reserved_duplicates(github, policy, row)
     issue, observed = _fresh_intent(github, policy, row)
     if observed != len(row["completed"]):
@@ -1003,6 +1003,7 @@ def _execute_issue(
     row["fingerprint"] = fingerprint(issue, policy["bot_login"])
     row["event_watermark"] = issue["event_watermark"]
     _save(github, policy, row, comment_id)
+    return issue
 
 
 def _policy_guard(github: GitHub, policy: dict[str, Any]) -> None:
@@ -1190,7 +1191,9 @@ def _reserved_new_parent(
     return parent
 
 
-def _pending_guard(github: GitHub, policy: dict[str, Any], row: dict[str, Any]) -> None:
+def _pending_guard(
+    github: GitHub, policy: dict[str, Any], row: dict[str, Any]
+) -> dict[str, Any] | None:
     """The same read-only recovery checks for previews and resumption attribution.
 
     Discovery may identify a lost-response parent, but only a private row copy is
@@ -1198,8 +1201,7 @@ def _pending_guard(github: GitHub, policy: dict[str, Any], row: dict[str, Any]) 
     """
     if row["kind"] == "issue":
         _verify_reserved_duplicates(github, policy, row)
-        _fresh_intent(github, policy, row)
-        return
+        return _fresh_intent(github, policy, row)[0]
     if row["policy_hash"] != canonical_hash(policy):
         raise WriterError(
             "Pending group policy changed; manual reconciliation required"
@@ -1207,7 +1209,7 @@ def _pending_guard(github: GitHub, policy: dict[str, Any], row: dict[str, Any]) 
     members = [_group_member(github, policy, row, n) for n in row["members"]]
     if row["parent"] is not None:
         _group_parent(github, policy, row)
-        return
+        return None
     discovered = _discover_parent(github, policy, row["key"])
     if discovered is not None:
         prospective = copy.deepcopy(row)
@@ -1217,6 +1219,7 @@ def _pending_guard(github: GitHub, policy: dict[str, Any], row: dict[str, Any]) 
         raise WriterError("Unknown parent creation outcome requires reconciliation")
     elif any(i["parent"] for i in members):
         raise WriterError("Existing parent context changed; reconciliation required")
+    return None
 
 
 def _execute_group(
@@ -1330,6 +1333,78 @@ def _plan_group(
     }
 
 
+def _actions_digest(
+    policy: dict[str, Any], snapshot: dict[str, Any], prepared: list[dict[str, Any]]
+) -> str:
+    """Canonical effective effects, excluding explanatory receipt prose/bookkeeping."""
+    effects: list[dict[str, Any]] = []
+    managed = (
+        set(policy["classifier_labels"])
+        | set(policy["priority_labels"])
+        | {policy["triage_label"]}
+    )
+    for item in prepared:
+        row = item["row"]
+        if row["kind"] == "issue":
+            final = _states(row)[-1]
+            effects.append(
+                {
+                    "kind": "issue",
+                    "issue": row["issue"],
+                    "classified": row["classified"],
+                    "type": final["type"],
+                    "labels": sorted(set(final["labels"]) & managed),
+                    "operations": sorted(
+                        (
+                            {k: op[k] for k in ("kind", "value", "stage")}
+                            for op in row["operations"]
+                        ),
+                        key=lambda op: (op["stage"], op["kind"], op["value"]),
+                    ),
+                    "duplicates": sorted(x["issue"] for x in row["duplicates"]),
+                }
+            )
+        else:
+            creation = row["parent"] is None or row["create_attempted"]
+            effects.append(
+                {
+                    "kind": "group",
+                    "members": sorted(row["members"]),
+                    "parent": None if creation else row["parent"],
+                    "new_parent": _new_parent_data(row, policy) if creation else None,
+                }
+            )
+    effects.sort(key=lambda value: canonical_hash(value))
+    return canonical_hash(
+        {
+            "version": 1,
+            "repository": policy["repository"],
+            "policy_hash": canonical_hash(policy),
+            "targets": sorted(x["number"] for x in snapshot["targets"]),
+            "effects": effects,
+        }
+    )
+
+
+def _advance_comparisons(
+    completed: dict[str, Any],
+    verified: dict[str, Any],
+    later: list[dict[str, Any]],
+    policy: dict[str, Any],
+) -> None:
+    """Advance only exact reservations for this batch's verified own mutation."""
+    key = str(completed["row"]["issue"])
+    for item in later:
+        row = item["row"]
+        if row["kind"] != "issue" or key not in row["duplicate_baselines"]:
+            continue
+        if row["duplicate_baselines"][key] != completed["comparison_before"]:
+            raise WriterError("Conflicting prepared duplicate reservation")
+        row["duplicate_baselines"][key] = _comparison_hash(
+            verified, policy["bot_login"]
+        )
+
+
 def apply(
     github: GitHub,
     policy: dict[str, Any],
@@ -1340,6 +1415,7 @@ def apply(
     takeover: bool = False,
     actor: str | None = None,
     provenance: dict[str, Any] | None = None,
+    expected_actions_digest: str = "",
 ) -> dict[str, Any]:
     """Apply bounded validated decisions, or preview with zero write endpoints.
 
@@ -1351,6 +1427,12 @@ def apply(
     callers explicitly leave provenance absent and cannot resume hosted intents.
     """
     policy = validate_policy(policy)
+    if (
+        type(expected_actions_digest) is not str
+        or expected_actions_digest
+        and not HEX.fullmatch(expected_actions_digest)
+    ):
+        raise WriterError("Invalid expected actions digest")
     if github.repository != policy["repository"]:
         raise WriterError("Writer repository mismatch")
     context = hosted_provenance(policy["repository"])
@@ -1393,6 +1475,7 @@ def apply(
             }:
                 raise WriterError("Manual takeover permission refused")
         pending_keys: set[str] = set()
+        prepared: list[dict[str, Any]] = []
         for original in snapshot["targets"]:
             if policy["hold_label"] in original["labels"]:
                 continue
@@ -1400,22 +1483,26 @@ def apply(
                 if row["status"] == "completed":
                     continue
                 lineage = _lineage(row, context, pending=True)
-                if preview or lineage != row["provenance"]:
-                    _pending_guard(github, policy, row)
-                if preview:
-                    result["would_change"] += 1
-                    continue
-                if lineage != row["provenance"]:
-                    row["provenance"] = lineage
-                    _save(github, policy, row, cid)
-                if row["kind"] == "issue":
-                    _execute_issue(github, policy, row, cid, result)
-                else:
-                    _execute_group(github, policy, row, cid, result)
+                fresh = _pending_guard(github, policy, row)
+                if row["kind"] == "group":
                     pending_keys.add(row["key"])
-                result["processed"] += 1
-                result["changed"] += 1
-                result["resumed"] += 1
+                    if row["create_attempted"] and row["parent"] is not None:
+                        _reserved_new_parent(github, policy, row)
+                changed_lineage = lineage != row["provenance"]
+                row["provenance"] = lineage
+                prepared.append(
+                    {
+                        "row": row,
+                        "cid": cid,
+                        "pending": True,
+                        "lineage_changed": changed_lineage,
+                        "comparison_before": _comparison_hash(
+                            fresh, policy["bot_login"]
+                        )
+                        if fresh is not None
+                        else None,
+                    }
+                )
         originals = {x["number"]: x for x in eligible["targets"]}
         for decision in validated["decisions"]:
             number = decision["issue"]
@@ -1431,14 +1518,15 @@ def apply(
             row = _plan_issue(fresh, decision, policy, previous, takeover)
             row["provenance"] = _lineage(previous, context)
             _verify_duplicates(github, policy, row, snapshot)
-            if preview:
-                result["would_change"] += 1
-                continue
-            issue_cid = _save(github, policy, row, issue_cid)
-            _execute_issue(github, policy, row, issue_cid, result)
-            result["changed"] += 1
-            if decision["classifier"]["abstain"]:
-                result["abstained"] += 1
+            prepared.append(
+                {
+                    "row": row,
+                    "cid": issue_cid,
+                    "pending": False,
+                    "lineage_changed": False,
+                    "comparison_before": _comparison_hash(fresh, policy["bot_login"]),
+                }
+            )
         for group in validated["groups"]:
             numbers = sorted(group["members"])
             key = canonical_hash(
@@ -1484,11 +1572,40 @@ def apply(
                 for n in numbers:
                     _group_member(github, policy, row, n)
             result["processed"] += 1
-            if preview:
-                result["would_change"] += 1
-                continue
-            cid = _save(github, policy, row, old[0][0] if old else None)
-            _execute_group(github, policy, row, cid, result)
+            prepared.append(
+                {
+                    "row": row,
+                    "cid": old[0][0] if old else None,
+                    "pending": False,
+                    "lineage_changed": False,
+                    "comparison_before": None,
+                }
+            )
+        result["actions_digest"] = _actions_digest(policy, snapshot, prepared)
+        if (
+            expected_actions_digest
+            and expected_actions_digest != result["actions_digest"]
+        ):
+            result["actions_digest_mismatch"] = True
+            raise WriterError("Reviewed effective actions changed")
+        if preview:
+            result["would_change"] = len(prepared)
+            return result
+        for index, item in enumerate(prepared):
+            row = item["row"]
+            cid = item["cid"]
+            if not item["pending"] or item["lineage_changed"]:
+                cid = _save(github, policy, row, cid)
+            if row["kind"] == "issue":
+                verified = _execute_issue(github, policy, row, cid, result)
+                _advance_comparisons(item, verified, prepared[index + 1 :], policy)
+                if not row["classified"]:
+                    result["abstained"] += 1
+            else:
+                _execute_group(github, policy, row, cid, result)
+            if item["pending"]:
+                result["processed"] += 1
+                result["resumed"] += 1
             result["changed"] += 1
     except (GitHubError, CollectionError, WriterError) as exc:
         result["failed"] += 1

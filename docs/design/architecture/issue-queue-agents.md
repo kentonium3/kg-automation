@@ -32,6 +32,39 @@ from the resolved default-branch SHA. Human overrides, holds, relationships and
 unmanaged labels constrain writes. No root cause assertion, issue closure,
 assignment, implementation or cross-repository operation is authorized.
 
+Classifier context includes trusted optional `type_definitions` with exact configured
+keys; omission leaves policy/hash unchanged and delivers established six-type meanings
+filtered to configured names. Undefined custom meanings are not guessed. Evidence-first
+guidance distinguishes measurement before remedy (Research), behavior-preserving cleanup
+(Debt), and a known violated contract (Bug); fitting labels remain unless concrete
+scope evidence supports change. Model judgment is still nondeterministic.
+
+Collection and classification use `min(max_targets, max_calls // 2)` capacity and
+the same rotation stride; explicit grouping retains `max_targets`/one-call semantics.
+Original pending/held evidence retains its structural snapshot bound. Manual-only
+`issues` provides a bounded unique positive-ID list; malformed controls and nonmanual
+use fail before inference, with policy-dependent limits checked after trusted policy
+resolution. `expected_actions_digest` is empty or 64 lowercase hexadecimal characters.
+
+The writer prepares all fresh and pending rows read-only before any save/mutation,
+hashes canonical effective actions, checks an optional expected digest, then executes
+those same rows. Effects include protected effective priority, managed metadata,
+duplicate targets, group members/resolved parent and actual new-parent content.
+Explanatory receipt prose, usage/time/provenance/progress are excluded. New-parent
+title/body/labels/type remain bound. Mismatch exposes only current digest, a fixed
+boolean and numeric usage and makes zero writes. A matching guard preserves all
+independent source/hold/permission/recovery checks and is not a transaction promise.
+Only a successful final verified own issue read can advance a later duplicate
+reservation whose old hash exactly matches this batch's prepared pre-write hash;
+external edits still refuse. Duplicate links are source-receipt references only.
+
+Preview is advisory without a digest-bound later apply. Unchanged collector no-ops
+skip infer/apply without forcing new work/digest checks. Automatic callers omit manual
+controls. No privileged cross-run retrieval, permissions or authority is added.
+Manual agent-bus pilot writes/replay and a reviewed classification variation are
+partial evidence; guarded/duplicate/group/recovery canaries and agent-bus activation
+are parent-owned gates. Wider rollout/private harness/office2 remain held.
+
 The collector verifies the reusable workflow's `job.workflow_repository` against
 the hardcoded shared repository and checks out exactly `job.workflow_sha` without
 persisted credentials. It records hashes for the trusted runtime package. Later

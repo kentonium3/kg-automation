@@ -148,6 +148,55 @@ proposal artifact. Repository readers can access run artifacts, including public
 repository readers; the diagnostic artifact shares the existing snapshot
 readership boundary. Handle retained copies according to that content's audience.
 
+## Classification meanings and reviewed manual batches
+
+Policy may supply `type_definitions`: exactly all configured type names, at most
+100 entries, each nonempty, control-free and at most 1000 characters. Omitting the
+map preserves normalized policy/hash compatibility. Classifier context then uses
+the established Bug/Feature/Documentation/Research/RFC/Debt meanings only for those
+configured names; undefined custom meanings are not invented. Research measures
+before choosing a remedy, Debt is concrete behavior-preserving cleanup, and a
+known violated contract remains Bug despite diagnosis/refactoring. Existing type
+is evidence, not a freeze. Fitting managed labels are retained; changing scope or
+adding secondary/platform labels needs specific evidence. Prompts improve guidance;
+offline fixture outputs do not prove a model will make the right judgment.
+
+Classification capacity is `min(max_targets, max_calls // 2)`; explicit grouping
+retains `max_targets` and uses one model call. Collection rotates at that effective
+stride. Insufficient classification budget fails before paid inference;
+disabled/empty inference remains zero-call. Original pending/held snapshot evidence
+keeps its structural bounds for safe recovery.
+
+Manual `collect --issues "36, 77,79"` selects unique positive IDs, at most 1024 ASCII
+characters and no more than the mode's effective cap. It is mutually exclusive
+with `--issue` and available for catchup/group, not event intake. Hosted explicit
+lists and nonempty `--expected-actions-digest` require `workflow_dispatch`.
+Malformed/manual-only controls fail before collection; limit-dependent checks
+first resolve the trusted policy. Library collection rejects invalid lists before
+taxonomy/issue reads. No new permissions or cross-run artifact access are needed.
+
+Preview/apply emit an `actions_digest` (64 lowercase hexadecimal characters) in
+aggregate JSON, step summary and `GITHUB_OUTPUT`. A fresh preview is advisory unless
+its digest is supplied to later apply with `--expected-actions-digest DIGEST` (or
+the reusable workflow's `expected_actions_digest` input). The writer read-only
+prepares the entire batch, including pending recovery, compares effective actions
+before any receipt/issue/parent write, then executes those same prepared rows.
+Mismatch fails with `actions_digest_mismatch: true`, current digest and preserved
+usage, with zero writes. It does not repair or retry a changed model proposal.
+
+The digest binds effective type, managed labels/protected priority, operations,
+duplicate IDs, group members/resolved existing parent, and actual new-parent
+title/body/labels/type. Sorting, usage, timestamps, progress/provenance and
+nonoperative receipt explanation do not change it. A changed new-parent title or
+body does. This approves administrative effects, not exact-copy explanatory comments.
+Duplicate links appear in source bot receipts; no reciprocal target comment is
+promised. Independent stale-state, hold, permission, provenance and reconciliation
+checks still apply. Verified own batch metadata can advance only matching later
+duplicate reservations; external changes still fail closed. GitHub writes are not
+transactional. An unchanged collector no-op skips inference/apply without forcing
+a digest check or extra work. Automatic callers omit manual controls and apply the
+plan inferred within their own run.
+
 Development checks:
 
 ```sh

@@ -7,10 +7,10 @@ last_updated: '2026-12-01'
 
 # Issue queue agents operations
 
-The shared runtime is implemented. A manual pilot authenticated federation and
-reached Messages, then failed proposal validation before issue writes. Successful
-preview, write and repeat-run canaries remain rollout gates; automated enrollment
-is not asserted here.
+The shared runtime is implemented. Manual agent-bus federation, classification
+writes and unchanged replay were exercised; a Research/Debt classification variation
+was reviewed and corrected. These are partial pilot evidence, not unattended rollout
+approval. Parent-owned guarded, duplicate/group and recovery canaries remain gates.
 See the [architecture](../design/architecture/issue-queue-agents.md) and
 [CLI reference](../../scripts/issue_queue/README.md).
 
@@ -67,6 +67,12 @@ on:
       takeover:
         type: boolean
         default: false
+      issues:
+        type: string
+        default: ''
+      expected_actions_digest:
+        type: string
+        default: ''
 permissions: {}
 jobs:
   queue:
@@ -78,6 +84,8 @@ jobs:
     with:
       mode: ${{ github.event_name == 'issues' && 'event' || github.event_name == 'schedule' && github.event.schedule == '37 7 * * 1' && 'group' || inputs.mode || 'catchup' }}
       issue: ${{ github.event.issue.number || 0 }}
+      issues: ${{ inputs.issues || '' }}
+      expected_actions_digest: ${{ inputs.expected_actions_digest || '' }}
       apply_changes: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_changes }}
       takeover: ${{ github.event_name == 'workflow_dispatch' && inputs.takeover || false }}
       anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
@@ -101,6 +109,36 @@ enabled, `apply_changes: false`, `takeover: false`. The sample automatically wri
 on issue/schedule events, so add those triggers only after the write canary passes.
 
 ## Observe and control
+
+For a manual reviewed batch, dispatch a bounded comma-separated `issues` list in
+catchup/group mode with `apply_changes: false`. Copy its `actions_digest` and supply
+that exact 64-character lowercase-hex value as `expected_actions_digest` for apply
+of the same targets. Invalid format/nonmanual controls fail before inference. A
+valid but different digest permits inference/read-only preparation, then refuses
+all writes with the current digest and `actions_digest_mismatch: true`. A fresh
+independent preview does not approve newly inferred effects without this guard.
+Explainable bot prose can vary; actual new-parent content is digest-bound.
+
+Classification capacity is `min(max_targets, max_calls // 2)` and rotation uses that
+stride; grouping keeps `max_targets`. Preserve original snapshots for pending
+recovery. Optional trusted `type_definitions` exactly covers configured names with
+bounded 1000-character meanings; absence preserves policy/hash compatibility and
+supplies only established six-type fallback meanings. Research gathers evidence
+before choosing a remedy; Debt is concrete behavior-preserving cleanup; a violated
+known contract remains Bug. Fitting area/platform labels are retained on evidence,
+while wrong scope labels remain correctable. No keyword or issue-ID rule or type
+freeze is used. These instructions are guidance, not deterministic accuracy.
+
+The writer prepares the whole batch without mutations, checks effective actions,
+then executes those exact rows with existing live safety/recovery checks. Matching
+digest does not waive holds, human priority, stale source, permissions or uncertain
+pending outcomes. Verified own metadata changes can advance only exact later
+duplicate reservations; external edits remain conflicts. Duplicate links are
+source-receipt references, not reciprocal comments on comparison issues. An unchanged
+collector no-op skips inference/apply without forcing a new digest check. Automatic
+callers keep manual controls empty. No cross-run artifact lookup or added permission
+is introduced. Wider rollout, the private harness and office2 remain held until
+parent-owned external gates pass.
 
 The classifier sets native type and approved labels, then removes the triage
 label only after verified classification. The organizer handles priority and

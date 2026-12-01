@@ -9,6 +9,12 @@ on:
       issue:
         type: number
         default: 0
+      issues:
+        type: string
+        default: ''
+      expected_actions_digest:
+        type: string
+        default: ''
       apply_changes:
         type: boolean
         default: false
@@ -30,6 +36,10 @@ on:
       anthropic_expected_scope:
         type: string
         default: workspace:inference
+    outputs:
+      actions_digest:
+        description: Canonical effective actions considered by preview or apply
+        value: ${{ jobs.apply.outputs.actions_digest }}
 
 permissions: {}
 
@@ -98,10 +108,14 @@ jobs:
           ISSUE_QUEUE_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
           QUEUE_MODE: ${{ inputs.mode }}
           QUEUE_ISSUE: ${{ inputs.issue }}
+          QUEUE_ISSUES: ${{ inputs.issues }}
+          QUEUE_EXPECTED_ACTIONS_DIGEST: ${{ inputs.expected_actions_digest }}
           QUEUE_TAKEOVER: ${{ inputs.takeover }}
         run: |
           args=(collect --repository "$GITHUB_REPOSITORY" --mode "$QUEUE_MODE" --output private/snapshot.json)
           if [ "$QUEUE_ISSUE" != 0 ]; then args+=(--issue "$QUEUE_ISSUE"); fi
+          if [ -n "$QUEUE_ISSUES" ]; then args+=(--issues "$QUEUE_ISSUES"); fi
+          if [ -n "$QUEUE_EXPECTED_ACTIONS_DIGEST" ]; then args+=(--expected-actions-digest "$QUEUE_EXPECTED_ACTIONS_DIGEST"); fi
           if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
           python -m scripts.issue_queue "${args[@]}"
       - name: Upload reviewed runtime only
@@ -208,6 +222,8 @@ jobs:
     needs: [collect, infer]
     if: needs.collect.outputs.needs_apply == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      actions_digest: ${{ steps.apply.outputs.actions_digest }}
     timeout-minutes: 3
     permissions:
       contents: read
@@ -255,16 +271,19 @@ jobs:
               raise SystemExit('Runtime file digest mismatch')
           PY
       - name: Refresh state and preview or apply allowed changes
+        id: apply
         working-directory: runtime
         env:
           ISSUE_QUEUE_RUNTIME_SHA: ${{ job.workflow_sha }}
           ISSUE_QUEUE_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
           GITHUB_TOKEN: ${{ github.token }}
           QUEUE_APPLY: ${{ inputs.apply_changes }}
+          QUEUE_EXPECTED_ACTIONS_DIGEST: ${{ inputs.expected_actions_digest }}
           QUEUE_TAKEOVER: ${{ inputs.takeover }}
         run: |
           command=preview
           if [ "$QUEUE_APPLY" = true ]; then command=apply; fi
           args=("$command" --snapshot ../private/snapshot.json --bundle ../private/proposal.json)
+          if [ -n "$QUEUE_EXPECTED_ACTIONS_DIGEST" ]; then args+=(--expected-actions-digest "$QUEUE_EXPECTED_ACTIONS_DIGEST"); fi
           if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
           python -m scripts.issue_queue "${args[@]}"

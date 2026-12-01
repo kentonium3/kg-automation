@@ -1,0 +1,79 @@
+{
+  "mission_slug": "queue-classification-consistency-01M8SF6N",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Trusted exact-key bounded definitions reach classifier; absent optional map preserves policy/hash and fallback only covers configured established meanings.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_policy.py;tests/issue_queue/test_inference.py::test_actual_classifier_payload_delivers_configured_type_meanings;wp01-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:37:57.124438+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Evidence-first type and fitting-label guidance is delivered without heuristics, freezing or output repair; mocks prove delivery, not live semantics.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_inference.py::test_actual_payload_delivers_evidence_first_type_and_label_counterexamples;wp01-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:38:01.180792+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Classification cap, group capacity, pre-auth guard and collector rotation use effective bounded work without skipping reports.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_policy.py;tests/issue_queue/test_inference.py::test_classification_over_effective_cap_refuses_before_any_authentication;tests/issue_queue/test_collection.py::test_mode_cap_bounds_default_collection_and_explicit_manual_targets",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:38:05.449936+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Manual target lists are bounded/unique/mutually exclusive and hosted automatic misuse refuses before issue collection or inference.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_collection.py::test_invalid_manual_targets_fail_before_collection_reads;tests/issue_queue/test_cli_workflow.py::test_hosted_automatic_events_cannot_use_manual_controls",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:38:09.721445+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Canonical effective action mismatch refuses before all issue/receipt writes, including later and pending rows; matching controls execute.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py::test_effective_action_digest_binds_later_target_before_any_writes;test_digest_mismatch_does_not_save_pending_recovery_before_later_plan;test_group_digest_binds_actual_new_parent_content",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:38:13.996689+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Whole-batch preparation and same-row execution preserve independent state/ownership guards and exact verified-own comparison advancement.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py::test_cross_target_duplicates_accept_verified_own_metadata_changes;test_cross_target_external_or_uncertain_changes_do_not_advance_arbitrary_state;test_matching_digest_does_not_bypass_fresh_source_or_hold_guards",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:38:17.836551+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Safe workflow/CLI inputs and hash flags, actual offline duplicate/group paths and matching operator docs are verified; user timing exception defers real runner before review only.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py::test_cli_manual_batch_preview_digest_and_mismatch_are_metadata_only;test_malformed_expected_digest_is_rejected_before_paid_or_collection_work;test_cli_does_not_emit_hostile_writer_digest_metadata;wp02-review.md;workflow-timing-exception.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T20:38:22.565492+00:00",
+      "notes": "382 full offline tests; independent WP reviews approved. Exact user timing-only exception recorded; live canaries/activation remain root-owned and wider rollout held."
+    }
+  ],
+  "negative_invariants": []
+}
