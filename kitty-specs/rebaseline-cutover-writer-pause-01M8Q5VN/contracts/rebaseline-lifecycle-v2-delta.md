@@ -61,3 +61,26 @@ At the start of every tick, the tick retries any stamp-pending file left by an e
 ## Schema
 
 `deploys/schema/manifest-v1.schema.json`, `properties.rebaseline`: add the optional `held_then_cleared` (boolean) and `held_since_utc` (ISO string). The block stays `additionalProperties: false`. `unexpected_held` is never stamped, so the outcome enum is unchanged.
+
+## Revision 4 (2026-11-30): post-merge review fold-in
+
+Sources: the Codex post-merge review (gpt-6.1-sol) and the mission review (Claude Fable 5.2). The lead accepted these; implemented on `fix/rebaseline-cutover-writer-pause`. Where this section conflicts with the clauses above, this section wins.
+
+- **Window**: `CONFIRM_WINDOW_SECONDS = 840` (14 min). With the `OnUnitActiveSec=5min` timer (about 5–6 min ticks), a persisting drift alerts on the third tick, at about 15–18 min, within NFR-001's 20 min.
+- **Audit push (new)**: `expected_drift.py`, the #862 push filter `audit.sh` consults, withholds the push for:
+  - (a) fresh expected baselines minus pinned ones;
+  - (b) an open episode's `episode_unexpected`, while that episode is inside the window;
+  - (c) every drifted baseline **except pinned baselines and IOC (non-baseline) records**, while a pending token is fresh (`pending_since_utc` less than the window old) and no episode is open.
+
+  After the window, pushes resume. Any error or malformed field withholds nothing extra. felix-deployer's own window alert is the authority for drift on a pending rebaseline. This closes the gap where the reconcile audit itself paged during a hold, including on the first tick.
+- **Skipped ticks (new)**: `expired_episode_alert()` returns the alert key and set for an open episode that has passed the window. The tick calls it when it skips reconcile (lock busy, checkout-advance failure), then dispatches and records the alert through `record_alert`.
+- **Alert before stamp**: the tick dispatches the rebaseline alert before the stamp commit and push.
+- **Durability**: `reconcile` writes this tick's `applied_record_paths` into `awaiting_stamp` before running the audit; a runner exception becomes `inconclusive`. `ack_stamp(stamped, token_path=…)` also retires acknowledged records from the token's `awaiting_stamp`. A carried-over target already in stamp-pending is not handed off again.
+- **Stamp-pending format**: `{schema_version, outcome, targets, records: {path: rebaseline block}}` (per-record; read only through `pending_stamp()`).
+- **Retry timing**: leftover stamp-pending records are retried **after the git pull or advance, before the queue**, not at tick start (C4: the stamp commit sits on the post-pull head).
+- **Fail closed on write failure**: if the episode can't be saved (`write_token` returns False), reconcile returns `unexpected_drift`.
+- **Malformed `pinned_unexpected`**: kept verbatim. All drift is treated as unexpected (held, then alerted); never silently dropped.
+- **Provenance after alert**: escalating to `unexpected_drift` drops `episode_provenance` and sets `episode_alerted`, a v2 field carried by `observe`. Later records on that token are not stamped `held_then_cleared`.
+- **Far-future clamp**: the inconclusive path clamps a far-future `episode_since_utc` the same way the conclusive path does.
+- **Equal-but-dirty records**: the record is reset to HEAD and re-stamped before the commit, so unrelated working-tree edits never ride the stamp commit.
+- **Not changed (accepted)**: alert dedupe keys stay token-scoped (v1 behaved the same; NFR-003).
