@@ -1,0 +1,53 @@
+{
+  "event_count": 7,
+  "last_event_id": "01M8S9HJ03MJKG3R8D2AJE8XQE",
+  "materialized_at": "2026-12-01T17:13:23.203767+00:00",
+  "mission_number": "131",
+  "mission_slug": "queue-prompt-contract-01M8S8XS",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 1,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8S9HJ03MJKG3R8D2AJE8XQE",
+      "last_transition_at": "2026-12-01T17:13:23.203767+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Prompt-only fix complete:305offline tests, Ruff and strict mypy pass; all frozen runtime/schema/workflow unchanged. Ready independent review.",
+        "Independent native Reviewer Renata approved actual range800ecb56..fa2bd334, all9new controls independently pass; exact captured fixture verified; frozen runtime/schema/workflow unchanged. FR and non-vacuity PASS, no blockers; see wp-review.md."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/kitty-specs/queue-prompt-contract-01M8S8XS/tasks/WP01-prompt-field-contract/review-cycle-1.md",
+        "reference": "review-cycle://queue-prompt-contract-01M8S8XS/WP01-prompt-field-contract/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done"
+      }
+    }
+  }
+}

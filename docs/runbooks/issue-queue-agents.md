@@ -193,11 +193,17 @@ summaries remain metadata only. Optional capture errors cannot erase the primary
 failure or usage. Local capture uses `infer --failure-output NEW_PATH`; see the
 [CLI contract](../../scripts/issue_queue/README.md) for path isolation requirements.
 
-The authenticated manual pilot reached Messages and then rejected a proposal;
-its exact invalid field was unavailable in the provider's metadata-only Console.
-The new evidence path enables the next bounded preview to identify that field
-without claiming a cause from the original class-only failure. Write/repeat-run
-and recovery canaries remain required before rollout.
+A later bounded preview captured a rationale beginning `issue:59`, although its
+evidence array already cited that issue separately. The unchanged scheme guard
+rejects that text; the same rationale with a normal prose reference passes offline.
+The three producer prompts now assign collected IDs exclusively to evidence arrays
+(including each duplicate/group's evidence), and normal prose to all rationale and
+summary fields. Colons without a following space, scheme-shaped strings, mentions,
+HTML and URLs/links are prohibited in those prose fields; existing text budgets
+remain. This fixes the producer instruction, without changing validation or
+rewriting returned model output. The cause of the earlier discarded response
+remains unknown. Successful preview, write/repeat-run and recovery canaries remain
+required before rollout.
 
 ## Interrupted or ambiguous writes
 

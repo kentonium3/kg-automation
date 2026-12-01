@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "last_updated": "2026-12-01",
-  "updated_by": "queue-proposal-diagnostics-01M8RSNA WP01",
+  "updated_by": "queue-prompt-contract-01M8S8XS WP01",
   "status": "planned",
   "deployment_status": "Manual pilot authenticated federation and reached Messages, then failed proposal validation before issue writes. Successful preview/write/repeat-run/recovery canaries pending; no automated enrollment asserted.",
   "runtime": {
@@ -37,6 +37,7 @@
     "failure_behavior": "Capture failure preserves primary rejection, bounded known/unknown usage and nonzero exit; no validation repair, retries, extra model calls or writer invocation"
   },
   "federation_setup": {"subject": "Verify actual OIDC sub/provider history; immutable owner/repository IDs may appear", "workspace": "Prefer verified explicit workspace ID; rule workspace authorization and service-account Workspace Developer membership are separate required checks"},
+  "producer_field_contract": {"evidence": "Collected issue/comment/event identifiers occur exclusively in evidence arrays, including nested duplicate/group evidence", "prose": "All rationale fields and group summaries use normal prose issue references; no scheme-shaped strings, colon without following space, mentions, HTML, URLs or links; existing single-line and character budgets remain", "validation": "Unchanged; no model-output repair, normalization or retry", "observed_failure": "Captured preview rationale began issue:59 while evidence already cited that issue; unchanged scheme guard rejects it and prose counterpart passes offline. Earlier discarded response cause remains unknown"},
   "inference_diagnostics": {
     "fields": ["error_code", "error_stage", "http_status (optional)"],
     "validation": "Finite code allowlist revalidated at CLI emission; stage derived from code; exact integer100..599 HTTP status only for a known HTTP failure; unknown metadata becomes inference_failed/inference without status",

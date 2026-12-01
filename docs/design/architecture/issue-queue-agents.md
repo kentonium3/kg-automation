@@ -82,11 +82,20 @@ The dedicated workspace must authorize the federation rule AND contain the servi
 account as Workspace Developer. Verify the explicit workspace ID and actual OIDC
 subject (which may include immutable IDs); neither follows from a legacy subject
 example or workspace rule selection alone.
+
+Producer prompts keep collected IDs exclusively in evidence arrays, including
+nested duplicate/group evidence. All rationales and group summaries use normal
+prose issue references; scheme-shaped strings/colons without a following space,
+mentions, HTML and URLs/links remain excluded from prose. Existing validation is
+unchanged and model output is never repaired or normalized. A captured preview's
+`issue:59` rationale demonstrated this prompt/validator mismatch; its normal-prose
+counterpart passes offline. The earlier discarded response's cause remains unknown.
 Native repository
 concurrency serializes up to 100 pending runs without canceling in-progress work.
 Daily bounded catchup processes individual issues; weekly/manual grouping is
 explicit. Overflow and ambiguous interrupted work require operator attention.
 Authenticated federation/Messages has been observed in the manual pilot; proposal
-validation stopped the run before issue writes. Exact rejection cause is unknown.
+validation stopped the runs before issue writes. The captured response's text-field
+rejection is explained above; no cause is inferred for the earlier discarded response.
 Successful preview, write, repeat-run and cancellation/recovery observations remain
 required before automated enrollment or wider rollout.

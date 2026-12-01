@@ -497,6 +497,126 @@ def group(**updates: Any) -> dict[str, Any]:
     }
 
 
+@pytest.mark.parametrize("stage", ["classify", "organize", "group"])
+def test_production_system_payload_assigns_identifiers_only_to_evidence(
+    stage: str,
+) -> None:
+    s = group_snapshot() if stage == "group" else snapshot()
+    request = HTTP([{"groups": [group()]}] if stage == "group" else None)
+    infer(s, s["policy"], request=request)
+    messages = [
+        body for _, url, _, body in request.calls if url.endswith("/v1/messages")
+    ]
+    system = " ".join(messages[0 if stage != "organize" else 1]["system"].split())
+    # These are field-contract assertions on the actual production payload, not
+    # a snapshot of the prompt or a substitute prompt assembled by the test.
+    assert "only in evidence arrays" in system
+    assert "scheme-shaped" in system and "colon not followed by a space" in system
+    assert "Issue 59" in system and "rationale" in system
+    assert "500 characters" in system
+    if stage == "organize":
+        assert "each duplicate rationale" in system
+        assert "each duplicate evidence" in system
+    elif stage == "group":
+        assert "summary" in system and "120 characters" in system
+
+
+# Exact application rationale captured from a public preview. No provider,
+# credential, identity, or response envelope is retained in this fixture.
+CAPTURED_ROUTING_RATIONALE = (
+    "issue:59 requests a program-level default activity-to-provider/model table that "
+    "projects override and seats route on top of, adding new configuration levels and "
+    "preference resolution. Program, project and seat scope maps to participation; "
+    "provider and model mapping maps to integrations. Author applied area/control-suite; "
+    "it is omitted because the request is about routing configuration, not operator observability."
+)
+
+
+@pytest.mark.parametrize(
+    "location",
+    ["classifier", "organizer", "duplicate", "group-rationale", "group-summary"],
+)
+def test_evidence_identifier_rejected_in_prose_but_same_fixture_prose_passes(
+    location: str,
+) -> None:
+    # The independent short summary pair isolates the URI guard from its120-char cap.
+    bad = (
+        "issue:59 and related reports describe routing preferences."
+        if location == "group-summary"
+        else CAPTURED_ROUTING_RATIONALE
+    )
+    assert len(CAPTURED_ROUTING_RATIONALE) == 416
+    assert len(bad) < (120 if location == "group-summary" else 500)
+    good = bad.replace(
+        "issue:59", "Issue 59", 1
+    )  # Test-only paired fixture; no runtime repair.
+    for text, accepted in ((bad, False), (good, True)):
+        s = group_snapshot() if location.startswith("group-") else snapshot()
+        for item in s["targets"]:
+            item["number"] += 58
+            item["fingerprint"] = fingerprint(item, s["policy"]["bot_login"])
+        for item in s["candidates"]:
+            item["number"] += 58
+        if location.startswith("group-"):
+            field = "summary" if location == "group-summary" else "rationale"
+            outputs = [
+                {
+                    "groups": [
+                        group(
+                            parent=62,
+                            members=[59, 60, 61],
+                            evidence=["issue:59", "issue:60", "issue:61"],
+                            **{field: text},
+                        )
+                    ]
+                }
+            ]
+        else:
+            classification = classifier(evidence=["issue:59", "comment:11"])
+            organization = organizer(evidence=["issue:59", "comment:11"])
+            if location == "classifier":
+                classification["rationale"] = text
+            elif location == "organizer":
+                organization["rationale"] = text
+            else:
+                s["candidates"].append(
+                    {
+                        "number": 60,
+                        "id": 1060,
+                        "state": "closed",
+                        "title": "Related routing report",
+                        "body": "Same behavior",
+                    }
+                )
+                organization["duplicates"] = [
+                    {
+                        "issue": 60,
+                        "rationale": text,
+                        "evidence": ["issue:59", "issue:60"],
+                    }
+                ]
+            outputs = [classification, organization]
+        if accepted:
+            result = infer(s, s["policy"], request=HTTP(outputs))
+            assert text in json.dumps(result)
+        else:
+            with pytest.raises(ProposalError) as rejected:
+                infer(s, s["policy"], request=HTTP(outputs))
+            assert rejected.value.diagnostic_code == "proposal_text_invalid"
+
+
+def test_colon_space_is_valid_prose_with_required_evidence_preserved() -> None:
+    s = snapshot()
+    rationale = "Reported symptom: the Save control is absent."
+    result = infer(
+        s,
+        s["policy"],
+        request=HTTP([classifier(rationale=rationale), organizer(rationale=rationale)]),
+    )
+    assert result["decisions"][0]["classifier"]["rationale"] == rationale
+    assert result["decisions"][0]["organizer"]["evidence"] == organizer()["evidence"]
+
+
 def test_explicit_group_mode_reuses_parent_and_catchup_does_not_group() -> None:
     s = group_snapshot()
     out = infer(s, s["policy"], request=HTTP([{"groups": [group()]}]))
