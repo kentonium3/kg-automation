@@ -1,0 +1,59 @@
+{
+  "mission_slug": "queue-proposal-diagnostics-01M8RSNA",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Finite allowlisted proposal code/stage metadata is emitted without raw exception/application content.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py::test_rejected_application_evidence_is_separate_and_public_metadata_only;test_proposal_metadata_and_capture_failure_cannot_leak_or_erase_usage",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T12:54:55.754724+00:00",
+      "notes": "Independent WP approval recorded; hosted rollout remains outside this local diagnostic mission."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Rejected application evidence is typed/projected, bounded, explicitly untrusted and separately persisted.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py::test_rejected_typed_projection_excludes_unknown_and_wrong_type_subtrees;tests/issue_queue/test_inference.py;wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T12:55:00.753779+00:00",
+      "notes": "Independent WP approval recorded; hosted rollout remains outside this local diagnostic mission."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Validation failure preserves nonzero exit, known/unknown usage and writer isolation without retry.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py::test_optional_diagnostic_failure_preserves_primary_usage;test_group_rejection_captures_group_stage_without_writer;296tests passed",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T12:55:05.225982+00:00",
+      "notes": "Independent WP approval recorded; hosted rollout remains outside this local diagnostic mission."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Hosted diagnostic artifact is distinct, failure/fresh-only, one-day retained and absent from writer handoff.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py::test_workflow_keeps_credentials_and_artifacts_in_their_assigned_jobs;.github/workflows/issue-queue-reusable.yml;wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T12:55:09.137992+00:00",
+      "notes": "Independent WP approval recorded; hosted rollout remains outside this local diagnostic mission."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Valid inference remains compatible; operator/public artifact/WIF membership documentation matches implementation.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py::test_valid_inference_does_not_create_failure_evidence;scripts/issue_queue/README.md;docs/runbooks/issue-queue-agents.md;document validators passed",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-01T12:55:13.357969+00:00",
+      "notes": "Independent WP approval recorded; hosted rollout remains outside this local diagnostic mission."
+    }
+  ],
+  "negative_invariants": []
+}

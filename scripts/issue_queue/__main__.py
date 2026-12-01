@@ -20,7 +20,13 @@ from typing import Any
 from .github import GitHub, GitHubError, Transport
 from .model import InferenceError, infer, inference_diagnostics
 from .policy import PolicyError, validate_policy, valid_repository
-from .proposals import ProposalError, validate_bundle, validate_snapshot
+from .proposals import (
+    ProposalError,
+    proposal_diagnostics,
+    proposal_failure_evidence,
+    validate_bundle,
+    validate_snapshot,
+)
 from .snapshot import CollectionError, collect
 from .writer import (
     WriterError,
@@ -170,6 +176,54 @@ def _write(path: str, value: dict[str, Any]) -> None:
     finally:
         if temporary and os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _failure_destination(path: str, snapshot: str, output: str) -> Path:
+    """Require a new nonalias regular-file destination before any paid work."""
+    destination = Path(path).absolute()
+    for part in (destination, *destination.parents):
+        if part.is_symlink():
+            raise CLIError("Invalid diagnostic destination")
+    resolved = destination.resolve()
+    forbidden = [snapshot, output] + [
+        value
+        for key in ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH")
+        if (value := os.environ.get(key))
+    ]
+    if (
+        destination.exists()
+        or resolved in {Path(value).resolve() for value in forbidden}
+        or any(resolved.is_relative_to(root) for root in ("/dev", "/proc", "/sys"))
+    ):
+        raise CLIError("Invalid diagnostic destination")
+    return resolved
+
+
+def _failure_write(destination: Path, error: ProposalError) -> bool:
+    """Best-effort optional artifact; failure cannot mask usage or primary error."""
+    data = proposal_failure_evidence(error)
+    if data is None:
+        return False
+    created = False
+    try:
+        # Recheck ancestors immediately before exclusive creation; never overwrite
+        # a prior artifact, command file or another invocation's evidence.
+        for part in (destination, *destination.parents):
+            if part.is_symlink():
+                return False
+        with open(
+            destination, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)
+        ) as file:
+            created = True
+            file.write(data)
+        return True
+    except OSError:
+        if created:
+            try:
+                destination.unlink()
+            except OSError:
+                pass
+        return False
 
 
 def _takeover(enabled: bool) -> str | None:
@@ -333,6 +387,7 @@ def _parser() -> argparse.ArgumentParser:
         sub.add_argument("--bundle", required=name != "infer")
         if name == "infer":
             sub.add_argument("--output", required=True)
+            sub.add_argument("--failure-output")
     for command in commands.choices.values():
         command.add_argument("--takeover", action="store_true")
     return parser
@@ -352,7 +407,12 @@ def main(
         "status": "success",
         "processed": 0,
     }
+    failure_destination: Path | None = None
     try:
+        if args.command == "infer" and args.failure_output:
+            failure_destination = _failure_destination(
+                args.failure_output, args.snapshot, args.output
+            )
         actor = _takeover(args.takeover)
         if args.command == "collect":
             if (
@@ -482,6 +542,16 @@ def main(
         )
         if isinstance(exc, InferenceError):
             result.update(inference_diagnostics(exc))
+        elif isinstance(exc, ProposalError):
+            result.update(proposal_diagnostics(exc))
+            if failure_destination is not None and _failure_write(
+                failure_destination, exc
+            ):
+                try:
+                    _outputs({"failure_evidence": True})
+                except OSError:
+                    # Artifact still exists, but no fresh-upload signal was emitted.
+                    pass
         _emit(result)
         return 1
 

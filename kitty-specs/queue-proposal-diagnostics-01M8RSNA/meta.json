@@ -1,0 +1,46 @@
+{
+  "accept_commit": "55f6ff34e5d6d921c541756263884945d7cc9ada",
+  "acceptance_history": [
+    {
+      "accept_commit": "55f6ff34e5d6d921c541756263884945d7cc9ada",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T12:55:17.762247+00:00",
+      "accepted_by": "codex",
+      "accepted_from_commit": "00e60f2b6a811848e00f5b87028fb5d6e4d5a1eb"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T12:55:17.762247+00:00",
+  "accepted_by": "codex",
+  "accepted_from_commit": "00e60f2b6a811848e00f5b87028fb5d6e4d5a1eb",
+  "baseline_merge_commit": "26ad85fd646794dccb6140ba1e9194bb260606f2",
+  "create_return_branch": "codex/queue-proposal-diagnostics",
+  "created_at": "2026-12-01T12:35:49.390744+00:00",
+  "flattened": false,
+  "friendly_name": "Safe rejected-proposal evidence",
+  "merged_at": "2026-12-01T12:55:32.075750+00:00",
+  "merged_commit": "1fca8df0f96a116a8d1953fcfd94c9a8e9a36694",
+  "mid8": "01M8RSNA",
+  "mission_base_sha": "26ad85fd646794dccb6140ba1e9194bb260606f2",
+  "mission_id": "01M8RSNAFJGMBWRQVXZ6JATC7E",
+  "mission_number": 130,
+  "mission_slug": "queue-proposal-diagnostics-01M8RSNA",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "The authenticated manual pilot produced one model response that failed proposal validation. Preserve fixed diagnostic reasons and bounded untrusted application evidence for review, keeping all write and confidentiality gates intact.",
+  "purpose_tldr": "Explain rejected queue proposals without weakening validation or leaking public logs",
+  "slug": "queue-proposal-diagnostics-01M8RSNA",
+  "status_phase": "1",
+  "target_branch": "codex/queue-proposal-diagnostics",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 1,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 1
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

@@ -2,13 +2,13 @@
 title: Hosted issue queue agents
 doc_type: reference
 status: approved
-last_updated: '2026-11-30'
+last_updated: '2026-12-01'
 ---
 
 # Hosted issue queue agents
 
 The [JSON record](data/issue-queue-agents.json) is authoritative. The shared
-implementation is ready for hosted canaries; no live enrollment is asserted here.
+implementation is undergoing a manual pilot; no automated enrollment is asserted here.
 This is a GitHub-hosted CLI integration, independent of office2, OpenClaw and the
 agent bus. See the [operations guide](../../runbooks/issue-queue-agents.md).
 
@@ -19,6 +19,7 @@ flowchart LR
   R --> I[Infer: OIDC only]
   A[Anthropic federation and Messages API] <--> I
   I --> P[Validated proposal artifact]
+  I -->|validation failure only| D[Separate bounded untrusted diagnostic artifact]
   R --> W[Apply: issue write only]
   P --> W
   W --> G
@@ -55,7 +56,8 @@ before writes. A fresh completed-intent replacement starts a new origin/budget;
 earlier completed versions follow GitHub's bounded comment history. This supplies
 current-intent traceability without promising a permanent audit archive.
 
-Artifacts carry private snapshots/proposals with one-day retention; summaries
+Artifacts carry snapshots/proposals with one-day retention; repository readers
+can access them, including public repository readers. Summaries
 contain counters, dated per-call cost estimates and fixed inference diagnostics.
 Diagnostics are allowlisted `error_code` / derived `error_stage`, with a bounded
 integer HTTP status only for HTTP failure categories. They distinguish OIDC,
@@ -64,9 +66,27 @@ exception text, request URLs, headers, token values or provider responses. Unkno
 metadata falls back to a generic code. JSON nesting exhaustion is converted at the
 parser boundary so failure reporting and paid/unknown usage accounting remain
 intact. See the [CLI contract](../../../scripts/issue_queue/README.md).
+
+Proposal validation also emits finite allowlisted codes/stages. An optional
+distinct diagnostic artifact captures projected application evidence only after
+failed inference and fresh exclusive creation. Typed projection excludes unknown
+keys and wrong-type subtrees; depth 8, 2,048 nodes, 100 array items, 4,096 characters
+per string and a complete 65,536-byte JSON cap bound work/storage. It never captures provider response
+envelopes, thinking, headers or credential metadata. Application strings remain
+untrusted issue/model content within the existing snapshot-reader boundary.
+Failure capture cannot convert a rejected proposal into a validated bundle, invoke
+the writer, retry the model or erase known/unknown usage. The diagnostic artifact
+ID is not exposed to apply; logs and summaries remain metadata only.
+
+The dedicated workspace must authorize the federation rule AND contain the service
+account as Workspace Developer. Verify the explicit workspace ID and actual OIDC
+subject (which may include immutable IDs); neither follows from a legacy subject
+example or workspace rule selection alone.
 Native repository
 concurrency serializes up to 100 pending runs without canceling in-progress work.
 Daily bounded catchup processes individual issues; weekly/manual grouping is
 explicit. Overflow and ambiguous interrupted work require operator attention.
-Live federation, write, repeat-run and cancellation/recovery observations remain
-required before enabling any pilot or wider rollout.
+Authenticated federation/Messages has been observed in the manual pilot; proposal
+validation stopped the run before issue writes. Exact rejection cause is unknown.
+Successful preview, write, repeat-run and cancellation/recovery observations remain
+required before automated enrollment or wider rollout.

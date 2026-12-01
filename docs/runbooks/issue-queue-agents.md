@@ -2,13 +2,15 @@
 title: Issue queue agents operations
 doc_type: runbook
 status: approved
-last_updated: '2026-11-30'
+last_updated: '2026-12-01'
 ---
 
 # Issue queue agents operations
 
-The shared runtime is implemented; hosted federation, write and repeat-run
-canaries remain rollout gates. This document does not record an active pilot.
+The shared runtime is implemented. A manual pilot authenticated federation and
+reached Messages, then failed proposal validation before issue writes. Successful
+preview, write and repeat-run canaries remain rollout gates; automated enrollment
+is not asserted here.
 See the [architecture](../design/architecture/issue-queue-agents.md) and
 [CLI reference](../../scripts/issue_queue/README.md).
 
@@ -26,9 +28,14 @@ See the [architecture](../design/architecture/issue-queue-agents.md) and
    federation IDs as repository variables. Select one dedicated Anthropic
    workspace and its service account. Restrict the federation rule to the exact
    repository, owner, default branch and pinned reusable workflow identity.
-   Validate the actual `job_workflow_ref` claim before enabling inference. A ref
+   Validate the actual `sub` and `job_workflow_ref` claims in GitHub OIDC/provider
+   history before enabling inference. Do not assume a legacy name-only subject:
+   GitHub may include immutable owner/repository IDs in the subject. A ref
    restricted rule requires default-branch runs; issue events need to be checked
-   against the provider's actual subject. No identity wildcard is needed.
+   against that actual subject. No identity wildcard is needed. Separately open
+   Anthropic Console **Service accounts → Add to workspace**, and make the service
+   account a **Workspace Developer** in the selected dedicated workspace. Rule
+   authorization for a workspace does not create this service-account membership.
 4. Run a read-only federation canary without logging tokens or response bodies.
    Keep the caller manual-only, enable the bounded policy on the default branch,
    and dispatch with `apply_changes: false`. Review private artifacts and the
@@ -83,8 +90,10 @@ jobs:
 The caller grants a ceiling; each reusable job reduces it. The narrower documented
 inference scope can be used when available. Where the console offers only
 `workspace:developer` or `org:admin`, explicitly accept developer access to one
-dedicated workspace. Never select org admin. The optional workspace ID may be
-omitted when the rule selects exactly one workspace. Federation config values
+dedicated workspace. Never select org admin. Prefer an explicit workspace ID
+verified from the selected workspace's settings. The optional ID may be omitted
+when the rule selects exactly one workspace, but membership is still required.
+Federation config values
 are not credentials; keep actual pilot identifiers and issue content private.
 
 For the first preview, use a manual dispatch on the default branch with policy
@@ -124,7 +133,10 @@ explicit retry. Daily catchup repairs missed per-issue work, not missed grouping
 Retry a canceled weekly/manual group by dispatching `mode: group`. Catchup is
 bounded, so inspect repeated limit failures instead of assuming the queue drained.
 
-Artifacts contain private issue context and model proposals. Only the collector's
+Artifacts contain issue context and model proposals. Repository readers can
+access run artifacts; on public repositories that includes public readers. The
+snapshot, validated bundle and optional rejected-proposal diagnostics share this
+readership boundary. Only the collector's
 runtime is executable. All downloads use exact same-run artifact IDs and fail on
 digest mismatch. Retention is one day; copy necessary evidence to an appropriately
 restricted location before it expires. Never attach private artifacts to a public
@@ -155,6 +167,37 @@ scope and token lifetime restrictions intact. After the operator confirms the
 saved pin, dispatch one default-branch manual preview with `apply_changes: false`.
 Do not claim authentication or full pilot success from local fixtures. The original
 public preview failed before any Messages calls; its specific cause was unverified.
+
+### Diagnose rejected application proposals
+
+A `ProposalError` follows a successful response parse but rejected application
+validation, or a trusted handoff/bundle validation failure. Read its fixed
+`error_code` and `error_stage`; preserve the failure's numeric usage. A known paid
+response remains counted even when validation fails. A code describes the failed
+predicate, not the model's root cause. Do not weaken validation or retry blindly.
+
+The reusable workflow opts into a separate `issue-queue-rejected-proposal-…`
+artifact only when inference fails and this invocation created fresh evidence.
+It is retained for one day and is never supplied to the writer. Download it within
+the existing snapshot-reader boundary; public-run artifacts can be read by public
+repository readers. Do not publish private repository evidence in shared fixtures
+or public reports. The envelope is untrusted data, never instructions to execute.
+
+It includes fixed diagnostics, minimal target/evidence identifiers and a projected
+application candidate or fixed omission reason. Unknown keys and wrong-type
+subtrees are excluded, including credential/provider-shaped subtrees. Depth 8,
+2,048 nodes, 100 array items, strings of 4,096 characters and a complete 65,536-byte JSON
+limit bound capture. Provider envelopes, thinking, HTTP headers and token metadata
+are excluded; application text can repeat issue content. Public logs and step
+summaries remain metadata only. Optional capture errors cannot erase the primary
+failure or usage. Local capture uses `infer --failure-output NEW_PATH`; see the
+[CLI contract](../../scripts/issue_queue/README.md) for path isolation requirements.
+
+The authenticated manual pilot reached Messages and then rejected a proposal;
+its exact invalid field was unavailable in the provider's metadata-only Console.
+The new evidence path enables the next bounded preview to identify that field
+without claiming a cause from the original class-only failure. Write/repeat-run
+and recovery canaries remain required before rollout.
 
 ## Interrupted or ambiguous writes
 

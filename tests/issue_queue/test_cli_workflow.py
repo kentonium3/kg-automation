@@ -14,9 +14,393 @@ from typing import Any, cast
 import pytest
 
 from scripts.issue_queue import __main__ as cli
+from scripts.issue_queue import model as model_module
 from scripts.issue_queue.model import InferenceError
+from scripts.issue_queue.proposals import ProposalError
 from tests.issue_queue.test_inference import HTTP, classifier, organizer
 from tests.issue_queue.test_writer import API, group, receipt
+
+
+@pytest.mark.parametrize(
+    ("outputs", "code", "stage", "calls"),
+    [
+        (
+            [classifier(rationale="CANARY_PRIVATE_" + "x" * 501)],
+            "proposal_text_invalid",
+            "classify",
+            1,
+        ),
+        (
+            [classifier(evidence=["issue:999"])],
+            "proposal_evidence_invalid",
+            "classify",
+            1,
+        ),
+        (
+            [classifier(labels=["unapproved"])],
+            "classifier_labels_invalid",
+            "classify",
+            1,
+        ),
+        (
+            [
+                classifier(evidence=["issue:1"]),
+                organizer(
+                    evidence=["issue:1"],
+                    duplicates=[
+                        {
+                            "issue": 1,
+                            "rationale": "Same symptom",
+                            "evidence": ["issue:1"],
+                        }
+                    ],
+                ),
+            ],
+            "duplicate_relationship_invalid",
+            "organize",
+            2,
+        ),
+    ],
+)
+def test_rejected_application_evidence_is_separate_and_public_metadata_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    outputs: list[dict[str, Any]],
+    code: str,
+    stage: str,
+    calls: int,
+) -> None:
+    api = API()
+    snapshot, _, _ = pipeline(tmp_path, api)
+    capsys.readouterr()
+    summary = tmp_path / "summary"
+    command_output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(command_output))
+    artifact, validated = tmp_path / "rejected.json", tmp_path / "new-bundle.json"
+    http = HTTP(outputs)
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snapshot),
+                "--output",
+                str(validated),
+                "--failure-output",
+                str(artifact),
+            ],
+            inference_request=http,
+            github_request=api,
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["error_code"] == code and result["error_stage"] == stage
+    assert result["usage"]["calls"] == calls
+    assert result["usage"]["input_tokens"] == 100 * calls
+    assert result["usage"]["output_tokens"] == 50 * calls
+    assert result["usage"]["unknown_calls"] == 0
+    assert not validated.exists() and not api.writes
+    evidence = json.loads(artifact.read_bytes())
+    assert evidence["untrusted"] is True
+    assert evidence["error_code"] == code and evidence["error_stage"] == stage
+    assert evidence["targets"] == [1]
+    assert len(artifact.read_bytes()) <= 65536
+    assert artifact.stat().st_mode & 0o777 == 0o600
+    assert command_output.read_text() == "failure_evidence=true\n"
+    for surface in (captured.out, captured.err, summary.read_text()):
+        assert "CANARY_PRIVATE" not in surface and "Traceback" not in surface
+    assert len([c for c in http.calls if c[1].endswith("/v1/messages")]) == calls
+
+
+def test_valid_inference_does_not_create_failure_evidence(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    snapshot, _, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    artifact, validated = tmp_path / "rejected.json", tmp_path / "new-bundle.json"
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snapshot),
+                "--output",
+                str(validated),
+                "--failure-output",
+                str(artifact),
+            ],
+            inference_request=HTTP(
+                [classifier(evidence=["issue:1"]), organizer(evidence=["issue:1"])]
+            ),
+        )
+        == 0
+    )
+    assert validated.exists() and not artifact.exists()
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "snapshot",
+        "validated",
+        "summary",
+        "command",
+        "env",
+        "path",
+        "existing",
+        "hardlink",
+        "symlink",
+        "ancestor",
+        "device",
+    ],
+)
+def test_failure_destination_rejected_before_paid_inference(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+) -> None:
+    snapshot, _, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    validated = tmp_path / "new-bundle.json"
+    protected = tmp_path / "protected"
+    protected.write_text("preserve me")
+    destination = protected
+    if kind == "snapshot":
+        destination = snapshot
+    elif kind == "validated":
+        destination = validated
+    elif kind in {"summary", "command", "env", "path"}:
+        destination = tmp_path / "public-channel"
+        monkeypatch.setenv(
+            {
+                "summary": "GITHUB_STEP_SUMMARY",
+                "command": "GITHUB_OUTPUT",
+                "env": "GITHUB_ENV",
+                "path": "GITHUB_PATH",
+            }[kind],
+            str(destination),
+        )
+    elif kind == "symlink":
+        destination = tmp_path / "link"
+        destination.symlink_to(protected)
+    elif kind == "hardlink":
+        destination = tmp_path / "hardlink"
+        destination.hardlink_to(protected)
+    elif kind == "ancestor":
+        link = tmp_path / "dirlink"
+        link.symlink_to(tmp_path, target_is_directory=True)
+        destination = link / "new-evidence"
+    elif kind == "device":
+        destination = Path("/dev/stdout")
+    http = HTTP([])
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snapshot),
+                "--output",
+                str(validated),
+                "--failure-output",
+                str(destination),
+            ],
+            inference_request=http,
+        )
+        == 1
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["new_model_calls"] == 0 and not http.calls
+    assert protected.read_text() == "preserve me"
+
+
+def test_proposal_metadata_and_capture_failure_cannot_leak_or_erase_usage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    snapshot, _, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    error = ProposalError("CANARY_PRIVATE_EXCEPTION")
+    error.__dict__.update(
+        diagnostic_code=["CANARY_PRIVATE"],
+        diagnostic_stage={"CANARY_PRIVATE": 1},
+        usage={
+            "calls": 1,
+            "input_tokens": 100,
+            "output_tokens": 50,
+            "input_characters": 1000,
+            "unknown_calls": 0,
+            "per_call": [{"input_tokens": 100, "output_tokens": 50}],
+        },
+    )
+
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(cli, "infer", fail)
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(tmp_path / "unused")]
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert (
+        result["error_code"] == "proposal_validation_failed"
+        and result["error_stage"] == "validation"
+    )
+    assert result["usage"]["input_tokens"] == 100
+    assert "CANARY_PRIVATE" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("failure", ["capture", "write"])
+def test_optional_diagnostic_failure_preserves_primary_usage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: str,
+) -> None:
+    snapshot, _, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    if failure == "capture":
+
+        def broken(*args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("CANARY_PRIVATE_CAPTURE")
+
+        monkeypatch.setattr(model_module, "_capture_proposal_failure", broken)
+    else:
+
+        def broken_open(*args: Any, **kwargs: Any) -> Any:
+            raise OSError("CANARY_PRIVATE_WRITE")
+
+        monkeypatch.setattr(cli, "open", broken_open, raising=False)
+    validated, artifact = tmp_path / "new.json", tmp_path / "rejected.json"
+    command_output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(command_output))
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snapshot),
+                "--output",
+                str(validated),
+                "--failure-output",
+                str(artifact),
+            ],
+            inference_request=HTTP([classifier(rationale="x" * 501)]),
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["error_code"] == "proposal_text_invalid"
+    assert result["error_stage"] == "classify"
+    assert result["usage"]["calls"] == 1 and result["usage"]["input_tokens"] == 100
+    assert not validated.exists() and not artifact.exists()
+    assert not command_output.exists()
+    assert "CANARY_PRIVATE" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"rationale": {"access_token": "CANARY_PRIVATE_CREDENTIAL"}},
+        {"extra": {"headers": "CANARY_PRIVATE_PROVIDER"}},
+        {"labels": [{"authorization": "CANARY_PRIVATE_AUTH"}]},
+    ],
+)
+def test_rejected_typed_projection_excludes_unknown_and_wrong_type_subtrees(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    value: dict[str, Any],
+) -> None:
+    snapshot, _, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    artifact = tmp_path / "rejected.json"
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snapshot),
+                "--output",
+                str(tmp_path / "new.json"),
+                "--failure-output",
+                str(artifact),
+            ],
+            inference_request=HTTP([classifier(evidence=["issue:1"], **value)]),
+        )
+        == 1
+    )
+    raw = artifact.read_text()
+    assert (
+        "CANARY_PRIVATE" not in raw
+        and "access_token" not in raw
+        and "headers" not in raw
+    )
+    assert json.loads(raw)["omissions"]
+
+
+def test_group_rejection_captures_group_stage_without_writer(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = API(4)
+    snapshot, validated, artifact = (
+        tmp_path / "snapshot.json",
+        tmp_path / "new.json",
+        tmp_path / "rejected.json",
+    )
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--mode",
+                "group",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(snapshot),
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        cli.main(
+            [
+                "infer",
+                "--snapshot",
+                str(snapshot),
+                "--output",
+                str(validated),
+                "--failure-output",
+                str(artifact),
+            ],
+            inference_request=HTTP([{"groups": [group(members=[1, 1, 2])]}]),
+            github_request=api,
+        )
+        == 1
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert (
+        result["error_code"] == "group_membership_invalid"
+        and result["error_stage"] == "group"
+    )
+    assert result["usage"]["calls"] == 1
+    assert json.loads(artifact.read_bytes())["error_stage"] == "group"
+    assert not validated.exists() and not api.writes
 
 
 @pytest.mark.parametrize("stage", ["oidc", "federation", "messages"])

@@ -2,7 +2,7 @@
 title: Issue queue runtime
 doc_type: reference
 status: approved
-last_updated: '2026-11-30'
+last_updated: '2026-12-01'
 ---
 
 # Issue queue runtime
@@ -85,6 +85,58 @@ These diagnostics do not establish a provider root cause or relax authentication
 Parser nesting exhaustion follows the same sanitized failure/accounting path as
 other invalid JSON. A Messages request without valid usage remains an unknown
 paid call; an authentication failure before Messages reports zero model calls.
+
+Proposal-validation failures also emit finite `error_code` and `error_stage`
+metadata. Validation stages identify classifier, organizer, grouping or generic
+validation. Codes distinguish existing bounded-text, evidence, label, priority
+and relationship checks. Unknown/mutated metadata uses a fixed fallback. These
+codes explain a rejected administrative proposal, without establishing why the
+model produced it. Validation predicates and failure exit remain unchanged.
+
+| Proposal diagnostic code | Interpretation |
+|---|---|
+| `proposal_fields_invalid`, `proposal_list_invalid`, `proposal_identity_invalid` | Unexpected object fields, collection budget or issue identity |
+| `proposal_text_invalid` | Bounded rationale/summary or prohibited text syntax |
+| `proposal_evidence_invalid` | Invalid, duplicated, missing-required or out-of-scope evidence reference |
+| `classifier_labels_invalid`, `classifier_labels_duplicate` | Unapproved or repeated classifier label |
+| `classification_not_allowed` | Type, hold or completeness requires abstention |
+| `proposal_priority_invalid`, `proposal_abstention_invalid` | Unapproved priority or inconsistent abstention |
+| `duplicate_relationship_invalid` | Self-link, repeated or unknown duplicate target |
+| `group_membership_invalid`, `group_evidence_incomplete`, `group_member_held` | Invalid group membership, incomplete evidence or human hold |
+| `group_parent_invalid`, `group_context_incomplete`, `group_mode_invalid` | Invalid parent, incomplete comparison context or grouping mode |
+| `proposal_validation_failed` | No more specific trusted validation category |
+
+Stage is one of `classify`, `organize`, `group`, or `validation`, normalized
+against a fixed allowlist independently of application text.
+
+Optionally preserve rejected application evidence locally:
+
+```sh
+python -m scripts.issue_queue infer --snapshot private/snapshot.json --output private/proposals.json --failure-output private/rejected-proposal.json
+```
+
+The diagnostic destination must be new, distinct from the snapshot, validated
+output and Actions command files, with no symlink ancestors or special-device
+aliases. It is checked before inference and created exclusively with mode0600;
+existing evidence is never overwritten. Capture is optional, makes no additional
+model calls and does not retry or repair a rejected proposal. Capture failure
+preserves the primary validation error, known/unknown usage and failure exit.
+
+The file is explicitly untrusted application data, never a validated bundle.
+Stage-specific typed projection retains only known application fields with their
+expected shapes; unknown keys and wrong-type subtrees are omitted. Fixed omission
+metadata describes unsupported/excessive evidence. Bounds are depth 8, 2,048 nodes,
+100 array items, 4,096 characters per string and 65,536 bytes for the complete JSON envelope.
+Provider responses, thinking, HTTP headers and credential metadata are excluded.
+Untrusted application strings may repeat issue content; they appear only in the
+artifact, never stdout/stderr/step summary.
+
+The reusable workflow uploads a distinct `issue-queue-rejected-proposal-…`
+artifact only after failed inference and fresh evidence creation, with one-day
+retention. It is never consumed by preview/apply or exposed as the validated
+proposal artifact. Repository readers can access run artifacts, including public
+repository readers; the diagnostic artifact shares the existing snapshot
+readership boundary. Handle retained copies according to that content's audience.
 
 Development checks:
 

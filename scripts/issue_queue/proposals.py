@@ -17,11 +17,305 @@ from typing import Any
 from .policy import validate_policy
 from .snapshot import canonical_hash, fingerprint
 
+MAX_EVIDENCE_BYTES = 65_536
+_PROPOSAL_CODES = {
+    "Unknown or missing proposal fields": "proposal_fields_invalid",
+    "Unknown or missing grouping response fields": "proposal_fields_invalid",
+    "Invalid bounded rationale or summary": "proposal_text_invalid",
+    "Invalid evidence identity": "proposal_evidence_invalid",
+    "Evidence outside collected scope": "proposal_evidence_invalid",
+    "Classifier label outside policy": "classifier_labels_invalid",
+    "Duplicate classifier labels": "classifier_labels_duplicate",
+    "Invalid duplicate relationship": "duplicate_relationship_invalid",
+    "Priority outside policy": "proposal_priority_invalid",
+    "Invalid abstention": "proposal_abstention_invalid",
+    "Abstention cannot mutate classification": "proposal_abstention_invalid",
+    "Abstention cannot mutate organization": "proposal_abstention_invalid",
+    "Issue type outside policy or target requires abstention": "classification_not_allowed",
+    "Invalid proposal list budget": "proposal_list_invalid",
+    "Invalid issue identity": "proposal_identity_invalid",
+    "Invalid symptom group membership": "group_membership_invalid",
+    "Group member lacks complete target evidence": "group_evidence_incomplete",
+    "Held issue cannot join an automated group": "group_member_held",
+    "Invalid existing parent": "group_parent_invalid",
+    "Cannot create parent with incomplete open comparison context": "group_context_incomplete",
+    "Grouping requires explicit grouping mode": "group_mode_invalid",
+}
+_CODES = frozenset(_PROPOSAL_CODES.values()) | {"proposal_validation_failed"}
+_STAGES = frozenset({"validation", "classify", "organize", "group"})
+
 
 class ProposalError(ValueError):
     """Untrusted output violates the administrative data contract."""
 
     usage: dict[str, Any] | None = None
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.diagnostic_code = (
+            _PROPOSAL_CODES.get(message, "proposal_validation_failed")
+            if type(message) is str
+            else "proposal_validation_failed"
+        )
+        self.diagnostic_stage = "validation"
+
+
+def proposal_diagnostics(error: ProposalError) -> dict[str, str]:
+    """Normalize mutable metadata at emission; never inspect exception text."""
+    code = error.__dict__.get("diagnostic_code")
+    stage = error.__dict__.get("diagnostic_stage")
+    if type(code) is not str or code not in _CODES:
+        code = "proposal_validation_failed"
+    if type(stage) is not str or stage not in _STAGES:
+        stage = "validation"
+    return {"error_code": code, "error_stage": stage}
+
+
+# These shapes describe diagnostic projection, never proposal acceptance.
+_CLASSIFIER = {
+    "abstain": "bool",
+    "type": "optional_text",
+    "labels": ["text"],
+    "rationale": "text",
+    "evidence": ["text"],
+}
+_ORGANIZER = {
+    "abstain": "bool",
+    "priority": "optional_text",
+    "duplicates": [{"issue": "int", "rationale": "text", "evidence": ["text"]}],
+    "rationale": "text",
+    "evidence": ["text"],
+}
+_GROUP = {
+    "groups": [
+        {
+            "parent": "optional_int",
+            "members": ["int"],
+            "summary": "text",
+            "rationale": "text",
+            "evidence": ["text"],
+        }
+    ]
+}
+_SHAPES = {"classify": _CLASSIFIER, "organize": _ORGANIZER, "group": _GROUP}
+_OMIT = object()
+
+
+class _Projection:
+    """Bound work before copying/encoding; schema prevents arbitrary traversal."""
+
+    def __init__(self) -> None:
+        self.nodes = 256  # Reserve bounded context/envelope nodes as well as data.
+        self.bytes = 1024  # Reserve envelope and minimal trusted context overhead.
+        self.active: set[int] = set()
+        self.omissions: set[str] = set()
+
+    def copy(self, value: Any, shape: Any, depth: int = 0) -> Any:
+        if depth > 8 or self.nodes >= 2048 or self.bytes >= MAX_EVIDENCE_BYTES:
+            self.omissions.add("budget_exceeded")
+            return _OMIT
+        self.nodes += 1
+        if type(shape) is dict:
+            if type(value) is not dict:
+                self.omissions.add("wrong_type")
+                return _OMIT
+            if len(value) > 100 or id(value) in self.active:
+                self.omissions.add("budget_exceeded")
+                return _OMIT
+            if any(type(key) is not str or len(key) > 64 for key in value):
+                self.omissions.add("unknown_fields")
+                return _OMIT
+            if set(value) - set(shape):
+                self.omissions.add("unknown_fields")
+            self.active.add(id(value))
+            result: dict[str, Any] = {}
+            self.bytes += 2
+            for key, child_shape in shape.items():
+                if key not in value:
+                    continue
+                if self.nodes >= 2048 or self.bytes >= MAX_EVIDENCE_BYTES:
+                    self.omissions.add("budget_exceeded")
+                    break
+                self.bytes += len(key) + 4
+                child = self.copy(value[key], child_shape, depth + 1)
+                if child is not _OMIT:
+                    result[key] = child
+            self.active.remove(id(value))
+            return result
+        if type(shape) is list:
+            if type(value) is not list:
+                self.omissions.add("wrong_type")
+                return _OMIT
+            if len(value) > 100 or id(value) in self.active:
+                self.omissions.add("budget_exceeded")
+                return _OMIT
+            self.active.add(id(value))
+            items = []
+            self.bytes += len(value) + 2
+            for item in value:
+                if self.nodes >= 2048 or self.bytes >= MAX_EVIDENCE_BYTES:
+                    self.omissions.add("budget_exceeded")
+                    break
+                child = self.copy(item, shape[0], depth + 1)
+                if child is not _OMIT:
+                    items.append(child)
+            self.active.remove(id(value))
+            return items
+        if value is None and shape in {"optional_int", "optional_text"}:
+            self.bytes += 4
+            return None
+        if shape == "bool" and type(value) is bool:
+            self.bytes += 5
+            return value
+        if shape in {"int", "optional_int"} and type(value) is int:
+            if not -(2**63) <= value < 2**63:
+                self.omissions.add("budget_exceeded")
+                return _OMIT
+            self.bytes += 21
+            return value
+        if shape in {"text", "optional_text"} and type(value) is str:
+            if len(value) > 4096:
+                self.omissions.add("budget_exceeded")
+                return _OMIT
+            encoded = json.dumps(value, ensure_ascii=True)
+            if self.bytes + len(encoded) > MAX_EVIDENCE_BYTES:
+                self.omissions.add("budget_exceeded")
+                return _OMIT
+            self.bytes += len(encoded)
+            return value
+        self.omissions.add("wrong_type")
+        return _OMIT
+
+
+def capture_proposal_failure(
+    error: ProposalError,
+    stage: str,
+    proposal: Any,
+    targets: list[int],
+    allowed_evidence: set[str],
+) -> None:
+    """Attach projected application data only, never transport/provider envelopes."""
+    stage = stage if type(stage) is str and stage in _STAGES else "validation"
+    error.diagnostic_stage = stage
+    projection = _Projection()
+    shape = _SHAPES.get(stage)
+    candidate = projection.copy(proposal, shape) if shape else _OMIT
+    safe_targets = (
+        list(targets)
+        if type(targets) is list
+        and len(targets) <= 100
+        and all(type(n) is int and 0 < n < 2**63 for n in targets)
+        else []
+    )
+    safe_evidence = (
+        sorted(allowed_evidence)
+        if type(allowed_evidence) is set
+        and len(allowed_evidence) <= 100
+        and all(
+            type(s) is str
+            and len(s) <= 28
+            and re.fullmatch(r"(?:issue|comment|event):[0-9]{1,20}", s)
+            for s in allowed_evidence
+        )
+        else []
+    )
+    envelope: dict[str, Any] = {
+        "version": 1,
+        "untrusted": True,
+        **proposal_diagnostics(error),
+        "targets": safe_targets,
+        "available_evidence": safe_evidence,
+        "omissions": sorted(projection.omissions),
+    }
+    if not safe_targets or not safe_evidence:
+        envelope["omissions"].append("context_budget_exceeded")
+    if candidate is not _OMIT:
+        envelope["proposal"] = candidate
+    else:
+        envelope["omissions"].append("proposal_omitted")
+    encoded = json.dumps(envelope, ensure_ascii=True, separators=(",", ":")).encode()
+    if len(encoded) > MAX_EVIDENCE_BYTES:
+        envelope = {
+            "version": 1,
+            "untrusted": True,
+            **proposal_diagnostics(error),
+            "omissions": ["budget_exceeded"],
+        }
+        encoded = json.dumps(envelope, separators=(",", ":")).encode()
+    error.__dict__["failure_evidence"] = encoded
+
+
+def proposal_failure_evidence(error: ProposalError) -> bytes | None:
+    """Revalidate attached evidence before persistence, including mutated metadata."""
+    raw = error.__dict__.get("failure_evidence")
+    if type(raw) is not bytes or not 0 < len(raw) <= MAX_EVIDENCE_BYTES:
+        return None
+    try:
+        envelope = json.loads(raw)
+    except (ValueError, UnicodeError, RecursionError):
+        return None
+    if (
+        type(envelope) is not dict
+        or set(envelope)
+        - {
+            "version",
+            "untrusted",
+            "error_code",
+            "error_stage",
+            "targets",
+            "available_evidence",
+            "omissions",
+            "proposal",
+        }
+        or type(envelope.get("version")) is not int
+        or envelope["version"] != 1
+        or envelope.get("untrusted") is not True
+        or any(
+            envelope.get(key) != value
+            for key, value in proposal_diagnostics(error).items()
+        )
+    ):
+        return None
+    targets = envelope.get("targets", [])
+    identifiers = envelope.get("available_evidence", [])
+    omissions = envelope.get("omissions")
+    if (
+        type(targets) is not list
+        or len(targets) > 100
+        or any(type(n) is not int or not 0 < n < 2**63 for n in targets)
+        or type(identifiers) is not list
+        or len(identifiers) > 100
+        or any(
+            type(s) is not str
+            or len(s) > 28
+            or not re.fullmatch(r"(?:issue|comment|event):[0-9]{1,20}", s)
+            for s in identifiers
+        )
+        or type(omissions) is not list
+        or len(omissions) > 5
+        or any(
+            type(s) is not str
+            or s
+            not in {
+                "wrong_type",
+                "unknown_fields",
+                "budget_exceeded",
+                "context_budget_exceeded",
+                "proposal_omitted",
+            }
+            for s in omissions
+        )
+    ):
+        return None
+    if "proposal" in envelope:
+        projection = _Projection()
+        shape = _SHAPES.get(envelope["error_stage"])
+        candidate = projection.copy(envelope["proposal"], shape) if shape else _OMIT
+        if candidate is _OMIT or projection.omissions:
+            return None
+        envelope["proposal"] = candidate
+    clean = json.dumps(envelope, ensure_ascii=True, separators=(",", ":")).encode()
+    return clean if len(clean) <= MAX_EVIDENCE_BYTES else None
 
 
 def _object(value: Any, keys: set[str]) -> dict[str, Any]:
