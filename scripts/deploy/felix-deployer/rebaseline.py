@@ -217,11 +217,12 @@ def read_token(token_path: pathlib.Path | None = None) -> _TokenDict | None:
         return None
 
 
-def write_token(token: _TokenDict, token_path: pathlib.Path | None = None) -> None:
+def write_token(token: _TokenDict, token_path: pathlib.Path | None = None) -> bool:
     """Atomically write *token* to *token_path* (``.tmp`` + ``os.replace``).
 
     Creates the parent directory if needed.  On OS failure the error is
-    logged and swallowed so the tick continues.
+    logged and swallowed so the tick continues.  Returns ``True`` when the
+    token is durable (callers that must fail closed check it, F8).
     """
     path = token_path if token_path is not None else DEFAULT_TOKEN_PATH
     try:
@@ -229,8 +230,10 @@ def write_token(token: _TokenDict, token_path: pathlib.Path | None = None) -> No
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(token, indent=2, default=str), encoding="utf-8")
         os.replace(tmp, path)
+        return True
     except OSError as exc:
         _log.error("rebaseline: failed to write token to %s: %s", path, exc)
+        return False
 
 
 def clear_token(token_path: pathlib.Path | None = None) -> None:
@@ -1141,6 +1144,20 @@ def _close_episode(token: _TokenDict) -> None:
     token.pop(FIELD_EPISODE_UNEXPECTED, None)
 
 
+def _clamp_future(since: str, now_iso: str) -> str:
+    """Clamp an episode start more than one window in the future to *now*.
+
+    Such a start would hold the drift indefinitely.  Clamping only ever moves
+    t0 EARLIER, so it can never delay the alert (security invariant, NFR-001).
+    Used by the conclusive and the inconclusive path alike (F8).
+    """
+    if _episode_elapsed(since, now_iso) < -CONFIRM_WINDOW_SECONDS:
+        _log.warning("rebaseline.reconcile: episode start %s is in the future — "
+                     "clamped to %s", since, now_iso)
+        return now_iso
+    return since
+
+
 def _mark_alerted(token: _TokenDict) -> None:
     """The open episode escalated (F7): drop provenance, mark the episode."""
     token.pop(FIELD_EPISODE_PROVENANCE, None)
@@ -1159,14 +1176,7 @@ def _unexpected(
     if episode is None:
         since, members = ctx.now_iso, sorted(unexpected)
     else:
-        since, members = episode[0], sorted(set(episode[1]) | unexpected)
-        if _episode_elapsed(since, ctx.now_iso) < -CONFIRM_WINDOW_SECONDS:
-            # A start more than one window in the future would hold the drift
-            # indefinitely.  Clamp it to now: that only ever moves t0 EARLIER,
-            # so it can never delay the alert (security invariant, NFR-001).
-            _log.warning("rebaseline.reconcile: episode start %s is in the future — "
-                         "clamped to %s", since, ctx.now_iso)
-            since = ctx.now_iso
+        since, members = _clamp_future(episode[0], ctx.now_iso), sorted(set(episode[1]) | unexpected)
     pinned = _read_pins(token)
     token[FIELD_EPISODE_SINCE] = since
     token[FIELD_EPISODE_UNEXPECTED] = members
@@ -1184,14 +1194,19 @@ def _unexpected(
     }
     if _episode_elapsed(since, ctx.now_iso) < CONFIRM_WINDOW_SECONDS:
         _queue_awaiting(token, ctx.paths)
-        write_token(token, ctx.token_path)
-        _log.warning(
-            "rebaseline.reconcile: unexpected_held U=%s since %s",
-            sorted(unexpected), since,
-        )
-        result = {"outcome": OUTCOME_UNEXPECTED_HELD, **result, "stamp_targets": []}
-        result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
-        return result
+        if write_token(token, ctx.token_path):
+            _log.warning(
+                "rebaseline.reconcile: unexpected_held U=%s since %s",
+                sorted(unexpected), since,
+            )
+            result = {"outcome": OUTCOME_UNEXPECTED_HELD, **result, "stamp_targets": []}
+            result.update(_maybe_stale(token, ctx.token_path, ctx.now_iso, ctx.max_age_seconds))
+            return result
+        # F8 (#1164 post-merge): the episode is not durable, so every tick
+        # would reopen it at now and hold forever.  Fail closed: alert.
+        _log.error("rebaseline.reconcile: episode could not be persisted — fail closed: "
+                   "unexpected_drift U=%s", sorted(unexpected))
+        result["token_write_failed"] = True
 
     _log.warning(
         "rebaseline.reconcile: unexpected_drift D=%s E=%s U=%s (episode since %s)",
@@ -1207,6 +1222,11 @@ def _unexpected(
 def _inconclusive(token: _TokenDict, ctx: _ReconcileCtx) -> dict[str, Any]:
     """Inconclusive audit: queue, leave the episode, fail closed (C2.1, rev 3)."""
     episode = _open_episode(token)
+    if episode is not None:
+        clamped = _clamp_future(episode[0], ctx.now_iso)
+        if clamped != episode[0]:
+            token[FIELD_EPISODE_SINCE] = clamped
+            episode = (clamped, episode[1])
     if episode is not None and _episode_elapsed(episode[0], ctx.now_iso) >= CONFIRM_WINDOW_SECONDS:
         since, members = episode
         expected = set(_valid_str_list(token.get("expected_baselines", []),

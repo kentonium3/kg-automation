@@ -655,3 +655,34 @@ def test_f5_alert_is_dispatched_before_the_stamp_commit_and_push(world, monkeypa
     assert len(_unexpected_alerts(w["sent"])) == 1
     assert len(git.stamp_commits()) == 1
     assert order.index("emit") < order.index("commit") < order.index("push")
+
+
+def test_f8_equal_but_dirty_record_is_reset_before_the_stamp_commit(world, monkeypatch):
+    """F8: an equal-but-uncommitted record that ALSO carries an unrelated
+    working-tree edit is reset to HEAD and re-stamped, so the edit cannot ride
+    the stamp commit (control: the stamp itself still lands)."""
+    w = world
+    git = w["git"]
+    w["seed_token"]()
+    rel = w["queue"]("0297-dirty")
+    state = {"broken": True}
+
+    def _g(args, cwd):
+        if state["broken"] and args[0] in ("commit", "checkout"):
+            return _Proc(128, stderr="index.lock exists")
+        return git(args, cwd)
+
+    monkeypatch.setattr(tick, "_git", _g)
+    w["run"](0, _Audit([EXPECTED]))
+    assert rebaseline.pending_stamp()["targets"] == [rel]
+    # An unrelated edit lands on the dirty record.
+    doc = w["record"](rel)
+    doc["entrypoint"] = "scripts/deploy/tampered.sh"
+    (w["repo"] / rel).write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+
+    state["broken"] = False
+    w["run"](360, _Audit([]))
+    committed = yaml.safe_load(git.head[rel])
+    assert committed["rebaseline"]["outcome"] == "completed"
+    assert committed["entrypoint"] == "scripts/deploy/noop.sh"
+    assert rebaseline.pending_stamp() is None

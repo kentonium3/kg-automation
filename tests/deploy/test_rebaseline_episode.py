@@ -795,3 +795,42 @@ def test_f8_control_inside_14_minutes_still_holds(clock, paths):
     _seed(paths, [])
     outcomes = _run_series(clock, paths, [(0, {X}), (13.9, {X})])
     assert outcomes == ["unexpected_held", "unexpected_held"]
+
+
+def test_f8_token_write_failure_fails_closed(clock, paths, monkeypatch):
+    """F8: if the episode cannot be persisted, every tick would reopen it at
+    now and hold forever; fail closed to unexpected_drift instead."""
+    _seed(paths, [])
+    clock.at(0)
+    real_replace = rbl.os.replace
+    token_path = paths["token"]
+
+    def _replace(src, dst):
+        if pathlib.Path(dst) == token_path:
+            raise OSError(28, "No space left on device")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(rbl.os, "replace", _replace)
+    r = _reconcile(paths, _Audit({X}))
+    assert r["outcome"] == rbl.OUTCOME_UNEXPECTED_DRIFT
+    assert r["alert_key"] == f"unexpected_drift:{X}"
+    assert r.get("token_write_failed") is True
+    # Control: the same tick with a working token write holds.
+    monkeypatch.setattr(rbl.os, "replace", real_replace)
+    assert _reconcile(paths, _Audit({X}))["outcome"] == rbl.OUTCOME_UNEXPECTED_HELD
+
+
+def test_f8_inconclusive_clamps_a_far_future_episode_start(clock, paths):
+    """F8: the inconclusive path clamps a start more than one window ahead,
+    as the conclusive path does, so fail-closed still fires."""
+    _seed(paths, [], episode_since_utc=_iso(24 * 60), episode_unexpected=[X],
+          pinned_unexpected=[X])
+    outcomes = _run_series(clock, paths, [(0, None), (6, None), (12, None), (18, None)])
+    assert outcomes == ["inconclusive"] * 3 + ["unexpected_drift"]
+
+
+def test_f8_inconclusive_control_small_skew_keeps_start(clock, paths):
+    _seed(paths, [], episode_since_utc=_iso(5), episode_unexpected=[X], pinned_unexpected=[X])
+    clock.at(0)
+    assert _reconcile(paths, _Audit(None))["outcome"] == "inconclusive"
+    assert rbl.read_token(paths["token"])["episode_since_utc"] == _iso(5)

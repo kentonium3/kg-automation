@@ -1000,15 +1000,18 @@ def _repo_relative(path: str, repo_root: pathlib.Path) -> str:
         return str(path)
 
 
-def _is_committed_clean(repo_root: pathlib.Path, rel: str) -> bool:
-    """True only when *rel* is tracked and its working copy matches HEAD.
+def _porcelain(repo_root: pathlib.Path, rel: str) -> str | None:
+    """``git status --porcelain -- <rel>``, stripped; ``None`` on git failure.
 
-    Uses ``git status --porcelain`` (not ``diff HEAD``, which is silent for an
-    untracked path).  Any git failure counts as NOT clean, so the record goes
+    ``""`` means tracked and matching HEAD; ``"?? …"`` untracked; anything
+    else modified.  Uses status (not ``diff HEAD``, which is silent for an
+    untracked path).  A git failure is never read as clean, so the record goes
     through the stamp commit rather than being acked unverified.
     """
     res = _git(["status", "--porcelain", "--", rel], cwd=repo_root)
-    return res.returncode == 0 and not (res.stdout or "").strip()
+    if res.returncode != 0:
+        return None
+    return (res.stdout or "").strip()
 
 
 def _stamp_pending_records(
@@ -1022,7 +1025,9 @@ def _stamp_pending_records(
     record: a ``rebaseline:`` block already equal to its target annotation AND
     clean against HEAD is idempotent replay (a crash between commit and ack)
     and is acknowledged with no write; an equal block that is NOT committed is
-    not rewritten but joins the stamp commit; a record whose file is gone can never be stamped and is
+    reset to HEAD and re-stamped (F8: no unrelated edit rides the commit), or
+    joins the commit as is when the record is untracked; a record whose file
+    is gone can never be stamped and is
     acknowledged with a log entry rather than retried forever; anything else
     goes through ``applied.stamp_rebaseline``.  The written records land in ONE
     commit whose SHA is appended to *own_commit_shas* (C4).  Only records that
@@ -1048,14 +1053,26 @@ def _stamp_pending_records(
         except Exception:  # noqa: BLE001 - unreadable: let stamp_rebaseline report it
             current = None
         if isinstance(current, dict) and current.get("rebaseline") == annotation:
-            if _is_committed_clean(repo_root, rel):
+            porcelain = _porcelain(repo_root, rel)
+            if porcelain == "":
                 already.append(rel)  # replay: the equal block is committed
-            else:
-                # Equal but uncommitted (a commit AND its restore failed, or a
-                # kill before the commit): no rewrite, but it must ride the
-                # stamp commit before it can be acked (review cycle 1, #1164).
+                continue
+            if porcelain is not None and porcelain.startswith("??"):
+                # Untracked: the record's own commit never landed; the whole
+                # file is the change, so it rides the stamp commit as is.
                 written.append(rel)
-            continue
+                continue
+            # Equal but uncommitted (a commit AND its restore failed, or a kill
+            # before the commit).  Reset to HEAD and re-stamp, so an unrelated
+            # working-tree edit cannot ride the stamp commit (F8, #1164
+            # post-merge; review cycle 1).  A failed reset leaves it pending.
+            reset = _git(["checkout", "HEAD", "--", rel], cwd=repo_root)
+            if reset.returncode != 0:
+                _log(log_path, {"event": "rebaseline_record_stamp_error", "path": rel,
+                                "reason": f"reset before re-stamp failed: {(reset.stderr or '')[:200]}"})
+                continue
+            _log(log_path, {"event": "rebaseline_record_reset", "path": rel,
+                            "reason": "equal stamp uncommitted; reset to HEAD and re-stamped"})
         res = _applied.stamp_rebaseline(path, annotation)
         if res.ok:
             written.append(rel)
