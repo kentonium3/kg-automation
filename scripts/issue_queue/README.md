@@ -190,7 +190,9 @@ group-or-retained-other-parent outcome, and actual new-parent
 title/body/labels/type. Sorting, usage, timestamps, progress/provenance and
 nonoperative receipt explanation do not change it. A changed new-parent title or
 body does. Own completed attachment prefixes and authenticated lost-parent discovery
-preserve that intended outcome; an external parent change does not. This approves
+preserve that intended outcome. Unparented and already-at-destination states share
+the same intended outcome, regardless of who established that matching destination.
+A different retained-parent ID or group-versus-retained outcome changes the digest. This approves
 administrative effects, not exact-copy explanatory comments.
 Duplicate links appear in source bot receipts; no reciprocal target comment is
 promised. Independent stale-state, hold, permission, provenance and reconciliation

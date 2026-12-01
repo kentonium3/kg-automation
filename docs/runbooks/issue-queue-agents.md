@@ -119,8 +119,10 @@ all writes with the current digest and `actions_digest_mismatch: true`. A fresh
 independent preview does not approve newly inferred effects without this guard.
 Explainable bot prose can vary; actual new-parent content and each member's reserved
 group-or-retained-other-parent outcome are digest-bound. Own partial attachments and
-authenticated lost-parent discovery preserve the original intended outcome; changed
-external parent ownership requires a fresh reviewed action set.
+authenticated lost-parent discovery preserve the original intended outcome.
+Unparented/already-at-destination states share that outcome regardless of who
+established the matching destination. A different retained-parent identity or
+group-versus-retained outcome requires a fresh reviewed action set.
 
 Classification capacity is `min(max_targets, max_calls // 2)` and rotation uses that
 stride; grouping keeps `max_targets`. Preserve original snapshots for pending

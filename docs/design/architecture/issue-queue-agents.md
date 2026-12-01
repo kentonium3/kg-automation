@@ -52,7 +52,9 @@ those same rows. Effects include protected effective priority, managed metadata,
 duplicate targets, group members/resolved parent, each member's intended group-or-
 retained-other-parent outcome, and actual new-parent content. Own completed attachment
 prefixes and authenticated creation discovery normalize to the same intended group
-relationship; external parent changes alter or invalidate the prepared effects.
+relationship. Unparented/already-at-destination states normalize regardless of who
+established that destination; a different retained-parent identity or group-versus-
+retained outcome changes the digest or invalidates the prepared effects.
 Explanatory receipt prose, usage/time/provenance/progress are excluded. New-parent
 title/body/labels/type remain bound. Mismatch exposes only current digest, a fixed
 boolean and numeric usage and makes zero writes. A matching guard preserves all
