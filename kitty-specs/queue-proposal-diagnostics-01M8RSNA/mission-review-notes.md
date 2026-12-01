@@ -1,4 +1,4 @@
-# Mission130 review notes
+# Mission 130 review notes
 
 Mission: `queue-proposal-diagnostics-01M8RSNA`. Date:2026-12-01.
 Local integration branch: `codex/queue-proposal-diagnostics`.
@@ -17,17 +17,17 @@ at `/tmp/queue-proposal-complete-review.log`.
 
 ## Gate results
 
-- Full offline issue-queue suite:296passed, including33 new controls. Red evidence:
- 16 controls failed before source changes. Independent native WP reviewer reran
- all33 new controls successfully and approved. See wp-review.md.
-- Ruff passed; strict mypy passed across12source/testfiles. No validator predicates,
+- Full offline issue-queue suite: 296 passed, including 33 new controls. Red evidence:
+  16 controls failed before source changes. Independent native WP reviewer reran
+  all 33 new controls successfully and approved. See wp-review.md.
+- Ruff passed; strict mypy passed across 12 source/test files. No validator predicates,
  credentials, identity scopes, permissions or issue-write authority changed.
 - Documentation validation, strict architecture validation (0findings), generated
- standards freshness, workflow YAML/architecture JSON parsing and whitespace checks passed.
-- All5 FR acceptance verdicts recorded through CLI; acceptance passed with no
- warnings/blockers. Consolidation assigned mission130 and completed all WP state.
-- Canonical post-merge review:pass,0findings; all WPs done,0unreferenced public
- symbols,0unjustified BLE001 suppressions, issue matrix not applicable (no gating
+  standards freshness, workflow YAML/architecture JSON parsing and whitespace checks passed.
+- All 5 FR acceptance verdicts recorded through CLI; acceptance passed with no
+  warnings/blockers. Consolidation assigned mission 130 and completed all WP state.
+- Canonical post-merge review: pass, 0 findings; all WPs done, 0 unreferenced public
+  symbols, 0 unjustified BLE001 suppressions, issue matrix not applicable (no gating
  issue references). See generated mission-review-report.md. Its advisory about
  pytest absent from the Spec Kitty tool interpreter does not represent a test run;
  explicit tests used the existing queue-agent venv. No installation changed.
@@ -54,13 +54,13 @@ usage. The exact cause of the original pilot rejection remains unknown.
 ## Retrospective Reminder
 
 Runtime authored retrospective.yaml at consolidation terminus. Verified it exists:
-2helpful findings,0gaps/proposals. `spec-kitty retrospect summary` completed and
+2 helpful findings, 0 gaps/proposals. `spec-kitty retrospect summary` completed and
 `spec-kitty agent retrospect synthesize --mission queue-proposal-diagnostics-01M8RSNA`
-dry-run planned0applications. No staged proposals were applied.
+dry-run planned 0 applications. No staged proposals were applied.
 
 ## Handoff
 
 Parent owns reviewed remote publication, immutable caller/provider claim pin update
 and one bounded preview retry. This child performed no remote push/PR/merge, issue
-mutation, paid provider request or live workflow dispatch. Tracking issue1158 stays
+mutation, paid provider request or live workflow dispatch. Tracking issue 1158 stays
 open for those hosted gates. Preserve public-artifact readership boundaries.
