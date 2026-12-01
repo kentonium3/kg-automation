@@ -125,8 +125,10 @@ audited surface. **No operator action is needed on the happy path.**
    Vikunja cutover's paused crons, briefly drifts a baseline the deploy did
    not declare. The window lets that drift clear on its own:
 
-   - It lasts **15 minutes from the first unexpected observation**
-     (`CONFIRM_WINDOW_SECONDS = 900`). Inside it, reconcile returns
+   - It lasts **about 15 minutes (a 14-minute window) from the first
+     unexpected observation** (`CONFIRM_WINDOW_SECONDS = 840`). At the
+     5-minute deploy timer the alert lands at about 15-18 minutes, inside
+     the 20-minute ceiling. Inside the window, reconcile returns
      `unexpected_held`: no alert, no reset.
    - It is **one episode**. A change in which baselines are unexpected
      (alternating, growing, or a new deploy folding in) **never restarts**
@@ -177,10 +179,10 @@ and `held_since_utc`.
 | `pending_set` | Audited surface observed; pending token written; awaiting drift confirmation. |
 | `completed` | Expected drift confirmed; baselines regenerated and verified healthy. |
 | `cleared_clean` | Pending token cleared because the audit was clean (no drift to confirm). |
-| `unexpected_held` | Drift beyond the expected set, held inside the 15-minute confirmation window; no alert, no reset; records queued, not stamped. |
+| `unexpected_held` | Drift beyond the expected set, held inside the confirmation window (about 15 minutes; a 14-minute window); no alert, no reset; records queued, not stamped. |
 | `pending_clean` | No drift yet and the token is inside its grace window; records queued, not stamped. |
 | `inconclusive` | The read-only audit could not decide; the episode is unchanged and records are queued. After the confirmation window it fails closed to `unexpected_drift`. |
-| `unexpected_drift` | Drift beyond the expected set persisted for at least 15 minutes (or the audit was inconclusive after the window); operator alert emitted once per unexpected set; baselines left intact. |
+| `unexpected_drift` | Drift beyond the expected set persisted for about 15 minutes (the 14-minute window; or the audit was inconclusive after the window); operator alert emitted once per unexpected set; baselines left intact. |
 | `failed` | Rebaseline attempted but verification failed (count mismatch or audit not clear); operator alert emitted; applied code left in place. |
 | `stale` | Pending token exceeded max age without drift confirmation; operator alert emitted. |
 
@@ -191,7 +193,7 @@ felix-deployer emits exactly one ntfy alert per event:
 | Topic suffix | Trigger |
 |---|---|
 | `rebaseline_failed` | Regeneration failed or baseline-count mismatch after a rebaseline attempt. |
-| `rebaseline_unexpected_drift` | Drift beyond the expected baseline set **persisted for at least 15 minutes** (the confirmation window). `unexpected_held` sends nothing. |
+| `rebaseline_unexpected_drift` | Drift beyond the expected baseline set **persisted for about 15 minutes** (the 14-minute confirmation window). `unexpected_held` sends nothing. |
 | `rebaseline_stale` | Pending token aged out without drift confirmation. |
 
 ### When a human is still involved
@@ -202,7 +204,7 @@ felix-deployer emits exactly one ntfy alert per event:
   manual procedure below).
 
 - **Unexpected drift** — if the `unexpected_drift` alert fires, the
-  unexpected drift has persisted for at least 15 minutes. Do not
+  unexpected drift has persisted for about 15 minutes (14-minute window). Do not
   auto-reset; investigate. Inspect the alert and the audit log to
   determine whether the drift is a security event or a misconfiguration
   before deciding whether to reset.

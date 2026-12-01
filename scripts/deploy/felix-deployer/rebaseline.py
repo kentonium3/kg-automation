@@ -95,9 +95,11 @@ GRACE_SECONDS: int = 330
 # Episode confirmation window (seconds) — #1164, contract v2 delta C2.  An
 # unexpected drift is held (``unexpected_held``, no alert) until the episode
 # that first observed it has lasted this long; then it escalates to
-# ``unexpected_drift``.  15 min = the first tick at/after 15 min, ~18 min at
-# today's 6-min cadence, inside NFR-001's 20 min.
-CONFIRM_WINDOW_SECONDS: int = 900
+# ``unexpected_drift``.  14 min (#1164 F8): the timer is OnUnitActiveSec=5min,
+# so ticks land every 5-6 min and the third tick after the first observation
+# alerts at about 15-18 min, inside NFR-001's 20 min.  A 900 s window let a
+# tick landing at 899 s slip the alert to ~20 min.
+CONFIRM_WINDOW_SECONDS: int = 840
 
 # Stamp-pending file (#1164, contract v2 delta "Stamp-pending file").  Resolved
 # at CALL time from DEFAULT_STATE_DIR (see ``default_stamp_pending_path``) so a

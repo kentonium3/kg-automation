@@ -38,7 +38,7 @@ if str(_FELIX_DIR) not in sys.path:
     sys.path.insert(0, str(_FELIX_DIR))
 
 ENGINE_MODULE = "rebaseline"
-EXPECTED_WINDOW_SECONDS = 900
+EXPECTED_WINDOW_SECONDS = 840
 EXPECTED_HELD_OUTCOME = "unexpected_held"
 REQUIRED_CALLABLES = ("pending_stamp", "ack_stamp")
 

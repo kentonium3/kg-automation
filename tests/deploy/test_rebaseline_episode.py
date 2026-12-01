@@ -181,7 +181,7 @@ def test_new_names_are_exported():
         "ack_stamp",
     ):
         assert name in rbl.__all__
-    assert rbl.CONFIRM_WINDOW_SECONDS == 900
+    assert rbl.CONFIRM_WINDOW_SECONDS == 840  # 14 min (#1164 F8)
     assert rbl.OUTCOME_UNEXPECTED_HELD == "unexpected_held"
 
 
@@ -780,3 +780,18 @@ def test_f7_control_a_held_episode_that_clears_keeps_provenance(clock, paths):
     r = _reconcile(paths, _Audit({DOCKER}), applied_record_paths=["r/z.yaml"])
     assert r["outcome"] == rbl.OUTCOME_COMPLETED
     assert r["annotation_extra"] == {"held_then_cleared": True, "held_since_utc": _iso(0)}
+
+
+def test_f8_early_jittered_5_minute_ticks_alert_on_the_third_tick(clock, paths):
+    """F8: at a 5-min timer whose ticks land a little early, the third tick
+    after the first observation (~14.7 min) alerts; a 900 s window would slip
+    the alert to the fourth (~19.6 min), at the edge of NFR-001's 20 min."""
+    _seed(paths, [])
+    outcomes = _run_series(clock, paths, [(0, {X}), (4.9, {X}), (9.8, {X}), (14.7, {X})])
+    assert outcomes == ["unexpected_held"] * 3 + ["unexpected_drift"]
+
+
+def test_f8_control_inside_14_minutes_still_holds(clock, paths):
+    _seed(paths, [])
+    outcomes = _run_series(clock, paths, [(0, {X}), (13.9, {X})])
+    assert outcomes == ["unexpected_held", "unexpected_held"]

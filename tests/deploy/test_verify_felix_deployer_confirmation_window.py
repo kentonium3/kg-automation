@@ -72,6 +72,9 @@ def test_apply_fails_when_required_name_missing(
     ("name", "value"),
     [
         ("CONFIRM_WINDOW_SECONDS", 600),
+        # The pre-F8 value: a window of 900 s at a 5-min timer can slip the
+        # alert to ~20 min, so the live engine must carry 840 (#1164 F8).
+        ("CONFIRM_WINDOW_SECONDS", 900),
         ("OUTCOME_UNEXPECTED_HELD", "held"),
         ("pending_stamp", "not-callable"),
         ("ack_stamp", None),
@@ -83,6 +86,12 @@ def test_apply_fails_when_value_wrong(
     monkeypatch.setattr(rebaseline, name, value)
     assert verify.main(["--apply"]) == 1
     assert name in capsys.readouterr().out
+
+
+def test_expected_window_is_14_minutes() -> None:
+    """#1164 F8: 840 s, so the third 5-6-min tick alerts at 15-18 min (NFR-001 <= 20)."""
+    assert verify.EXPECTED_WINDOW_SECONDS == 840
+    assert rebaseline.CONFIRM_WINDOW_SECONDS == verify.EXPECTED_WINDOW_SECONDS
 
 
 def test_apply_fails_when_engine_not_importable(

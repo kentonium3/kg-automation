@@ -770,11 +770,13 @@ final outcome → rebaseline-stamp-pending.json → _tick stamps deploys/applied
 Local state on office2, owned by the rebaseline engine (`rebaseline.py`); the
 tick never writes either file. Drift outside the expected set opens an
 **episode** in the pending token (`episode_since_utc`, `episode_unexpected`)
-and is held as `unexpected_held` for 15 minutes from that first observation.
+and is held as `unexpected_held` for about 15 minutes (a 14-minute window,
+`CONFIRM_WINDOW_SECONDS = 840`) from that first observation.
 The start never moves while the episode is open; only a clean audit closes it.
-Held baselines are recorded in `pinned_unexpected` for the token's life, and
-`expected_drift.py` (the #862 push filter) subtracts them, so a held baseline
-is never push-suppressed.
+Held baselines are recorded in `pinned_unexpected` for the token's life.
+`expected_drift.py` (the #862 push filter) withholds the audit push for the
+open episode's baselines only while the episode is inside the window, and
+never treats a pinned baseline as expected.
 
 Applied records on non-final ticks queue in the token's `awaiting_stamp`. On a
 final outcome the engine merges the targets and their `rebaseline:` block
