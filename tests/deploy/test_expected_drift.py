@@ -328,3 +328,120 @@ def test_malformed_pinned_subtracts_nothing_and_never_raises(tmp_path, monkeypat
     ))
     assert ed.fresh_expected_baselines(now=_NOW) == {
         "docker-containers.txt", "openclaw-cron.txt"}
+
+
+# ---------------------------------------------------------------------------
+# #1164 post-merge F1 — the audit push is withheld for HELD baselines only
+# inside the confirmation window.  felix-deployer's reconcile runs audit.sh
+# every tick; without this, a held openclaw-cron.txt paged during the hold.
+# ---------------------------------------------------------------------------
+
+_CRON_RECORD = [
+    "[ALERT] openclaw-cron.txt changed since baseline: 1c1",
+    "< jobs-before",
+    "> jobs-after",
+]
+
+
+def _held_payload(episode_age_seconds: float, **over):
+    """A token holding openclaw-cron.txt (pinned + open episode); the deploy's
+    own expectation (docker) is old, so only the episode can withhold cron."""
+    payload = {
+        "schema_version": 1,
+        "pending_since_utc": _iso(_NOW - _dt.timedelta(hours=1)),
+        "expected_baselines": ["docker-containers.txt"],
+        "pinned_unexpected": ["openclaw-cron.txt"],
+        "episode_since_utc": _iso(_NOW - _dt.timedelta(seconds=episode_age_seconds)),
+        "episode_unexpected": ["openclaw-cron.txt"],
+    }
+    payload.update(over)
+    return payload
+
+
+def test_window_constant_is_the_engines():
+    import rebaseline  # type: ignore[import-not-found]
+
+    assert ed.confirm_window_seconds() == rebaseline.CONFIRM_WINDOW_SECONDS
+
+
+def test_held_baseline_within_window_is_withheld(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch, _held_payload(60))
+    assert ed.withheld_baselines(now=_NOW) == {"openclaw-cron.txt"}
+    kept = ed.filter_alert_lines(_CRON_RECORD + _IOC_RECORD, ed.withheld_baselines(now=_NOW))
+    assert kept == _IOC_RECORD
+
+
+def test_held_baseline_past_window_is_pushed(tmp_path, monkeypatch):
+    """Control: the same token once the window has passed -> cron is pushed."""
+    import rebaseline  # type: ignore[import-not-found]
+
+    _write_token(tmp_path, monkeypatch, _held_payload(rebaseline.CONFIRM_WINDOW_SECONDS))
+    assert ed.withheld_baselines(now=_NOW) == set()
+    kept = ed.filter_alert_lines(_CRON_RECORD + _IOC_RECORD, ed.withheld_baselines(now=_NOW))
+    assert kept == _CRON_RECORD + _IOC_RECORD
+
+
+@pytest.mark.parametrize("over", [
+    {"episode_since_utc": "not-a-date"},
+    {"episode_since_utc": 7},
+    {"episode_since_utc": "2026-07-23T11:59:00"},  # naive: no timezone
+    {"episode_unexpected": "openclaw-cron.txt"},
+    {"episode_unexpected": []},
+    {"episode_unexpected": ["openclaw-cron.txt", 7]},
+    {"episode_unexpected": None},
+])
+def test_malformed_episode_is_pushed(tmp_path, monkeypatch, over):
+    _write_token(tmp_path, monkeypatch, _held_payload(60, **over))
+    assert ed.withheld_baselines(now=_NOW) == set()
+
+
+def test_future_episode_start_is_pushed(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch, _held_payload(-60))
+    assert ed.withheld_baselines(now=_NOW) == set()
+
+
+def test_pinned_without_open_episode_is_pushed(tmp_path, monkeypatch):
+    """C-001: a pinned baseline whose episode closed is never withheld, even
+    while it is (re)listed as a fresh expectation."""
+    payload = _held_payload(60, expected_baselines=["docker-containers.txt", "openclaw-cron.txt"],
+                            pending_since_utc=_iso(_NOW - _dt.timedelta(seconds=60)))
+    del payload["episode_since_utc"]
+    del payload["episode_unexpected"]
+    _write_token(tmp_path, monkeypatch, payload)
+    assert ed.withheld_baselines(now=_NOW) == {"docker-containers.txt"}
+
+
+def test_withheld_is_union_of_fresh_expected_and_held(tmp_path, monkeypatch):
+    payload = _held_payload(60, pending_since_utc=_iso(_NOW - _dt.timedelta(seconds=60)))
+    _write_token(tmp_path, monkeypatch, payload)
+    assert ed.withheld_baselines(now=_NOW) == {"docker-containers.txt", "openclaw-cron.txt"}
+
+
+def test_filter_alerts_cli_withholds_held_baseline(tmp_path):
+    """The real audit entry point: --filter-alerts drops a held baseline's record."""
+    real_now = _dt.datetime.now(tz=_dt.UTC)
+    token = tmp_path / "rebaseline-pending.json"
+    payload = {
+        "pending_since_utc": _iso(real_now - _dt.timedelta(hours=1)),
+        "expected_baselines": ["docker-containers.txt"],
+        "pinned_unexpected": ["openclaw-cron.txt"],
+        "episode_since_utc": _iso(real_now - _dt.timedelta(seconds=60)),
+        "episode_unexpected": ["openclaw-cron.txt"],
+    }
+    env = {**__import__("os").environ, "EXPECTED_DRIFT_TOKEN_PATH": str(token)}
+    stdin = "\n".join(_CRON_RECORD + _IOC_RECORD) + "\n"
+
+    token.write_text(json.dumps(payload), encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(HELPER_PATH), "--filter-alerts"],
+                          input=stdin, capture_output=True, text=True, env=env, check=False)
+    assert proc.returncode == 0
+    assert "openclaw-cron.txt" not in proc.stdout
+    assert "IOC: /tmp/pglog" in proc.stdout
+
+    # Control: the same episode past the window is pushed.
+    payload["episode_since_utc"] = _iso(real_now - _dt.timedelta(hours=1))
+    token.write_text(json.dumps(payload), encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(HELPER_PATH), "--filter-alerts"],
+                          input=stdin, capture_output=True, text=True, env=env, check=False)
+    assert proc.returncode == 0
+    assert "openclaw-cron.txt changed since baseline" in proc.stdout

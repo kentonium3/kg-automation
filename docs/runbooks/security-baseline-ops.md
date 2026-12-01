@@ -136,10 +136,14 @@ audited surface. **No operator action is needed on the happy path.**
      `failed`).
    - It **fails closed**. An inconclusive audit after the window has ended
      still alerts, on the last known unexpected set.
+   - The security audit's own push is **withheld for held baselines only
+     inside the window**. The deployer's reconcile runs `audit.sh` every
+     tick; `expected_drift.py` withholds the push for the open episode's
+     baselines until the window ends, then lets them page.
    - Every baseline held as unexpected is **pinned** for the life of the
      pending token. A later deploy that declares it in `expected_baselines`
-     does not make it expected, and the #862 push suppression never hides
-     it.
+     does not make it expected, and once its episode has closed or its
+     window has passed the #862 push suppression never hides it.
 
 3. If the pending token ages past the configured max age and no drift is
    ever confirmed, the deployer emits an ntfy alert

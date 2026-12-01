@@ -16,12 +16,16 @@ Design (see kitty-specs/drift-alert-rebaseline-suppression-01KY7GZZ/):
   deliberately NOT felix-deployer's 24 h ``MAX_AGE_SECONDS`` stale threshold. A
   lingering or maliciously planted token must never mute the security push for a day
   (post-plan Codex F3). In practice the token clears within ~10 s.
+- **Held baselines (#1164)**: a baseline the rebaseline engine is holding in an
+  open episode is withheld from the push only while the episode is inside
+  ``rebaseline.CONFIRM_WINDOW_SECONDS``; after that it pages.  A pinned
+  baseline with no open episode is never withheld (C-001).
 - **Fail-safe by construction**: ANY error (import failure, missing/malformed token,
   unparseable timestamp, future timestamp) yields an EMPTY set and exit 0, so the
   audit pages exactly as it does today (FR-004/FR-005/NFR-002/NFR-003).
 
 Usage:
-    expected_drift.py --list            # print fresh expected baseline names, one per line
+    expected_drift.py --list            # print withheld baseline names, one per line
     expected_drift.py --filter-alerts   # read an audit alert file on stdin, write to stdout
                                         # only the alert records to PUSH (expected-baseline
                                         # drift records — header AND their multi-line diff
@@ -63,6 +67,68 @@ def _override_token_path() -> pathlib.Path | None:
     return pathlib.Path(override) if override else None
 
 
+def _import_rebaseline():  # noqa: ANN202 - returns the sibling module
+    """Import the sibling engine; raises on failure (callers fail safe)."""
+    # A sibling of rebaseline.py: its own dir on sys.path[0] resolves the import
+    # when run as a script; insert defensively for the imported-in-tests case.
+    here = str(pathlib.Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import rebaseline  # type: ignore[import-not-found]
+
+    return rebaseline
+
+
+def confirm_window_seconds() -> int:
+    """The engine's episode confirmation window (single source: rebaseline.py)."""
+    return int(_import_rebaseline().CONFIRM_WINDOW_SECONDS)
+
+
+def held_episode_baselines(now: _dt.datetime | None = None) -> set[str]:
+    """Baselines the engine is HOLDING inside its confirmation window (#1164 F1).
+
+    felix-deployer's reconcile runs ``audit.sh`` every tick, and the audit
+    pushes every record this helper does not withhold — so a held baseline
+    would page during the very hold meant to absorb it.  Returns
+    ``episode_unexpected`` iff an episode is open AND
+    ``0 <= now - episode_since_utc < CONFIRM_WINDOW_SECONDS``; once the window
+    has passed the held baselines are pushed (the engine alerts at the same
+    point).  Fail-safe: absent/malformed fields, a naive or future start, or
+    any error withhold nothing extra.  Never raises.
+    """
+    try:
+        rebaseline = _import_rebaseline()
+        token = rebaseline.read_token(_override_token_path())
+        if not isinstance(token, dict):
+            return set()
+        members = token.get("episode_unexpected")
+        since = token.get("episode_since_utc")
+        if not (isinstance(members, list) and members
+                and all(isinstance(m, str) and m for m in members)):
+            return set()
+        if not isinstance(since, str) or not since:
+            return set()
+        since_dt = _dt.datetime.fromisoformat(since)
+        if since_dt.tzinfo is None:
+            return set()
+        now_dt = now if now is not None else _dt.datetime.now(tz=_dt.UTC)
+        elapsed = (now_dt - since_dt).total_seconds()
+        if 0 <= elapsed < int(rebaseline.CONFIRM_WINDOW_SECONDS):
+            return set(members)
+        return set()
+    except Exception:  # noqa: BLE001 - fail-safe: withhold nothing extra (push)
+        return set()
+
+
+def withheld_baselines(now: _dt.datetime | None = None) -> set[str]:
+    """The baselines whose drift records the audit push withholds.
+
+    ``(fresh expected - pinned) | (episode_unexpected, while inside the
+    confirmation window)``.  Never raises.
+    """
+    return fresh_expected_baselines(now) | held_episode_baselines(now)
+
+
 def fresh_expected_baselines(now: _dt.datetime | None = None) -> set[str]:
     """Return baseline names with fresh, expected in-flight drift.
 
@@ -72,12 +138,7 @@ def fresh_expected_baselines(now: _dt.datetime | None = None) -> set[str]:
     """
     try:
         # Lazy import so an import failure degrades to an empty set (fail-safe).
-        # A sibling of rebaseline.py: its own dir on sys.path[0] resolves the import
-        # when run as a script; insert defensively for the imported-in-tests case.
-        here = str(pathlib.Path(__file__).resolve().parent)
-        if here not in sys.path:
-            sys.path.insert(0, here)
-        import rebaseline  # type: ignore[import-not-found]
+        rebaseline = _import_rebaseline()
 
         token = rebaseline.read_token(_override_token_path())
         if not token:
@@ -188,7 +249,7 @@ def _run_filter_alerts() -> int:
     raw = sys.stdin.read()
     try:
         lines = raw.splitlines()
-        kept = filter_alert_lines(lines, fresh_expected_baselines())
+        kept = filter_alert_lines(lines, withheld_baselines())
         sys.stdout.write("\n".join(kept) + ("\n" if kept else ""))
     except Exception:  # noqa: BLE001 - fail-safe: emit original input, push everything
         sys.stdout.write(raw)
@@ -200,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     if "--filter-alerts" in args:
         return _run_filter_alerts()
     if "--list" in args:
-        for name in sorted(fresh_expected_baselines()):
+        for name in sorted(withheld_baselines()):
             print(name)
     return 0
 

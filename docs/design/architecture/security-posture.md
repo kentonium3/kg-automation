@@ -246,7 +246,15 @@ Invariants that keep this safe:
 - **Fail-safe** — a missing, malformed, stale, or unreadable token (or any helper error)
   suppresses nothing; the audit pages exactly as before.
 - **Scoped to baseline drift** — IOC alerts and unexpected baseline drift always push.
-- **Pinned baselines are never suppressed (#1164)** — a baseline `felix-deployer` holds
-  as unexpected during its 15-minute confirmation window is recorded in the token's
-  `pinned_unexpected`. `expected_drift.py` subtracts those from the suppressible set,
-  so a held baseline still pages even if a later deploy declares it expected.
+- **Held baselines are suppressed only inside the window (#1164)** — a baseline
+  `felix-deployer` holds as unexpected is recorded in the token's open episode
+  (`episode_since_utc`, `episode_unexpected`) and in `pinned_unexpected`.
+  `felix-deployer`'s reconcile runs this same audit every tick, so
+  `expected_drift.py` withholds the push for the episode's baselines **only while the
+  episode is inside the confirmation window** (`CONFIRM_WINDOW_SECONDS`, imported
+  from `rebaseline.py`). Once the window has passed they push, alongside the
+  deployer's own `unexpected_drift` alert. A malformed, future-dated or closed
+  episode withholds nothing.
+- **Pinned baselines are never suppressed as expected (#1164)** — `expected_drift.py`
+  subtracts `pinned_unexpected` from the expected set, so a pinned baseline with no
+  open episode still pages even if a later deploy declares it expected.
