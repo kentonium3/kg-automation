@@ -312,6 +312,14 @@ def _emit(summary: dict[str, Any]) -> None:
             if key in summary
         )
         diagnostics = ""
+        if "actions_digest" in summary:
+            diagnostics = (
+                f"Effective actions digest: `{summary['actions_digest']}`.\n\n"
+            )
+            if summary.get("actions_digest_mismatch") is True:
+                diagnostics += (
+                    "Reviewed effective actions changed; no writes performed.\n\n"
+                )
         if "error_code" in summary:
             diagnostics = (
                 f"Diagnostic: `{summary['error_code']}`; stage: {summary['error_stage']}"
@@ -344,12 +352,46 @@ def _emit(summary: dict[str, Any]) -> None:
             )
 
 
-def _outputs(values: dict[str, bool]) -> None:
+def _outputs(values: dict[str, bool | str]) -> None:
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a", encoding="utf-8") as file:
             for key, value in values.items():
-                file.write(f"{key}={str(value).lower()}\n")
+                file.write(
+                    f"{key}={str(value).lower() if type(value) is bool else value}\n"
+                )
+
+
+def _digest_fields(value: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    digest = value.get("actions_digest")
+    if type(digest) is str and re.fullmatch(r"[a-f0-9]{64}", digest):
+        result["actions_digest"] = digest
+        mismatch = value.get("actions_digest_mismatch")
+        if type(mismatch) is bool:
+            result["actions_digest_mismatch"] = mismatch
+    return result
+
+
+def _expected_digest(value: str) -> str:
+    if value and not re.fullmatch(r"[a-f0-9]{64}", value):
+        raise argparse.ArgumentTypeError(
+            "Expected digest must be 64 lowercase hexadecimal characters"
+        )
+    return value
+
+
+def _issues(value: str) -> list[int]:
+    if (
+        len(value) > 1024
+        or not value.isascii()
+        or not re.fullmatch(r"[ ]*[0-9]+(?:[ ]*,[ ]*[0-9]+)*[ ]*", value)
+    ):
+        raise argparse.ArgumentTypeError("Invalid bounded manual issue list")
+    numbers = [int(item.strip()) for item in value.split(",")]
+    if any(n <= 0 for n in numbers) or len(set(numbers)) != len(numbers):
+        raise argparse.ArgumentTypeError("Invalid bounded manual issue list")
+    return numbers
 
 
 def _positive(value: str) -> int:
@@ -374,7 +416,12 @@ def _parser() -> argparse.ArgumentParser:
     collector.add_argument(
         "--mode", choices=("event", "catchup", "group"), default="catchup"
     )
-    collector.add_argument("--issue", type=_positive)
+    selection = collector.add_mutually_exclusive_group()
+    selection.add_argument("--issue", type=_positive)
+    selection.add_argument("--issues", type=_issues)
+    collector.add_argument(
+        "--expected-actions-digest", type=_expected_digest, default=""
+    )
     collector.add_argument(
         "--runtime-revision", default=os.environ.get("ISSUE_QUEUE_RUNTIME_SHA", "")
     )
@@ -388,6 +435,10 @@ def _parser() -> argparse.ArgumentParser:
         if name == "infer":
             sub.add_argument("--output", required=True)
             sub.add_argument("--failure-output")
+        else:
+            sub.add_argument(
+                "--expected-actions-digest", type=_expected_digest, default=""
+            )
     for command in commands.choices.values():
         command.add_argument("--takeover", action="store_true")
     return parser
@@ -409,6 +460,16 @@ def main(
     }
     failure_destination: Path | None = None
     try:
+        if (
+            (
+                args.command == "collect"
+                and args.issues is not None
+                or getattr(args, "expected_actions_digest", "")
+            )
+            and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        ):
+            raise CLIError("Explicit queue controls require manual workflow dispatch")
         if args.command == "infer" and args.failure_output:
             failure_destination = _failure_destination(
                 args.failure_output, args.snapshot, args.output
@@ -434,7 +495,9 @@ def main(
                         "Hosted queue calls require the current default branch"
                     )
             model = policy["model"]
-            original = collect(github, policy, args.mode, args.issue)
+            original = collect(
+                github, policy, args.mode, args.issue, issue_numbers=args.issues
+            )
             eligible = eligible_snapshot(original, policy, takeover=args.takeover)
             apply_needed = needs_apply(original, policy, takeover=args.takeover)
             inference_needed = bool(eligible["targets"]) and apply_needed
@@ -481,6 +544,7 @@ def main(
                         takeover=args.takeover,
                         actor=actor,
                         provenance=provenance,
+                        expected_actions_digest=args.expected_actions_digest,
                     )
                 )
         result["usage"] = usage
@@ -493,6 +557,9 @@ def main(
         )
         result["new_model_calls"] = usage["calls"] if args.command == "infer" else 0
         result["cost"] = estimate_cost(usage, model)
+        result.update(_digest_fields(result))
+        if "actions_digest" in result:
+            _outputs({"actions_digest": result["actions_digest"]})
         _emit(result)
         return 0
     except (
@@ -524,6 +591,7 @@ def main(
             for flag in ("uncertain_outcome", "preview"):
                 if type(exc.summary.get(flag)) is bool:
                     result[flag] = exc.summary[flag]
+            result.update(_digest_fields(exc.summary))
             usage = _safe_usage(exc.summary.get("usage"))
         elif isinstance(exc, (InferenceError, ProposalError)) and exc.usage is not None:
             usage = _safe_usage(exc.usage)
@@ -552,6 +620,11 @@ def main(
                 except OSError:
                     # Artifact still exists, but no fresh-upload signal was emitted.
                     pass
+        if "actions_digest" in result:
+            try:
+                _outputs({"actions_digest": result["actions_digest"]})
+            except OSError:
+                pass
         _emit(result)
         return 1
 

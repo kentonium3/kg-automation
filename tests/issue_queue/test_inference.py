@@ -18,6 +18,185 @@ from scripts.issue_queue.proposals import (
 from scripts.issue_queue.snapshot import canonical_hash, fingerprint
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_actual_classifier_payload_delivers_configured_type_meanings(
+    explicit: bool,
+) -> None:
+    s = snapshot()
+    s["policy"]["types"] = [
+        "Bug",
+        "Feature",
+        "Documentation",
+        "Research",
+        "RFC",
+        "Debt",
+    ]
+    if explicit:
+        s["policy"]["types"] = ["Bug", "CustomCategory"]
+        s["policy"]["type_definitions"] = {
+            name: f"Repository meaning for {name}." for name in s["policy"]["types"]
+        }
+    s["policy_hash"] = canonical_hash(s["policy"])
+    request = (
+        HTTP([classifier(type="CustomCategory"), organizer()]) if explicit else HTTP()
+    )
+    infer(s, s["policy"], request=request)
+    context = json.loads(
+        next(body for _, url, _, body in request.calls if url.endswith("/v1/messages"))[
+            "messages"
+        ][0]["content"]
+    )
+    assert set(context["type_definitions"]) == set(s["policy"]["types"])
+    if explicit:
+        assert context["type_definitions"] == s["policy"]["type_definitions"]
+    else:
+        meanings = context["type_definitions"]
+        assert "violated" in meanings["Bug"]
+        assert "before choosing" in meanings["Research"]
+        assert "preserv" in meanings["Debt"]
+
+
+def test_unknown_custom_type_is_not_given_an_invented_fallback_meaning() -> None:
+    s = snapshot()
+    s["policy"]["types"] = ["Bug", "CustomCategory"]
+    s["policy_hash"] = canonical_hash(s["policy"])
+    request = HTTP([classifier(abstain=True, type=None, labels=[], evidence=[])])
+    infer(s, s["policy"], request=request)
+    body = next(
+        body for _, url, _, body in request.calls if url.endswith("/v1/messages")
+    )
+    context = json.loads(body["messages"][0]["content"])
+    assert context["types"] == ["Bug", "CustomCategory"]
+    assert set(context["type_definitions"]) == {"Bug"}
+    assert "undefined custom types" in " ".join(body["system"].split())
+
+
+# Relevant public work request from issue84; current fitting tooling/Windows
+# metadata is supplied below. Mocks prove guidance/context delivery, not judgment.
+WINDOWS_MEASUREMENT_REQUEST = (
+    "On the GitHub Windows runner, the slice-6a OI-56 apply-timing population "
+    "couldn't finish its 4,500 store writes within 240 s, roughly 53 ms per "
+    "committed, fsync'd write; the same population takes under a second on Linux. "
+    "OI-56 is specified as a Linux CI measurement. Today the bus server runs on "
+    "Linux, so this is not on a hot path. Measure the per-commit cost on a real "
+    "Windows machine against the runner; check whether bbolt fsync or write-through "
+    "replace dominates; decide whether batching or a no-sync test mode is appropriate "
+    "for tests only. Product durability must not be weakened."
+)
+
+
+@pytest.mark.parametrize(
+    ("work", "existing", "proposed_type", "proposed_labels"),
+    [
+        (
+            WINDOWS_MEASUREMENT_REQUEST,
+            ["area/tooling", "platform/windows"],
+            "Research",
+            ["area/tooling", "platform/windows"],
+        ),
+        (
+            "Documented durable Windows commits lose acknowledged data. Diagnose the violated durability contract before deciding whether refactoring is needed.",
+            ["area/tooling", "platform/windows"],
+            "Bug",
+            ["area/tooling", "platform/windows"],
+        ),
+        (
+            "Extract duplicate test-fixture setup into one helper, preserving intended behavior and existing assertions.",
+            ["area/tooling"],
+            "Debt",
+            ["area/tooling"],
+        ),
+        (
+            "Add program provider routing preferences; this request concerns integration configuration, not operator observability.",
+            ["area/control-suite"],
+            "Feature",
+            ["area/integrations"],
+        ),
+    ],
+)
+def test_actual_payload_delivers_evidence_first_type_and_label_counterexamples(
+    work: str, existing: list[str], proposed_type: str, proposed_labels: list[str]
+) -> None:
+    s = snapshot()
+    p = s["policy"]
+    p["types"] = ["Bug", "Feature", "Documentation", "Research", "RFC", "Debt"]
+    p["labels"].update(
+        {
+            "area/tooling": "Developer tooling, test harness and CI",
+            "platform/windows": "Windows-specific behavior",
+            "area/integrations": "External provider and integration configuration",
+            "area/control-suite": "Operator control-suite and observability",
+        }
+    )
+    p["classifier_labels"] = [
+        "area/tooling",
+        "platform/windows",
+        "area/integrations",
+        "area/control-suite",
+    ]
+    s["policy_hash"] = canonical_hash(p)
+    target = s["targets"][0]
+    target.update(body=work, labels=existing, type="Research")
+    target["fingerprint"] = fingerprint(target, p["bot_login"])
+    request = HTTP(
+        [classifier(type=proposed_type, labels=proposed_labels), organizer()]
+    )
+    result = infer(s, p, request=request)
+    body = next(
+        body for _, url, _, body in request.calls if url.endswith("/v1/messages")
+    )
+    context = json.loads(body["messages"][0]["content"])
+    system = " ".join(body["system"].split())
+    assert context["target"]["body"] == work and context["target"]["labels"] == existing
+    assert set(context["type_definitions"]) == set(p["types"])
+    for rule in (
+        "before choosing a remedy",
+        "behavior-preserving cleanup",
+        "known violated contract",
+        "not a type freeze",
+        "Retain fitting managed labels",
+        "concrete scope evidence",
+        "secondary areas or platform labels",
+        "undefined custom types",
+    ):
+        assert rule in system
+    assert result["decisions"][0]["classifier"]["type"] == proposed_type
+
+
+def test_classification_over_effective_cap_refuses_before_any_authentication() -> None:
+    s = group_snapshot()
+    s["mode"] = "catchup"
+    s["policy"]["limits"].update(max_targets=3, max_calls=4)
+    s["policy_hash"] = canonical_hash(s["policy"])
+    request = HTTP()
+    with pytest.raises(InferenceError) as failed:
+        infer(s, s["policy"], request=request)
+    assert request.calls == []
+    assert failed.value.usage is not None and failed.value.usage["calls"] == 0
+    # Identical target count remains affordable in the one-call grouping mode.
+    s["mode"] = "group"
+    assert (
+        infer(s, s["policy"], request=HTTP([{"groups": [group()]}]))["usage"]["calls"]
+        == 1
+    )
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_insufficient_classification_calls_preserve_disabled_or_empty_zero_cost(
+    empty: bool,
+) -> None:
+    s = snapshot()
+    s["policy"]["limits"]["max_calls"] = 1
+    if empty:
+        s["targets"] = []
+    else:
+        s["policy"]["enabled"] = False
+    s["policy_hash"] = canonical_hash(s["policy"])
+    request = HTTP([])
+    assert infer(s, s["policy"], request=request)["usage"]["calls"] == 0
+    assert request.calls == []
+
+
 def policy() -> dict[str, Any]:
     return {
         "version": 1,
@@ -418,7 +597,7 @@ def test_admin_or_unexpected_token_scope_is_rejected() -> None:
     assert infer(snapshot(), policy(), request=HTTP())["usage"]["calls"] == 2
 
 
-def test_call_budget_checked_before_second_model_call() -> None:
+def test_insufficient_pair_budget_refuses_before_first_model_call() -> None:
     p = policy()
     p["limits"]["max_calls"] = 1
     s = snapshot()
@@ -427,7 +606,7 @@ def test_call_budget_checked_before_second_model_call() -> None:
     api = HTTP()
     with pytest.raises(InferenceError):
         infer(s, p, request=api)
-    assert len([c for c in api.calls if c[1].endswith("/v1/messages")]) == 1
+    assert api.calls == []
 
 
 def test_incomplete_or_held_issue_abstains_without_inference() -> None:

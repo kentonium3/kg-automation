@@ -1,0 +1,46 @@
+{
+  "accept_commit": "8c86008eb568384b72654e9963184c02ba749708",
+  "acceptance_history": [
+    {
+      "accept_commit": "8c86008eb568384b72654e9963184c02ba749708",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T20:38:26.752124+00:00",
+      "accepted_by": "codex",
+      "accepted_from_commit": "b94cd98bfb6295203ea4e597f18cf23c7b185ee9"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T20:38:26.752124+00:00",
+  "accepted_by": "codex",
+  "accepted_from_commit": "b94cd98bfb6295203ea4e597f18cf23c7b185ee9",
+  "baseline_merge_commit": "86d9e0a112af8dda20b2f865cc17d96274b151a2",
+  "create_return_branch": "codex/queue-classification-consistency",
+  "created_at": "2026-12-01T18:52:17.818338+00:00",
+  "flattened": false,
+  "friendly_name": "Consistent queue classification and reviewed actions",
+  "merged_at": "2026-12-01T20:38:50.927729+00:00",
+  "merged_commit": "734cae5b03cea02d01071a23eb57b8961d2399c2",
+  "mid8": "01M8SF6N",
+  "mission_base_sha": "86d9e0a112af8dda20b2f865cc17d96274b151a2",
+  "mission_id": "01M8SF6NFWQN6NTEA0NA1Z425T",
+  "mission_number": 132,
+  "mission_slug": "queue-classification-consistency-01M8SF6N",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A fresh apply classified the same Research request as Debt after an advisory preview chose Research. Deliver trusted taxonomy and evidence-first rules, preserve nondeterminism honestly, bind optional manual review to effective action digests, and support bounded explicit canary/group batches without changing permissions or wider rollout.",
+  "purpose_tldr": "Deliver type meanings, bound queue batches and guard reviewed manual actions before automation",
+  "slug": "queue-classification-consistency-01M8SF6N",
+  "status_phase": "1",
+  "target_branch": "codex/queue-classification-consistency",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

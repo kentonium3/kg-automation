@@ -628,6 +628,210 @@ def pipeline(
     return snapshot, bundle, flags
 
 
+def test_cli_manual_batch_preview_digest_and_mismatch_are_metadata_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = API(2)
+    snapshot, proposal = tmp_path / "snapshot.json", tmp_path / "proposal.json"
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--mode",
+                "catchup",
+                "--issues",
+                "2, 1",
+                "--runtime-revision",
+                "b" * 40,
+                "--output",
+                str(snapshot),
+            ],
+            github_request=api,
+        )
+        == 0
+    )
+    assert [
+        i["number"] for i in json.loads(snapshot.read_text())["snapshot"]["targets"]
+    ] == [2, 1]
+    # Distinct target evidence on the actual inference path.
+    outputs = [
+        out
+        for n in (2, 1)
+        for out in [
+            classifier(evidence=[f"issue:{n}"]),
+            organizer(evidence=[f"issue:{n}"]),
+        ]
+    ]
+    assert (
+        cli.main(
+            ["infer", "--snapshot", str(snapshot), "--output", str(proposal)],
+            inference_request=HTTP(outputs),
+        )
+        == 0
+    )
+    capsys.readouterr()
+    summary, command_output = tmp_path / "summary", tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(command_output))
+    args = ["--snapshot", str(snapshot), "--bundle", str(proposal)]
+    assert cli.main(["preview", *args], github_request=api) == 0
+    digest = json.loads(capsys.readouterr().out)["actions_digest"]
+    assert (
+        len(digest) == 64
+        and digest in summary.read_text()
+        and f"actions_digest={digest}" in command_output.read_text()
+    )
+    altered = json.loads(proposal.read_text())
+    altered["decisions"][-1]["classifier"]["type"] = "Feature"
+    proposal.write_text(json.dumps(altered))
+    assert (
+        cli.main(
+            ["apply", *args, "--expected-actions-digest", digest], github_request=api
+        )
+        == 1
+    )
+    failure = json.loads(capsys.readouterr().out)
+    assert (
+        failure["actions_digest_mismatch"] is True
+        and failure["actions_digest"] != digest
+    )
+    assert not api.writes and failure["new_model_calls"] == 0
+    altered["decisions"][-1]["classifier"]["type"] = "Bug"
+    proposal.write_text(json.dumps(altered))
+    assert (
+        cli.main(
+            ["apply", *args, "--expected-actions-digest", digest], github_request=api
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    "value", ["", "1,,2", "0", "1,1", "1,01", "1\t,2", "１,2", "1,", "9" * 1025]
+)
+def test_cli_invalid_csv_fails_before_policy_or_issue_requests(
+    tmp_path: Path, value: str
+) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("invalid format must not reach network")
+
+    with pytest.raises(SystemExit):
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--issues",
+                value,
+                "--output",
+                str(tmp_path / "unused"),
+            ],
+            github_request=forbidden,
+        )
+
+
+@pytest.mark.parametrize("control", ["issues", "digest"])
+def test_hosted_automatic_events_cannot_use_manual_controls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    control: str,
+) -> None:
+    hosted(monkeypatch)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issues")
+    flag = (
+        ["--issues", "1"]
+        if control == "issues"
+        else ["--expected-actions-digest", "a" * 64]
+    )
+
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("nonmanual control must not reach network")
+
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--output",
+                str(tmp_path / "unused"),
+                *flag,
+            ],
+            github_request=forbidden,
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().out)["new_model_calls"] == 0
+
+
+@pytest.mark.parametrize(
+    "value", ["a" * 63, "A" * 64, "CANARY_PRIVATE\ncommand=bad", "a" * 65]
+)
+def test_malformed_expected_digest_is_rejected_before_paid_or_collection_work(
+    tmp_path: Path, value: str
+) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("malformed guard must not reach network")
+
+    with pytest.raises(SystemExit):
+        cli.main(
+            [
+                "collect",
+                "--repository",
+                "example/project",
+                "--output",
+                str(tmp_path / "unused"),
+                "--expected-actions-digest",
+                value,
+            ],
+            github_request=forbidden,
+        )
+
+
+def test_cli_does_not_emit_hostile_writer_digest_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts.issue_queue.writer import WriterError
+
+    snapshot, proposal, _ = pipeline(tmp_path, API())
+    capsys.readouterr()
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    def rejected(*args: Any, **kwargs: Any) -> Any:
+        raise WriterError(
+            "CANARY_PRIVATE",
+            {
+                "actions_digest": "CANARY_PRIVATE",
+                "actions_digest_mismatch": "true",
+                "usage": {
+                    "calls": 1,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "input_characters": 100,
+                    "unknown_calls": 1,
+                    "per_call": [],
+                },
+            },
+        )
+
+    monkeypatch.setattr(cli, "apply", rejected)
+    assert (
+        cli.main(["apply", "--snapshot", str(snapshot), "--bundle", str(proposal)]) == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert "actions_digest" not in result and "actions_digest_mismatch" not in result
+    assert (
+        result["usage"]["unknown_calls"] == 1
+        and result["cost"]["estimated_usd"] is None
+    )
+    assert "CANARY_PRIVATE" not in captured.out + captured.err + summary.read_text()
+
+
 def test_cli_preview_apply_and_replay_use_real_production_interfaces(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

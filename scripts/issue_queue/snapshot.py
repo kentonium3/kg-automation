@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from typing import Any
 
 from .github import GitHub, GitHubError
-from .policy import validate_policy
+from .policy import effective_target_limit, validate_policy
 
 RECEIPT_PREFIX = "<!-- issue-queue:v1\n"
 MODES = {"event", "catchup", "group", "preview", "apply"}
@@ -234,7 +235,12 @@ def _catalog(github: GitHub, policy: dict[str, Any]) -> None:
 
 
 def collect(
-    github: GitHub, policy: dict[str, Any], mode: str, issue_number: int | None = None
+    github: GitHub,
+    policy: dict[str, Any],
+    mode: str,
+    issue_number: int | None = None,
+    *,
+    issue_numbers: list[int] | None = None,
 ) -> dict[str, Any]:
     """Collect bounded issue evidence under strict enrolled repository policy.
 
@@ -252,6 +258,18 @@ def collect(
         raise CollectionError("Invalid collection mode or issue number")
     if mode == "event" and issue_number is None:
         raise CollectionError("Event collection requires an issue number")
+    target_cap = effective_target_limit(policy, mode)
+    if issue_numbers is not None and (
+        type(issue_numbers) is not list
+        or not 1 <= len(issue_numbers) <= target_cap
+        or any(type(n) is not int or n <= 0 for n in issue_numbers)
+        or len(set(issue_numbers)) != len(issue_numbers)
+        or issue_number is not None
+        or mode == "event"
+        or os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+    ):
+        raise CollectionError("Invalid manual issue selection")
     now = datetime.now(timezone.utc)
     result: dict[str, Any] = {
         "version": 1,
@@ -268,14 +286,19 @@ def collect(
     }
     if not policy["enabled"]:
         return result
+    if target_cap == 0:
+        raise CollectionError("Insufficient classification call budget")
     _catalog(github, policy)
     cap = policy["limits"]["max_open"]
-    opened = github.issue_window(
-        "open", cap, now.date().toordinal(), stride=policy["limits"]["max_targets"]
-    )
+    opened = github.issue_window("open", cap, now.date().toordinal(), stride=target_cap)
     closed = github.issue_window("closed", cap, 0)
     result["scan"] = {"open": opened.scan, "closed": closed.scan}
-    if not opened.items and not opened.complete and issue_number is None:
+    if (
+        not opened.items
+        and not opened.complete
+        and issue_number is None
+        and issue_numbers is None
+    ):
         raise CollectionError(
             "Open issue scan budget exhausted; retry catchup after deterministic daily rotation"
         )
@@ -291,14 +314,14 @@ def collect(
     ]
     result["candidates"] = open_issues + closed_issues
     result["completeness"] = {"open": opened.complete, "closed": closed.complete}
-    if issue_number is not None:
+    if issue_numbers is not None:
+        target_numbers = issue_numbers
+    elif issue_number is not None:
         target_numbers = [issue_number]
     else:
         # issue_window rotates at the target stride. Rotating again here can
         # alias with that window and permanently skip alternating reports.
-        target_numbers = [x["number"] for x in open_issues][
-            : policy["limits"]["max_targets"]
-        ]
+        target_numbers = [x["number"] for x in open_issues][:target_cap]
     result["targets"] = [
         read_issue(github, policy, number) for number in target_numbers
     ]

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .github import Transport
-from .policy import validate_policy
+from .policy import effective_target_limit, validate_policy
 from .proposals import (
     ProposalError,
     capture_proposal_failure as _capture_proposal_failure,
@@ -47,6 +47,14 @@ AUDIENCE = "https://api.anthropic.com"
 OAUTH_URL = AUDIENCE + "/v1/oauth/token"
 MESSAGES_URL = AUDIENCE + "/v1/messages"
 DEFAULT_MODEL = "claude-haiku-5-5"
+_DEFAULT_TYPE_DEFINITIONS = {
+    "Bug": "An existing intended or documented contract is violated.",
+    "Feature": "Adds or changes a user-facing capability.",
+    "Documentation": "Documentation-only work without a product behavior change.",
+    "Research": "Gathers evidence or measures behavior before choosing a remedy.",
+    "RFC": "A concrete design or policy proposal presented for a decision.",
+    "Debt": "Improves internal structure or maintainability while preserving intended behavior.",
+}
 WORKSPACE_SCOPES = {"workspace:inference", "workspace:developer"}
 _HTTP_STAGES = {
     "GitHub OIDC": "oidc",
@@ -545,6 +553,14 @@ def _classifier_context(
 ) -> dict[str, Any]:
     return {
         "types": policy["types"],
+        "type_definitions": policy.get(
+            "type_definitions",
+            {
+                name: _DEFAULT_TYPE_DEFINITIONS[name]
+                for name in policy["types"]
+                if name in _DEFAULT_TYPE_DEFINITIONS
+            },
+        ),
         "labels": {key: policy["labels"][key] for key in policy["classifier_labels"]},
         "target": _view(issue),
     }
@@ -591,6 +607,11 @@ def infer(
     client = _Client(policy, request)
     try:
         validate_snapshot(snapshot, policy)
+        eligible_count = sum(_complete(issue, policy) for issue in snapshot["targets"])
+        if eligible_count > effective_target_limit(policy, snapshot["mode"]):
+            raise InferenceError(
+                "Eligible targets exceed mode-specific inference budget"
+            )
         return _infer(snapshot, policy, client)
     except (InferenceError, ProposalError) as error:
         # Metrics are numeric-only and defensively copied; provider content,

@@ -379,6 +379,483 @@ def receipt(api: API, number: int = 1, kind: str = "issue") -> dict[str, Any]:
     raise AssertionError("No receipt")
 
 
+def test_effective_action_digest_binds_later_target_before_any_writes() -> None:
+    api = API(2)
+    s = api.snapshot("catchup", None)
+    proposed = bundle(s)
+    digest = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    assert len(digest) == 64 and not api.writes
+    changed = copy.deepcopy(proposed)
+    changed["decisions"][-1]["classifier"]["type"] = "Feature"
+    with pytest.raises(WriterError) as refused:
+        apply(api.github(), api.policy, s, changed, expected_actions_digest=digest)
+    assert api.writes == []
+    assert refused.value.summary is not None
+    assert refused.value.summary["actions_digest_mismatch"] is True
+    assert (
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=digest)[
+            "changed"
+        ]
+        == 2
+    )
+
+
+def test_digest_hashes_effective_protected_priority_not_ignored_proposal() -> None:
+    api = API()
+    api.issues[1]["labels"].append({"name": "P1"})
+    s = api.snapshot()
+    first = bundle(s, priority="P2")
+    second = bundle(s, priority=None)
+    second["decisions"][0]["classifier"]["rationale"] = (
+        "Same classification with different prose."
+    )
+    a = apply(api.github(), api.policy, s, first, preview=True)["actions_digest"]
+    b = apply(api.github(), api.policy, s, second, preview=True)["actions_digest"]
+    assert a == b and not api.writes
+    assert (
+        apply(api.github(), api.policy, s, second, expected_actions_digest=a)["changed"]
+        == 1
+    )
+    assert "P1" in {x["name"] for x in api.issues[1]["labels"]}
+
+
+def test_research_and_debt_proposals_are_valid_but_different_reviewed_effects() -> None:
+    api = API()
+    api.policy["types"].extend(["Research", "Debt"])
+    api.issues[1]["body"] = (
+        "Measure Windows committed-write cost before choosing any remedy; product durability must not be weakened."
+    )
+    s = api.snapshot()
+    research = bundle(s)
+    research["decisions"][0]["classifier"]["type"] = "Research"
+    expected = apply(api.github(), api.policy, s, research, preview=True)[
+        "actions_digest"
+    ]
+    debt = copy.deepcopy(research)
+    debt["decisions"][0]["classifier"]["type"] = "Debt"
+    # Both remain structurally valid. This guard is not a semantic model oracle.
+    with pytest.raises(WriterError) as refused:
+        apply(api.github(), api.policy, s, debt, expected_actions_digest=expected)
+    assert (
+        refused.value.summary is not None
+        and refused.value.summary["actions_digest_mismatch"] is True
+    )
+    assert not api.writes
+    assert (
+        apply(api.github(), api.policy, s, research, expected_actions_digest=expected)[
+            "changed"
+        ]
+        == 1
+    )
+
+
+def test_digest_mismatch_does_not_save_pending_recovery_before_later_plan() -> None:
+    api = API(2)
+    initial = api.snapshot()
+    api.fail, api.fail_after = ("POST", "/issues/1/labels"), True
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, initial, bundle(initial))
+    fresh = api.snapshot("catchup", None)
+    proposed = bundle(eligible_snapshot(fresh, api.policy))
+    expected = apply(api.github(), api.policy, fresh, proposed, preview=True)[
+        "actions_digest"
+    ]
+    proposed["decisions"][0]["classifier"]["type"] = "Feature"
+    before = copy.deepcopy(api.writes)
+    with pytest.raises(WriterError):
+        apply(
+            api.github(), api.policy, fresh, proposed, expected_actions_digest=expected
+        )
+    assert api.writes == before
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(eligible_snapshot(fresh, api.policy)),
+            expected_actions_digest=expected,
+        )["resumed"]
+        == 1
+    )
+
+
+def test_cross_target_duplicates_accept_verified_own_metadata_changes() -> None:
+    api = API(2)
+    s = api.snapshot("catchup", None)
+    proposed = bundle(s)
+    for decision in proposed["decisions"]:
+        other = 3 - decision["issue"]
+        decision["organizer"]["duplicates"] = [
+            {
+                "issue": other,
+                "rationale": "Equivalent reported behavior.",
+                "evidence": ["issue:1", "issue:2"],
+            }
+        ]
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    result = apply(
+        api.github(), api.policy, s, proposed, expected_actions_digest=expected
+    )
+    assert result["changed"] == 2
+    assert receipt(api, 1)["duplicates"][0]["issue"] == 2
+    assert receipt(api, 2)["duplicates"][0]["issue"] == 1
+
+
+def test_group_digest_binds_actual_new_parent_content() -> None:
+    api = API(3)
+    s = api.snapshot("group", None)
+    proposed = bundle(s, groups=[group(parent=None)])
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    different = copy.deepcopy(proposed)
+    different["groups"][0]["summary"] = "Different parent title"
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, different, expected_actions_digest=expected)
+    assert not api.writes
+    assert (
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)[
+            "changed"
+        ]
+        == 1
+    )
+    assert len(api.issues) == 4
+
+
+@pytest.mark.parametrize("change", ["type", "label", "priority", "duplicate"])
+def test_changed_effective_metadata_refuses_with_same_fixture_positive(
+    change: str,
+) -> None:
+    api = API(3)
+    s = api.snapshot()
+    proposed = bundle(s)
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    changed = copy.deepcopy(proposed)
+    decision = changed["decisions"][0]
+    if change == "type":
+        decision["classifier"]["type"] = "Feature"
+    elif change == "label":
+        decision["classifier"]["labels"] = []
+    elif change == "priority":
+        decision["organizer"]["priority"] = "P1"
+    else:
+        decision["organizer"]["duplicates"] = [
+            {
+                "issue": 2,
+                "rationale": "Equivalent symptom.",
+                "evidence": ["issue:1", "issue:2"],
+            }
+        ]
+    with pytest.raises(WriterError) as rejected:
+        apply(api.github(), api.policy, s, changed, expected_actions_digest=expected)
+    assert (
+        rejected.value.summary is not None
+        and rejected.value.summary["actions_digest_mismatch"] is True
+    )
+    assert not api.writes
+    assert (
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)[
+            "changed"
+        ]
+        == 1
+    )
+
+
+@pytest.mark.parametrize(
+    "change", ["body", "type", "labels", "comment", "reservation", "failed-first"]
+)
+def test_cross_target_external_or_uncertain_changes_do_not_advance_arbitrary_state(
+    change: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.issue_queue import writer
+
+    api = API(2)
+    s = api.snapshot("catchup", None)
+    s["targets"].sort(key=lambda issue: issue["number"])
+    proposed = bundle(s)
+    for decision in proposed["decisions"]:
+        decision["organizer"]["duplicates"] = [
+            {
+                "issue": 3 - decision["issue"],
+                "rationale": "Equivalent symptom.",
+                "evidence": ["issue:1", "issue:2"],
+            }
+        ]
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    original_execute = writer._execute_issue
+
+    def execute(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        verified = original_execute(*args, **kwargs)
+        if verified["number"] == 1:
+            if change == "body":
+                api.issues[1]["body"] += " External change"
+            elif change == "type":
+                api.issues[1]["type"] = {"name": "Feature"}
+            elif change == "labels":
+                api.issues[1]["labels"].append({"name": "external-label"})
+            elif change == "comment":
+                api.comments[1].append(
+                    {
+                        "id": 9999,
+                        "body": "External conversation",
+                        "user": {"login": "person", "type": "User"},
+                        "created_at": "2026-12-01T00:00:00Z",
+                        "updated_at": "2026-12-01T00:00:00Z",
+                    }
+                )
+        return verified
+
+    monkeypatch.setattr(writer, "_execute_issue", execute)
+    if change == "reservation":
+        original_advance = writer._advance_comparisons
+
+        def conflicting(
+            completed: dict[str, Any],
+            verified: dict[str, Any],
+            later: list[dict[str, Any]],
+            policy: dict[str, Any],
+        ) -> None:
+            if later:
+                later[0]["row"]["duplicate_baselines"]["1"] = "0" * 64
+            original_advance(completed, verified, later, policy)
+
+        monkeypatch.setattr(writer, "_advance_comparisons", conflicting)
+    if change == "failed-first":
+        api.fail_completed_receipt = True
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)
+    assert api.issues[2]["type"] is None
+
+
+def test_matching_digest_does_not_bypass_fresh_source_or_hold_guards() -> None:
+    api = API()
+    s = api.snapshot()
+    proposed = bundle(s)
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    api.issues[1]["body"] += " Later evidence"
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)
+    assert not api.writes
+
+
+@pytest.mark.parametrize(
+    "change", ["members", "parent", "new-body", "new-labels", "new-type"]
+)
+def test_digest_binds_group_relationships_and_complete_parent_mutation(
+    change: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.issue_queue import writer
+
+    api = API(5)
+    s = api.snapshot("group", None)
+    proposed = bundle(
+        s, groups=[group(parent=None if change.startswith("new-") else 4)]
+    )
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    changed = copy.deepcopy(proposed)
+    original_parent_data = writer._new_parent_data
+    if change == "members":
+        changed["groups"][0].update(
+            members=[1, 2, 5], evidence=["issue:1", "issue:2", "issue:5"]
+        )
+    elif change == "parent":
+        changed["groups"][0]["parent"] = 5
+    else:
+
+        def data(row: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
+            value = original_parent_data(row, policy)
+            if change == "new-body":
+                value["body"] += " Different operative parent content."
+            elif change == "new-labels":
+                value["labels"] = ["epic", "unrelated"]
+            else:
+                value["type"] = "Feature"
+            return value
+
+        monkeypatch.setattr(writer, "_new_parent_data", data)
+    with pytest.raises(WriterError) as refused:
+        apply(api.github(), api.policy, s, changed, expected_actions_digest=expected)
+    assert (
+        refused.value.summary is not None
+        and refused.value.summary["actions_digest_mismatch"] is True
+    )
+    assert not api.writes
+    monkeypatch.setattr(writer, "_new_parent_data", original_parent_data)
+    assert (
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)[
+            "changed"
+        ]
+        == 1
+    )
+
+
+def test_digest_ignores_order_usage_time_and_nonoperative_group_explanation() -> None:
+    api = API(4)
+    s = api.snapshot("group", None)
+    proposed = bundle(s, groups=[group(parent=4)])
+    a = apply(api.github(), api.policy, s, proposed, preview=True)["actions_digest"]
+    reordered = copy.deepcopy(proposed)
+    reordered["groups"][0].update(
+        members=[3, 1, 2],
+        rationale="Different explanatory rationale.",
+        summary="Different ignored existing-parent summary",
+    )
+    reordered["usage"] = {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "input_characters": 1000,
+        "unknown_calls": 0,
+        "per_call": [{"input_tokens": 100, "output_tokens": 50}],
+    }
+    s["generated_at"] = "2026-12-02T00:00:00+00:00"
+    reordered["grouping"]["checked_at"] = s["generated_at"]
+    assert (
+        apply(api.github(), api.policy, s, reordered, preview=True)["actions_digest"]
+        == a
+    )
+    assert not api.writes
+
+
+@pytest.mark.parametrize(("before", "after"), [(5, None), (None, 5), (5, 6)])
+def test_group_digest_binds_each_members_retained_parent_outcome(
+    before: int | None, after: int | None
+) -> None:
+    api = API(6)
+    if before is not None:
+        api.parents[1] = before
+
+    def selected() -> dict[str, Any]:
+        return collect(api.github(), api.policy, "group", issue_numbers=[1, 2, 3])
+
+    s = selected()
+    expected = apply(
+        api.github(), api.policy, s, bundle(s, groups=[group(parent=4)]), preview=True
+    )["actions_digest"]
+    if after is None:
+        api.parents.pop(1, None)
+    else:
+        api.parents[1] = after
+    fresh = selected()
+    with pytest.raises(WriterError) as rejected:
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            bundle(fresh, groups=[group(parent=4)]),
+            expected_actions_digest=expected,
+        )
+    assert (
+        rejected.value.summary is not None
+        and rejected.value.summary["actions_digest_mismatch"] is True
+    )
+    assert not api.writes
+    if before is None:
+        api.parents.pop(1, None)
+    else:
+        api.parents[1] = before
+    matching = selected()
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            matching,
+            bundle(matching, groups=[group(parent=4)]),
+            expected_actions_digest=expected,
+        )["changed"]
+        == 1
+    )
+    assert api.parents[1] == (before or 4)
+
+
+@pytest.mark.parametrize("failure", ["lost-parent", "partial-members"])
+def test_original_group_digest_survives_authenticated_own_creation_and_partial_progress(
+    failure: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = API(3)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    origin = hosted_writer(monkeypatch, 901)
+
+    def selected() -> dict[str, Any]:
+        return collect(api.github(), api.policy, "group", issue_numbers=[1, 2, 3])
+
+    s = selected()
+    proposed = bundle(s, groups=[group(parent=None)])
+    expected = apply(
+        api.github(), api.policy, s, proposed, preview=True, provenance=origin
+    )["actions_digest"]
+    api.fail, api.fail_after = (
+        ("POST", "/issues" if failure == "lost-parent" else "/issues/4/sub_issues"),
+        True,
+    )
+    with pytest.raises(WriterError):
+        apply(
+            api.github(),
+            api.policy,
+            s,
+            proposed,
+            expected_actions_digest=expected,
+            provenance=origin,
+        )
+    resume = hosted_writer(monkeypatch, 902)
+    fresh = selected()
+    recovery = bundle(eligible_snapshot(fresh, api.policy))
+    preview = apply(
+        api.github(), api.policy, fresh, recovery, preview=True, provenance=resume
+    )
+    assert preview["actions_digest"] == expected
+    assert (
+        apply(
+            api.github(),
+            api.policy,
+            fresh,
+            recovery,
+            expected_actions_digest=expected,
+            provenance=resume,
+        )["resumed"]
+        == 1
+    )
+    assert len(api.issues) == 4 and api.parents == {1: 4, 2: 4, 3: 4}
+
+
+def test_group_member_parent_change_after_digest_is_not_silently_replanned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts.issue_queue import writer
+
+    api = API(5)
+    api.parents[1] = 5
+    s = collect(api.github(), api.policy, "group", issue_numbers=[1, 2, 3])
+    proposed = bundle(s, groups=[group(parent=4)])
+    expected = apply(api.github(), api.policy, s, proposed, preview=True)[
+        "actions_digest"
+    ]
+    original_digest = writer._actions_digest
+
+    def changed(*args: Any, **kwargs: Any) -> str:
+        digest = original_digest(*args, **kwargs)
+        del api.parents[1]
+        return digest
+
+    monkeypatch.setattr(writer, "_actions_digest", changed)
+    with pytest.raises(WriterError):
+        apply(api.github(), api.policy, s, proposed, expected_actions_digest=expected)
+    assert not any(path.endswith("/sub_issues") for _, path, _ in api.writes)
+
+
 def test_positive_changes_are_verified_and_replay_is_zero_write() -> None:
     api = API()
     s = api.snapshot()

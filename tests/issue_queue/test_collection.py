@@ -47,6 +47,89 @@ def policy() -> dict[str, Any]:
     }
 
 
+@pytest.mark.parametrize("mode", ["catchup", "group"])
+@pytest.mark.parametrize("context", ["local", "workflow_dispatch"])
+def test_mode_cap_bounds_default_collection_and_explicit_manual_targets(
+    mode: str, context: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if context == "local":
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+        monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    api = API()
+    reports = [issue(number) for number in range(1, 5)]
+    for report in reports:
+        api.add_issue(report)
+    api.responses[
+        "/repos/example/project/issues?state=open&sort=created&direction=asc&per_page=100&page=1"
+    ] = (200, {}, reports)
+    value = policy()
+    value["limits"].update(max_targets=3, max_calls=4)
+    cap = 3 if mode == "group" else 2
+    assert len(collect(client(api), value, mode)["targets"]) == cap
+    chosen = [4, 1] if cap == 2 else [4, 1, 2]
+    assert [
+        row["number"]
+        for row in collect(client(api), value, mode, issue_numbers=chosen)["targets"]
+    ] == chosen
+
+
+@pytest.mark.parametrize("mode", ["catchup", "group"])
+@pytest.mark.parametrize("event", ["pull_request", "schedule"])
+def test_hosted_nonmanual_targets_refuse_before_collection_reads(
+    mode: str, event: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    api = API()
+    with pytest.raises(CollectionError, match="Invalid manual issue selection"):
+        collect(client(api), policy(), mode, issue_numbers=[1, 2])
+    assert api.calls == []
+
+
+@pytest.mark.parametrize("numbers", [[], [1, 1], [0], [True], [1, 2, 3], "1,2"])
+def test_invalid_manual_targets_fail_before_collection_reads(numbers: Any) -> None:
+    api = API()
+    with pytest.raises(CollectionError):
+        collect(client(api), policy(), "catchup", issue_numbers=numbers)
+    assert api.calls == []
+
+
+def test_effective_stride_two_covers_rotation_without_starvation(
+    monkeypatch: Any,
+) -> None:
+    from datetime import datetime, timedelta, timezone
+    import scripts.issue_queue.snapshot as snapshots
+
+    api = API()
+    reports = [issue(number) for number in range(1, 9)]
+    for report in reports:
+        api.add_issue(report)
+    api.responses[
+        "/repos/example/project/issues?state=open&sort=created&direction=asc&per_page=100&page=1"
+    ] = (200, {}, reports)
+    value = policy()
+    value["limits"].update(max_open=3, max_targets=3, max_calls=4)
+
+    class Clock(datetime):
+        current = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        @classmethod
+        def now(cls, tz: Any = None) -> Clock:
+            return cls.fromtimestamp(cls.current.timestamp(), tz=tz)
+
+    monkeypatch.setattr(snapshots, "datetime", Clock)
+    observed: set[int] = set()
+    for _ in range(4):
+        selected = collect(client(api), value, "catchup")["targets"]
+        assert len(selected) == 2
+        observed.update(row["number"] for row in selected)
+        Clock.current += timedelta(days=1)
+    assert observed == set(range(1, 9))
+
+
 def issue(number: int = 1) -> dict[str, Any]:
     return {
         "number": number,
