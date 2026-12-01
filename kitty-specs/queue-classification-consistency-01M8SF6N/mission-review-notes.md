@@ -61,7 +61,8 @@ No model repair/retry, new permissions, dependency or wider rollout was added.
   targeted controls and fixed-target lost-response recovery passed in memory.
   Correction commit `a6ec5419f9e79ad0fffe86daf094f98608da1ed8` binds transient
   per-member group-or-retained-parent outcomes and rechecks them during execution.
-  Red4fail/2positive controls; final **388 passed**, Ruff/strict mypy13/docs/strict
+  Red: four failing and two positive controls; final **388 passed**. Ruff, strict
+  mypy across 13 files, docs, strict
   architecture/generated/whitespace all pass. See
   [finding and proof](consolidated-review-finding.md). Native WP02 approval above
   predates this correction; no DONE WP was reopened. A separate independent

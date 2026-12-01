@@ -44,11 +44,11 @@ parents without adopting arbitrary parents. Receipt schema is unchanged.
 
 Red `/tmp/queue-member-outcomes-red.log`: four failing controls before the fix,
 two recovery-positive controls already passing. Final green
-`/tmp/queue-member-outcomes-green.log`: **388 passed** (six cases added to382).
+`/tmp/queue-member-outcomes-green.log`: **388 passed** (six cases added to 382).
 Controls cover both directions between unparented and preserved-other-parent,
 changed preserved parent ID, matching positives, a post-digest external transition,
 and distinct hosted-origin/resumption recovery after lost parent creation or a
-partial member-attachment response. Ruff, strict mypy13files, docs, strict
+partial member-attachment response. Ruff, strict mypy across 13 files, docs, strict
 architecture (zero findings), generated standards and whitespace checks passed.
 Independent profile-loaded Reviewer Renata approved the correction, independently
 passing six new controls, ten existing parent/recovery controls and two additional
@@ -57,7 +57,7 @@ runtime changes; see [fix review](post-consolidation-fix-review.md).
 
 Final plain Codex complete-diff rereview approved all 43 changed files through
 `6f3a26a501b82b11a550624de6e051a6dc27a87d`, no material findings. It independently
-passed37focused in-memory checks/probes, including hosted pending-member drift
+passed 37 focused in-memory checks/probes, including hosted pending-member drift
 zero-write/no-lineage-save refusal and restored original-digest recovery. Log:
 `/tmp/queue-consistency-complete-rereview.log`. **Finding closed.** Successful
 runner/live canaries and conditional agent-bus-only activation remain parent gates.
