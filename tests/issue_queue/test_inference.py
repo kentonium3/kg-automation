@@ -9,7 +9,12 @@ from typing import Any
 import pytest
 
 from scripts.issue_queue.model import InferenceError, infer, inference_diagnostics
-from scripts.issue_queue.proposals import ProposalError, validate_bundle
+from scripts.issue_queue.proposals import (
+    ProposalError,
+    capture_proposal_failure,
+    proposal_failure_evidence,
+    validate_bundle,
+)
 from scripts.issue_queue.snapshot import canonical_hash, fingerprint
 
 
@@ -126,6 +131,81 @@ def classifier(**updates: Any) -> dict[str, Any]:
         "evidence": ["issue:1", "comment:11"],
         **updates,
     }
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "huge",
+        "escaped",
+        "multibyte",
+        "wide",
+        "deep",
+        "cycle",
+        "custom",
+        "nonfinite",
+        "nodes",
+    ],
+)
+def test_failed_evidence_is_bounded_and_never_executes_hostile_objects(
+    kind: str,
+) -> None:
+    class Hostile(dict[str, Any]):
+        def __iter__(self) -> Any:
+            raise AssertionError("must not execute custom iteration")
+
+        def __str__(self) -> str:
+            raise AssertionError("must not execute custom stringification")
+
+    value: Any
+    stage = "classify"
+    if kind == "huge":
+        value = classifier(rationale="x" * 1_000_000)
+    elif kind == "escaped":
+        value = classifier(labels=["\u0000" * 4096] * 100)
+    elif kind == "multibyte":
+        value = classifier(labels=["\U0001f600" * 4096] * 100)
+    elif kind == "wide":
+        value = classifier(labels=["safe"] * 1_000_000)
+    elif kind == "custom":
+        value = classifier(rationale=Hostile(secret="CANARY_PRIVATE"))
+    elif kind == "nonfinite":
+        value = classifier(rationale=float("nan"))
+    elif kind == "nodes":
+        stage = "group"
+        value = {"groups": [{"members": list(range(100))} for _ in range(100)]}
+    else:
+        child: list[Any] = []
+        if kind == "cycle":
+            child.append(child)
+        else:
+            for _ in range(10000):
+                child = [child]
+        value = classifier(labels=child)
+    error = ProposalError("Invalid bounded rationale or summary")
+    capture_proposal_failure(error, stage, value, [1], {"issue:1"})
+    raw = proposal_failure_evidence(error)
+    assert raw is not None and len(raw) <= 65536
+    envelope = json.loads(raw)
+    assert envelope["omissions"] and envelope["error_code"] == "proposal_text_invalid"
+    assert "CANARY_PRIVATE" not in raw.decode()
+
+
+def test_mutated_failure_envelope_is_not_an_arbitrary_payload_channel() -> None:
+    error = ProposalError("Invalid bounded rationale or summary")
+    for payload in (b'{"access_token":"CANARY_PRIVATE"}', b"[" * 10000, b"x" * 65537):
+        error.__dict__["failure_evidence"] = payload
+        assert proposal_failure_evidence(error) is None
+
+    # Context with custom types is discarded without invoking their iterators.
+    class Hostile(set[str]):
+        def __iter__(self) -> Any:
+            raise AssertionError("must not iterate custom context")
+
+    capture_proposal_failure(error, "classify", classifier(), [1], Hostile({"issue:1"}))
+    raw = proposal_failure_evidence(error)
+    assert raw is not None
+    assert json.loads(raw)["available_evidence"] == []
 
 
 def organizer(**updates: Any) -> dict[str, Any]:

@@ -1,0 +1,54 @@
+{
+  "event_count": 7,
+  "last_event_id": "01M8RTSB9PFM39DF3BKJHM6N5A",
+  "materialized_at": "2026-12-01T12:55:29.846159+00:00",
+  "mission_number": "130",
+  "mission_slug": "queue-proposal-diagnostics-01M8RSNA",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 1,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8RTSB9PFM39DF3BKJHM6N5A",
+      "last_transition_at": "2026-12-01T12:55:29.846159+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implementation complete:296 offline tests, Ruff and strict mypy pass; bounded failure evidence and writer isolation ready for independent review.",
+        "Independent native Reviewer Renata approved actual committed range98901945..1c99ba18; all33 new controls independently pass, full296 recorded. No blocking findings; FR/anti-pattern/non-vacuity PASS; see wp-review.md. Orchestrator-authored mission checklist/canvas coordinated separately. Hosted rollout remains parent gate."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/kitty-specs/queue-proposal-diagnostics-01M8RSNA/tasks/WP01-safe-proposal-diagnostics/review-cycle-1.md",
+        "reference": "review-cycle://queue-proposal-diagnostics-01M8RSNA/WP01-safe-proposal-diagnostics/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done"
+      }
+    }
+  }
+}

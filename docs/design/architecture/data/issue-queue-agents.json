@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-11-30",
-  "updated_by": "queue-auth-diagnostics-01M8QCT3 WP01",
+  "last_updated": "2026-12-01",
+  "updated_by": "queue-proposal-diagnostics-01M8RSNA WP01",
   "status": "planned",
-  "deployment_status": "Shared implementation; live federation/write/repeat-run canaries pending. No active enrollment asserted.",
+  "deployment_status": "Manual pilot authenticated federation and reached Messages, then failed proposal validation before issue writes. Successful preview/write/repeat-run/recovery canaries pending; no automated enrollment asserted.",
   "runtime": {
     "type": "cli-integration",
     "host": "github-actions",
@@ -17,14 +17,26 @@
   },
   "jobs": [
     {"name": "collect", "timeout_minutes": 3, "permissions": ["contents:read", "issues:read"], "outputs": ["original snapshot", "trusted runtime", "exact same-run artifact IDs"]},
-    {"name": "infer", "timeout_minutes": 9, "permissions": ["id-token:write"], "outputs": ["validated proposals", "numeric per-call usage"], "github_repository_token": false},
+    {"name": "infer", "timeout_minutes": 9, "permissions": ["id-token:write"], "outputs": ["validated proposals on success", "numeric per-call usage", "separate bounded rejected application evidence on validation failure"], "github_repository_token": false},
     {"name": "apply", "timeout_minutes": 3, "permissions": ["contents:read", "issues:write"], "outputs": ["issue changes", "authenticated action receipts"], "provider_authority": false}
   ],
   "credentials": [
     {"name": "issue-queue-anthropic-wif", "acquisition": "GitHub OIDC JWT exchanged at Anthropic OAuth token endpoint", "storage": "process memory only", "scope": "single dedicated workspace; explicit expected scope; never org:admin", "lifetime_seconds": 600},
     {"name": "issue-queue-github-job-token", "acquisition": "GitHub-managed per-job token", "storage": "job/process memory only", "identity": "github-actions[bot]", "scope": "job-specific permissions for enrolled repository"}
   ],
-  "artifacts": {"retention_days": 1, "content": "private issue snapshot, proposal bundle and trusted runtime", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters, sanitized numeric usage and fixed inference diagnostic fields only"},
+  "artifacts": {"retention_days": 1, "content": "issue snapshot, validated proposal bundle, trusted runtime and optional separate rejected application evidence", "readership": "Repository readers can access run artifacts, including public readers on public repositories; diagnostics share the snapshot-reader boundary", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters, sanitized numeric usage and fixed inference/proposal diagnostic fields only"},
+  "proposal_diagnostics": {
+    "fields": ["error_code", "error_stage"],
+    "validation": "Finite plain-string code/stage allowlists revalidated at emission; unknown or hostile mutable metadata uses fixed fallback; validation predicates unchanged",
+    "stages": ["classify", "organize", "group", "validation"],
+    "evidence": "Optional --failure-output captures mandatory stage-specific typed projection of rejected application proposal plus minimal trusted target/evidence IDs; unknown keys and wrong-type subtrees omitted with fixed metadata",
+    "bounds": {"complete_json_bytes": 65536, "depth": 8, "nodes": 2048, "array_items": 100, "string_characters": 4096},
+    "file_safety": "Reject preexisting paths, symlinks/ancestors, special devices and snapshot/validated-output/Actions-command-file aliases before inference; exclusive0600 creation; fresh-evidence flag only after complete write",
+    "hosted_upload": "Distinct issue-queue-rejected-proposal artifact only on failed infer plus fresh-evidence flag; retention1day; never exposed as proposal_artifact or consumed by writer",
+    "excluded": ["provider response envelopes", "thinking", "HTTP headers", "credential/token metadata", "raw exception text"],
+    "failure_behavior": "Capture failure preserves primary rejection, bounded known/unknown usage and nonzero exit; no validation repair, retries, extra model calls or writer invocation"
+  },
+  "federation_setup": {"subject": "Verify actual OIDC sub/provider history; immutable owner/repository IDs may appear", "workspace": "Prefer verified explicit workspace ID; rule workspace authorization and service-account Workspace Developer membership are separate required checks"},
   "inference_diagnostics": {
     "fields": ["error_code", "error_stage", "http_status (optional)"],
     "validation": "Finite code allowlist revalidated at CLI emission; stage derived from code; exact integer100..599 HTTP status only for a known HTTP failure; unknown metadata becomes inference_failed/inference without status",

@@ -31,6 +31,8 @@ from .github import Transport
 from .policy import validate_policy
 from .proposals import (
     ProposalError,
+    capture_proposal_failure as _capture_proposal_failure,
+    evidence_ids,
     output_schema,
     validate_bundle,
     validate_classifier,
@@ -513,6 +515,23 @@ def _complete(issue: dict[str, Any], policy: dict[str, Any]) -> bool:
     )
 
 
+def capture_proposal_failure(
+    error: ProposalError,
+    stage: str,
+    proposal: Any,
+    targets: list[int],
+    allowed_evidence: set[str],
+) -> None:
+    """Optional evidence must never mask the authoritative validation failure."""
+    error.diagnostic_stage = stage
+    try:
+        _capture_proposal_failure(error, stage, proposal, targets, allowed_evidence)
+    except Exception:
+        # This isolated diagnostic operation has no authority/network effects.
+        # Retain the primary error and paid usage even on unexpected capture bugs.
+        error.__dict__.pop("failure_evidence", None)
+
+
 def _view(issue: dict[str, Any]) -> dict[str, Any]:
     return {
         key: value
@@ -626,10 +645,29 @@ def _infer(
                 },
             )
             if set(proposal) != {"groups"}:
-                raise ProposalError("Unknown or missing grouping response fields")
-            result["groups"] = validate_groups(
-                proposal["groups"], _comparison_scope(snapshot, context), policy
-            )
+                error = ProposalError("Unknown or missing grouping response fields")
+                capture_proposal_failure(
+                    error,
+                    "group",
+                    proposal,
+                    [i["number"] for i in targets],
+                    set().union(*(evidence_ids(i) for i in targets)),
+                )
+                raise error
+            try:
+                result["groups"] = validate_groups(
+                    proposal["groups"], _comparison_scope(snapshot, context), policy
+                )
+            except ProposalError as error:
+                capture_proposal_failure(
+                    error,
+                    "group",
+                    proposal,
+                    [i["number"] for i in targets],
+                    set().union(*(evidence_ids(i) for i in targets))
+                    | {f"issue:{i['number']}" for i in context["candidates"]},
+                )
+                raise
             result["grouping"]["status"] = "analyzed"
     else:
         for issue in snapshot["targets"]:
@@ -650,7 +688,13 @@ def _infer(
                 )
                 continue
             proposal, _ = client.message("classify", _classifier_context(issue, policy))
-            classification = validate_classifier(proposal, issue, policy)
+            try:
+                classification = validate_classifier(proposal, issue, policy)
+            except ProposalError as error:
+                capture_proposal_failure(
+                    error, "classify", proposal, [issue["number"]], evidence_ids(issue)
+                )
+                raise
             organization = None
             if not classification["abstain"]:
                 projected = copy.deepcopy(issue)
@@ -666,9 +710,20 @@ def _infer(
                 proposal, context = client.message(
                     "organize", _organizer_context(projected, snapshot, policy)
                 )
-                organization = validate_organizer(
-                    proposal, issue, _comparison_scope(snapshot, context), policy
-                )
+                try:
+                    organization = validate_organizer(
+                        proposal, issue, _comparison_scope(snapshot, context), policy
+                    )
+                except ProposalError as error:
+                    capture_proposal_failure(
+                        error,
+                        "organize",
+                        proposal,
+                        [issue["number"]],
+                        evidence_ids(issue)
+                        | {f"issue:{i['number']}" for i in context["candidates"]},
+                    )
+                    raise
             result["decisions"].append(
                 {
                     "issue": issue["number"],

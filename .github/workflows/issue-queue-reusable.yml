@@ -172,6 +172,7 @@ jobs:
               raise SystemExit('Runtime file digest mismatch')
           PY
       - name: Infer eligible work with short-lived federation
+        id: inference
         working-directory: runtime
         env:
           ISSUE_QUEUE_RUNTIME_SHA: ${{ job.workflow_sha }}
@@ -183,9 +184,17 @@ jobs:
           ANTHROPIC_EXPECTED_SCOPE: ${{ inputs.anthropic_expected_scope }}
           QUEUE_TAKEOVER: ${{ inputs.takeover }}
         run: |
-          args=(infer --snapshot ../private/snapshot.json --output ../private/proposal.json)
+          args=(infer --snapshot ../private/snapshot.json --output ../private/proposal.json --failure-output ../private/rejected-proposal.json)
           if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
           python -m scripts.issue_queue "${args[@]}"
+      - name: Upload rejected application evidence only after failed inference
+        if: ${{ failure() && steps.inference.outcome == 'failure' && steps.inference.outputs.failure_evidence == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-rejected-proposal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: private/rejected-proposal.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Upload private validated proposals only
         id: proposal
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
