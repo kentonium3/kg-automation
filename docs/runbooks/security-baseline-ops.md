@@ -126,7 +126,10 @@ audited surface. **No operator action is needed on the happy path.**
    not declare. The window lets that drift clear on its own:
 
    - It lasts **about 15 minutes (a 14-minute window) from the first
-     unexpected observation** (`CONFIRM_WINDOW_SECONDS = 840`). At the
+     unexpected observation** (`CONFIRM_WINDOW_SECONDS = 840`), or from
+     the pending token's creation when the drift first appears while the
+     token is still fresh, so the audit's push suppression and the
+     deployer's alert share one deadline. At the
      5-minute deploy timer the alert lands at about 15-18 minutes, inside
      the 20-minute ceiling. Inside the window, reconcile returns
      `unexpected_held`: no alert, no reset.

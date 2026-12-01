@@ -1144,6 +1144,25 @@ def _close_episode(token: _TokenDict) -> None:
     token.pop(FIELD_EPISODE_UNEXPECTED, None)
 
 
+def _episode_start(token: _TokenDict, now_iso: str) -> str:
+    """Start of a NEW episode (G1, #1164): one shared deadline.
+
+    While the token is still fresh (``0 <= now - pending_since_utc <
+    CONFIRM_WINDOW_SECONDS``) the audit's pre-episode push blanket
+    (``expected_drift.py``) already covers drift since ``pending_since_utc``,
+    so the episode starts there too: both end at ``pending_since + W`` and
+    the alert lands by then.  A stale, malformed, naive or future
+    ``pending_since_utc`` gives a full window from *now*.
+    """
+    pending = token.get("pending_since_utc")
+    if _parse_utc(pending) is None or _parse_utc(now_iso) is None:
+        return now_iso
+    elapsed = _episode_elapsed(pending, now_iso)
+    if 0 <= elapsed < CONFIRM_WINDOW_SECONDS:
+        return pending
+    return now_iso
+
+
 def _clamp_future(since: str, now_iso: str) -> str:
     """Clamp an episode start more than one window in the future to *now*.
 
@@ -1174,7 +1193,7 @@ def _unexpected(
     """``U ≠ ∅``: open or extend the episode, then hold or escalate (C2.2-4)."""
     episode = _open_episode(token)
     if episode is None:
-        since, members = ctx.now_iso, sorted(unexpected)
+        since, members = _episode_start(token, ctx.now_iso), sorted(unexpected)
     else:
         since, members = _clamp_future(episode[0], ctx.now_iso), sorted(set(episode[1]) | unexpected)
     pinned = _read_pins(token)
@@ -1527,7 +1546,13 @@ def ack_stamp(
     except TypeError:
         _log.warning("rebaseline.ack_stamp: stamped is not iterable — ignored")
         return
-    _drop_from_awaiting(done, token_path)
+    if not _drop_from_awaiting(done, token_path):
+        # G2: the token still queues them; dropping the stamp-pending entry
+        # now would let a later final outcome stamp them again.  Keep it so
+        # the next tick's replay retries the retirement idempotently.
+        _log.error("rebaseline.ack_stamp: could not retire %s from awaiting_stamp — "
+                   "stamp-pending kept for retry", sorted(done))
+        return
     data, _ = _read_stamp_file(p)
     if not data:
         return
@@ -1541,18 +1566,21 @@ def ack_stamp(
         _log.warning("rebaseline.ack_stamp: failed to delete %s: %s", p, exc)
 
 
-def _drop_from_awaiting(done: set[str], token_path: pathlib.Path | None) -> None:
-    """Remove *done* from the token's ``awaiting_stamp``, if any are queued there."""
+def _drop_from_awaiting(done: set[str], token_path: pathlib.Path | None) -> bool:
+    """Remove *done* from the token's ``awaiting_stamp``, if any are queued there.
+
+    Returns ``False`` only when a needed token write failed (G2).
+    """
     if not done:
-        return
+        return True
     token = read_token(token_path)
     if not isinstance(token, dict):
-        return
+        return True
     queued = token.get(FIELD_AWAITING_STAMP)
     if not isinstance(queued, list) or not done.intersection(q for q in queued if isinstance(q, str)):
-        return
+        return True
     token[FIELD_AWAITING_STAMP] = [q for q in queued if q not in done]
-    write_token(token, token_path)
+    return write_token(token, token_path)
 
 
 def baselines_for_installed_report(

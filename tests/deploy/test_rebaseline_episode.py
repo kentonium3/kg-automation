@@ -834,3 +834,70 @@ def test_f8_inconclusive_control_small_skew_keeps_start(clock, paths):
     clock.at(0)
     assert _reconcile(paths, _Audit(None))["outcome"] == "inconclusive"
     assert rbl.read_token(paths["token"])["episode_since_utc"] == _iso(5)
+
+
+# ---------------------------------------------------------------------------
+# Re-check round (#1164 G1, G2)
+# ---------------------------------------------------------------------------
+
+
+def _ed_push(monkeypatch, paths, minute: float) -> list[str]:
+    """What audit.sh would push for an X drift record at clock *minute*."""
+    spec = importlib.util.spec_from_file_location(
+        "felix_deployer_expected_drift_g1", FELIX_DEPLOYER_DIR / "expected_drift.py")
+    ed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ed)
+    monkeypatch.setenv("EXPECTED_DRIFT_TOKEN_PATH", str(paths["token"]))
+    lines = [f"[ALERT] {X} changed since baseline: 1c1"]
+    return ed.push_lines(lines, now=T0 + _dt.timedelta(minutes=minute))
+
+
+def test_g1_episode_on_a_fresh_token_shares_the_tokens_deadline(clock, paths, monkeypatch):
+    """G1: inconclusive 0-10, drift first seen at 10 on a token created at 0:
+    one deadline (pending_since + W), not two back-to-back windows."""
+    _seed(paths, [], pending_since_utc=_iso(0))
+    outcomes = _run_series(clock, paths, [(0, None), (5, None), (10, {X})])
+    assert outcomes == ["inconclusive", "inconclusive", "unexpected_held"]
+    assert rbl.read_token(paths["token"])["episode_since_utc"] == _iso(0)
+    assert _ed_push(monkeypatch, paths, 13) == []          # still inside the one window
+    assert _ed_push(monkeypatch, paths, 14.5) != []        # pushes after pending + W
+    clock.at(14.5)
+    assert _reconcile(paths, _Audit({X}))["outcome"] == rbl.OUTCOME_UNEXPECTED_DRIFT
+
+
+def test_g1_control_drift_on_a_stale_token_gets_a_full_window(clock, paths, monkeypatch):
+    _seed(paths, [], pending_since_utc=_iso(-60))
+    outcomes = _run_series(clock, paths, [(10, {X}), (23, {X}), (24.5, {X})])
+    assert outcomes == ["unexpected_held", "unexpected_held", "unexpected_drift"]
+    assert rbl.read_token(paths["token"])["episode_since_utc"] == _iso(10)
+
+
+def test_g1_control_cutover_held_then_cleared_never_alerts(clock, paths):
+    _seed(paths, [DOCKER], pending_since_utc=_iso(0))
+    outcomes = _run_series(clock, paths, [(0, {DOCKER, CRON}), (6, {DOCKER, CRON}),
+                                          (12, {DOCKER})])
+    assert outcomes == ["unexpected_held", "unexpected_held", rbl.OUTCOME_COMPLETED]
+
+
+def test_g2_failed_token_retirement_keeps_the_stamp_pending_entry(clock, paths, monkeypatch):
+    """G2: if ack cannot retire the path from awaiting_stamp, the stamp-pending
+    entry stays so the next tick retries; control: a working write clears both."""
+    _seed(paths, [], awaiting_stamp=["r/a.yaml"])
+    rbl._merge_stamp_pending("completed", ["r/a.yaml"], {"outcome": "completed",
+                                                         "at_utc": _iso(0)}, paths["stamp"])
+    real_replace = rbl.os.replace
+
+    def _replace(src, dst):
+        if pathlib.Path(dst) == paths["token"]:
+            raise OSError(28, "No space left on device")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(rbl.os, "replace", _replace)
+    rbl.ack_stamp(["r/a.yaml"], paths["stamp"], token_path=paths["token"])
+    assert "r/a.yaml" in rbl.pending_stamp(paths["stamp"])["records"]
+    assert rbl.read_token(paths["token"])["awaiting_stamp"] == ["r/a.yaml"]
+
+    monkeypatch.setattr(rbl.os, "replace", real_replace)
+    rbl.ack_stamp(["r/a.yaml"], paths["stamp"], token_path=paths["token"])
+    assert rbl.pending_stamp(paths["stamp"]) is None
+    assert rbl.read_token(paths["token"])["awaiting_stamp"] == []

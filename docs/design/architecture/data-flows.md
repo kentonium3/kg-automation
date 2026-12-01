@@ -771,7 +771,9 @@ Local state on office2, owned by the rebaseline engine (`rebaseline.py`); the
 tick never writes either file. Drift outside the expected set opens an
 **episode** in the pending token (`episode_since_utc`, `episode_unexpected`)
 and is held as `unexpected_held` for about 15 minutes (a 14-minute window,
-`CONFIRM_WINDOW_SECONDS = 840`) from that first observation.
+`CONFIRM_WINDOW_SECONDS = 840`) from that first observation, or from the
+token's `pending_since_utc` when the token is still fresh (one shared deadline
+with the audit's push suppression).
 The start never moves while the episode is open; only a clean audit closes it.
 Held baselines are recorded in `pinned_unexpected` for the token's life.
 `expected_drift.py` (the #862 push filter) withholds the audit push while an
