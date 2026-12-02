@@ -327,6 +327,133 @@ def test_pagination_marks_incomplete_and_rejects_untrusted_links() -> None:
         collect(client(api), value, "event", 1)
 
 
+def _cursor_issue_api() -> tuple[API, str, str]:
+    api = API()
+    api.responses["/repos/example/project"] = (
+        200,
+        {},
+        {"id": 1060384230, "full_name": "example/project"},
+    )
+    first = "/repos/example/project/issues?state=open&sort=created&direction=asc&per_page=100&page=1"
+    second = (
+        first.replace("&page=1", "&page=2")
+        + "&after=Y3Vyc29yOnYyOpLPAAABoCeq1DDPAAAAATcjAk8%3D"
+    )
+    numeric = second.replace("/repos/example/project", "/repositories/1060384230")
+    api.responses[first] = (
+        200,
+        {"Link": f'<https://api.github.com{numeric}>; rel="next"'},
+        [issue(number) for number in range(1, 101)],
+    )
+    api.responses[second] = (200, {}, [issue(number) for number in range(101, 162)])
+    return api, first, second
+
+
+def test_verified_numeric_cursor_link_collects_the_actual_two_page_shape() -> None:
+    api, _, second = _cursor_issue_api()
+
+    result = client(api).issue_window("open", 200)
+
+    assert [item["number"] for item in result.items] == list(range(1, 162))
+    assert result.complete is True
+    assert result.scan and result.scan["pages_scanned"] == 2
+    assert ("GET", second) in api.calls
+    assert api.calls.count(("GET", "/repos/example/project")) == 1
+    assert all("/repositories/" not in path for _, path in api.calls)
+
+
+@pytest.mark.parametrize(
+    "replace",
+    [
+        ("1060384230", "1060384231"),
+        ("api.github.com", "evil.invalid"),
+        ("/issues?", "/labels?"),
+    ],
+    ids=["foreign-id", "foreign-host", "foreign-endpoint"],
+)
+def test_numeric_cursor_link_retains_the_repository_boundary(
+    replace: tuple[str, str],
+) -> None:
+    api, first, second = _cursor_issue_api()
+    github = client(api)
+    assert github.issue_window("open", 200).complete is True
+    status, headers, records = api.responses[first]
+    api.responses[first] = (
+        status,
+        {"Link": headers["Link"].replace(*replace)},
+        records,
+    )
+    api.calls.clear()
+
+    with pytest.raises(GitHubError):
+        github.issue_window("open", 200)
+
+    assert ("GET", second) not in api.calls
+    assert all("/repositories/" not in path for _, path in api.calls)
+
+
+@pytest.mark.parametrize("collection", ["comments", "events"])
+def test_numeric_links_preserve_generic_collection_limits(collection: str) -> None:
+    api, _, _ = _cursor_issue_api()
+    first = f"/repos/example/project/issues/1/{collection}?per_page=100&page=1"
+    second = first.replace("&page=1", "&page=2") + "&after=cursor"
+    numeric = second.replace("/repos/example/project", "/repositories/1060384230")
+    api.responses[first] = (
+        200,
+        {"Link": f'<https://api.github.com{numeric}>; rel="next"'},
+        [{"id": 1}],
+    )
+    api.responses[second] = (200, {}, [{"id": 2}])
+    github = client(api)
+
+    truncated = github.paginate(f"/repos/example/project/issues/1/{collection}", 1)
+    assert truncated.items == [{"id": 1}] and truncated.complete is False
+    assert ("GET", second) not in api.calls
+    complete = github.paginate(f"/repos/example/project/issues/1/{collection}", 2)
+    assert complete.items == [{"id": 1}, {"id": 2}] and complete.complete is True
+    assert all("/repositories/" not in path for _, path in api.calls)
+
+
+def test_next_only_issue_scan_stops_at_the_existing_page_budget() -> None:
+    api, first, _ = _cursor_issue_api()
+    current = first
+    for page in range(1, 12):
+        following = (
+            first.replace("&page=1", f"&page={page + 1}") + f"&after=cursor-{page}"
+        )
+        numeric = following.replace(
+            "/repos/example/project", "/repositories/1060384230"
+        )
+        api.responses[current] = (
+            200,
+            {"Link": f'<https://api.github.com{numeric}>; rel="next"'},
+            [issue(page)],
+        )
+        current = following
+
+    result = client(api).issue_window("open", 200)
+
+    assert [item["number"] for item in result.items] == list(range(1, 11))
+    assert result.complete is False
+    assert result.scan and result.scan["pages_scanned"] == 10
+    assert result.scan["total_pages"] == 0
+    assert len([path for _, path in api.calls if "/issues?" in path]) == 10
+
+
+def test_next_only_issue_scan_refuses_a_normalized_cycle() -> None:
+    api, first, second = _cursor_issue_api()
+    assert client(api).issue_window("open", 200).complete is True
+    numeric = first.replace("/repos/example/project", "/repositories/1060384230")
+    api.responses[second] = (
+        200,
+        {"Link": f'<https://api.github.com{numeric}>; rel="next"'},
+        [issue(101)],
+    )
+
+    with pytest.raises(GitHubError, match="cycle"):
+        client(api).issue_window("open", 200)
+
+
 def test_transport_rejects_cross_repository_redirects_and_redacts_errors() -> None:
     api = API()
     gh = client(api)

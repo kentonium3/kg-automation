@@ -84,6 +84,7 @@ class GitHub:
         self.prefix = f"/repos/{repository}"
         self._token = token
         self._transport = request or _transport
+        self._repository_id: int | None = None
 
     def _path(self, path: str) -> str:
         parsed = urllib.parse.urlsplit(path)
@@ -142,6 +143,41 @@ class GitHub:
         """Execute a repository-scoped request and return parsed JSON."""
         return self._response(method, path, data)[0]
 
+    def _verified_repository_id(self) -> int:
+        if self._repository_id is None:
+            metadata = self.request("GET", self.prefix)
+            if (
+                not isinstance(metadata, dict)
+                or type(metadata.get("id")) is not int
+                or metadata["id"] <= 0
+                or not isinstance(metadata.get("full_name"), str)
+                or metadata["full_name"].casefold() != self.repository.casefold()
+            ):
+                raise GitHubError("Repository identity unavailable for pagination")
+            self._repository_id = metadata["id"]
+        return self._repository_id
+
+    def _pagination_path(self, url: str, endpoint: str, error: str) -> str:
+        parsed = urllib.parse.urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc != "api.github.com"
+            or parsed.fragment
+        ):
+            raise GitHubError(error)
+        if parsed.path != endpoint:
+            if not parsed.path.startswith("/repositories/"):
+                raise GitHubError(error)
+            alias = (
+                f"/repositories/{self._verified_repository_id()}"
+                + endpoint.removeprefix(self.prefix)
+            )
+            if parsed.path != alias:
+                raise GitHubError(error)
+        path = endpoint + ("?" + parsed.query if parsed.query else "")
+        self._path(path)
+        return path
+
     def paginate(self, path: str, limit: int) -> Page:
         """Read at most limit objects, validating every next-page URL."""
         if type(limit) is not int or not 1 <= limit <= 1000:
@@ -166,16 +202,9 @@ class GitHub:
             match = re.search(r'<([^>]+)>;\s*rel="next"', link)
             next_path: str | None = None
             if match:
-                parsed = urllib.parse.urlsplit(match[1])
-                if (
-                    parsed.scheme != "https"
-                    or parsed.netloc != "api.github.com"
-                    or parsed.path != initial
-                    or parsed.fragment
-                ):
-                    raise GitHubError("Untrusted pagination link")
-                next_path = parsed.path + ("?" + parsed.query if parsed.query else "")
-                self._path(next_path)
+                next_path = self._pagination_path(
+                    match[1], initial, "Untrusted pagination link"
+                )
             if len(items) > remaining:
                 return Page(result, False)
             if next_path is None:
@@ -190,9 +219,9 @@ class GitHub:
         """Return an issue-only window, bounded to ten REST page reads.
 
         The /issues endpoint also returns PRs, which never consume the issue
-        limit. For large collections, rotate the scanned page window by day;
-        each repetition of that page window advances the issue selection. This
-        gives deterministic continuation without a writable collector cursor.
+        limit. For known page totals, rotate the scanned page window by day;
+        each repetition advances the issue selection without a writable cursor.
+        Cursor-only collections scan a bounded prefix and rotate within it.
         Coverage remains incomplete whenever pages or real issues were omitted.
         """
         if (
@@ -215,9 +244,16 @@ class GitHub:
         base = f"{self.prefix}/issues?state={state}&{ordering}&per_page=100&page="
         first, headers = self._response("GET", base + "1")
         links = self._issue_links(headers, urllib.parse.urlsplit(base).path)
-        total_pages = links.get("last", 1)
         if "next" in links and "last" not in links:
-            raise GitHubError("Issue scan continuation cannot be established")
+            return self._cursor_issue_window(
+                first,
+                base + "1",
+                links["next"][1],
+                limit=limit,
+                rotation=rotation,
+                stride=stride,
+            )
+        total_pages = links.get("last", (1, ""))[0]
         # Reserve one request for page-1 metadata when rotating elsewhere.
         count = min(
             total_pages, MAX_ISSUE_SCAN_PAGES - (total_pages > MAX_ISSUE_SCAN_PAGES)
@@ -231,13 +267,7 @@ class GitHub:
             else:
                 items, response_headers = self._response("GET", base + str(page))
                 self._issue_links(response_headers, urllib.parse.urlsplit(base).path)
-            if (
-                not isinstance(items, list)
-                or len(items) > 100
-                or any(not isinstance(x, dict) for x in items)
-            ):
-                raise GitHubError("Invalid GitHub issue collection response")
-            issues.extend(x for x in items if "pull_request" not in x)
+            issues.extend(self._issue_items(items))
         # Same page window returns every total_pages days. Advance within it
         # on that repetition so a full early page cannot starve later issues.
         turn = (
@@ -254,21 +284,65 @@ class GitHub:
         }
         return Page(selected, complete, scan)
 
-    def _issue_links(self, headers: Mapping[str, str], endpoint: str) -> dict[str, int]:
+    @staticmethod
+    def _issue_items(items: Any) -> list[dict[str, Any]]:
+        if (
+            not isinstance(items, list)
+            or len(items) > 100
+            or any(not isinstance(x, dict) for x in items)
+        ):
+            raise GitHubError("Invalid GitHub issue collection response")
+        return [x for x in items if "pull_request" not in x]
+
+    def _cursor_issue_window(
+        self,
+        first: Any,
+        first_path: str,
+        next_path: str,
+        *,
+        limit: int,
+        rotation: int,
+        stride: int,
+    ) -> Page:
+        endpoint = urllib.parse.urlsplit(first_path).path
+        issues = self._issue_items(first)
+        seen = {first_path}
+        current: str | None = next_path
+        while current is not None and len(seen) < MAX_ISSUE_SCAN_PAGES:
+            if current in seen:
+                raise GitHubError("Pagination cycle")
+            seen.add(current)
+            items, headers = self._response("GET", current)
+            issues.extend(self._issue_items(items))
+            links = self._issue_links(headers, endpoint)
+            current = links["next"][1] if "next" in links else None
+        if current in seen:
+            raise GitHubError("Pagination cycle")
+        offset = (rotation * stride) % len(issues) if issues else 0
+        selected = (issues[offset:] + issues[:offset])[:limit]
+        return Page(
+            selected,
+            current is None and len(issues) <= limit,
+            {
+                "pages_scanned": len(seen),
+                "total_pages": len(seen) if current is None else 0,
+                "start_page": 1,
+                "next_start_page": 1,
+            },
+        )
+
+    def _issue_links(
+        self, headers: Mapping[str, str], endpoint: str
+    ) -> dict[str, tuple[int, str]]:
         """Validate pagination metadata before trusting total-page arithmetic."""
         raw = next((v for k, v in headers.items() if k.lower() == "link"), "")
-        result: dict[str, int] = {}
+        result: dict[str, tuple[int, str]] = {}
         for url, relation in re.findall(r'<([^>]+)>;\s*rel="(next|last)"', raw):
-            parsed = urllib.parse.urlsplit(url)
+            path = self._pagination_path(
+                url, endpoint, "Untrusted issue pagination link"
+            )
+            parsed = urllib.parse.urlsplit(path)
             query = urllib.parse.parse_qs(parsed.query)
-            if (
-                parsed.scheme != "https"
-                or parsed.netloc != "api.github.com"
-                or parsed.path != endpoint
-                or parsed.fragment
-            ):
-                raise GitHubError("Untrusted issue pagination link")
-            self._path(parsed.path + "?" + parsed.query)
             page = query.get("page", [])
             if (
                 len(page) != 1
@@ -276,7 +350,7 @@ class GitHub:
                 or not 1 <= int(page[0]) <= 1_000_000
             ):
                 raise GitHubError("Invalid issue pagination metadata")
-            result[relation] = int(page[0])
+            result[relation] = (int(page[0]), path)
         return result
 
     def get_issue(self, number: int) -> dict[str, Any]:
