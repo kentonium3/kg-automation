@@ -1,0 +1,4 @@
+interface:
+  display_name: "Issue Queue Maintenance"
+  short_description: "Maintain issue queues without GitHub Actions"
+  default_prompt: "Use $issue-queue-maintenance to check up to ten pending issues in OWNER/REPO without making changes."

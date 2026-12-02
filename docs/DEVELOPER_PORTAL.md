@@ -37,6 +37,8 @@ For cross-repository issue administration, start with the
 [issue queue runbook](runbooks/issue-queue-agents.md), then the
 [hosted architecture](design/architecture/issue-queue-agents.md) and
 [CLI reference](../scripts/issue_queue/README.md). Live enrollment is canary-gated.
+For private repositories or an operator-run sweep, use the portable
+[manual maintenance skill](../scripts/skills/issue-queue-maintenance/SKILL.md) without Actions.
 
 Pick the path that matches what you're about to do. Each path lists files to
 read in order; the goal is to reach your first task-relevant decision in as

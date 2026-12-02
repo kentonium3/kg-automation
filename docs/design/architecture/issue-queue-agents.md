@@ -8,7 +8,9 @@ last_updated: '2026-12-02'
 # Hosted issue queue agents
 
 The [JSON record](data/issue-queue-agents.json) is authoritative. The shared
-implementation is undergoing a manual pilot; no automated enrollment is asserted here.
+implementation is enabled on agent-bus, kg-automation and rrule-go. All three passed
+actual issue-event processing; kg-automation passed on attempt two after reducing
+its comparison window to fit the existing input budget.
 This is a GitHub-hosted CLI integration, independent of office2, OpenClaw and the
 agent bus. See the [operations guide](../../runbooks/issue-queue-agents.md).
 
@@ -77,9 +79,13 @@ external edits still refuse. Duplicate links are source-receipt references only.
 Preview is advisory without a digest-bound later apply. Unchanged collector no-ops
 skip infer/apply without forcing new work/digest checks. Automatic callers omit manual
 controls. No privileged cross-run retrieval, permissions or authority is added.
-Manual agent-bus pilot writes/replay and a reviewed classification variation are
-partial evidence; guarded/duplicate/group/recovery canaries and agent-bus activation
-are parent-owned gates. Wider rollout/private harness/office2 remain held.
+Enrolled repositories retain their existing label and priority schemes. Human
+priorities and hold labels constrain updates. Grouping is manual; other repositories
+are not enrolled automatically. The portable
+[manual skill](../../../scripts/skills/issue-queue-maintenance/SKILL.md) uses an interactive
+agent session and existing GitHub access, without a GitHub Actions runner or new
+API credential. It preserves each repository's conventions and human priorities.
+Check mode is read only; an explicit maintenance request authorizes routine writes.
 
 The collector verifies the reusable workflow's `job.workflow_repository` against
 the hardcoded shared repository and checks out exactly `job.workflow_sha` without
@@ -141,10 +147,9 @@ unchanged and model output is never repaired or normalized. A captured preview's
 counterpart passes offline. The earlier discarded response's cause remains unknown.
 Native repository
 concurrency serializes up to 100 pending runs without canceling in-progress work.
-Daily bounded catchup processes individual issues; weekly/manual grouping is
-explicit. Overflow and ambiguous interrupted work require operator attention.
-Authenticated federation/Messages has been observed in the manual pilot; proposal
-validation stopped the runs before issue writes. The captured response's text-field
-rejection is explained above; no cause is inferred for the earlier discarded response.
-Successful preview, write, repeat-run and cancellation/recovery observations remain
-required before automated enrollment or wider rollout.
+Daily bounded catchup processes individual issues; symptom grouping runs only by
+explicit manual dispatch. Overflow and ambiguous interrupted work require operator
+attention. Actual issue events, federation, writes and replay were exercised on
+all three repositories. kg-automation also passed manual preview, write and
+zero-call unchanged replay. Scheduled catchup is configured;
+these intake canaries do not establish that a scheduled run has fired.
