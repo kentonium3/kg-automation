@@ -44,6 +44,7 @@ Master map for all active documentation under `docs/`. Referenced from
 ## System Architecture
 
 - [Hosted issue queue agents](design/architecture/issue-queue-agents.md) — shared runtime, authority and canary gates; [authoritative JSON](design/architecture/data/issue-queue-agents.json).
+- [Manual issue queue maintenance skill](../scripts/skills/issue-queue-maintenance/SKILL.md) — private/public repository sweeps through the current agent, without Actions.
 
 ### docs/design/architecture/ — Current-state system reference
 

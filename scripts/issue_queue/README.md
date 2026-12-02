@@ -28,6 +28,10 @@ configuration; it receives no GitHub repository token. `preview`/`apply` use a
 repository token; writes need issue write access. These commands do not acquire
 interactive credentials. No runtime packages need installing.
 
+For operator-run private-repository maintenance without Actions, use the portable
+[manual skill](../skills/issue-queue-maintenance/SKILL.md) through the current
+agent session. It does not make this runtime's OIDC-only `infer` command local.
+
 Modes: `event --issue NUMBER` handles one issue, `catchup` handles a bounded
 rotating queue, and `group` explicitly considers symptom groups of at least
 three issues. Use `--takeover` consistently at every stage only on an authenticated

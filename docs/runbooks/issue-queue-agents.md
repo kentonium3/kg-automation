@@ -7,12 +7,61 @@ last_updated: '2026-12-02'
 
 # Issue queue agents operations
 
-The shared runtime is implemented. Manual agent-bus federation, classification
-writes and unchanged replay were exercised; a Research/Debt classification variation
-was reviewed and corrected. These are partial pilot evidence, not unattended rollout
-approval. Parent-owned guarded, duplicate/group and recovery canaries remain gates.
+The shared runtime is enabled on agent-bus, kg-automation and rrule-go. All three
+passed actual issue-event processing and replay checks; kg-automation's event
+passed on attempt two after reducing its comparison window to fit the existing
+input budget. Grouping is operator initiated in all three repositories.
 See the [architecture](../design/architecture/issue-queue-agents.md) and
 [CLI reference](../../scripts/issue_queue/README.md).
+
+## Current operation
+
+New, reopened and title/body-edited issues trigger per-issue maintenance. Daily
+catchup is configured at 04:17 UTC; the current four-call budget permits at most
+two issues per catchup run. This is a gradual backlog pass, not a claim that all
+open issues have been reviewed. Scheduled execution has not yet been observed.
+
+The existing type and label schemes remain in place. Only `status:triage` was added
+where needed. Human priorities are preserved. agent-bus and rrule-go use runtime
+`6dedce93940dfab275e25003e087303b335173c5`; kg-automation uses
+`e69b76adb97f12b9270c88dd8a6f6a0b59355e03` for numeric cursor pagination.
+Its `max_open: 10` comparison window fits the unchanged 150,000-character budget;
+comparison completeness is still reported explicitly. A failed oversized-context
+run needs per-repository tuning or a narrower selection, not a relaxed identity rule.
+
+Actual intake evidence: [agent-bus](https://github.com/kentonium3/agent-bus/actions/runs/46962876907),
+[rrule-go](https://github.com/kentonium3/rrule-go/actions/runs/46962707473), and
+[kg-automation attempt 2](https://github.com/kentonium3/kg-automation/actions/runs/46973189154/attempts/2).
+Synthetic fixtures were closed after verification. These runs verify administration,
+not a diagnosis of product defects or exhaustive duplicate coverage.
+
+## Manual private-repository maintenance
+
+Use the portable [issue-queue-maintenance skill](../../scripts/skills/issue-queue-maintenance/SKILL.md).
+It uses the current Codex or Claude session and authenticated GitHub access. It
+does not run Actions, exchange OIDC tokens, or require another API key. Current
+agent usage limits and charges still apply. The hosted `infer` command remains
+Actions-OIDC-only; this skill is a separate interactive path, not a local mode for it.
+
+Copy `scripts/skills/issue-queue-maintenance/` to the host's shared skill directory
+`~/.agents/skills/`. For Claude Code, link that folder from
+`~/.claude/skills/issue-queue-maintenance`. The skill is self-contained; it does not
+require a clone of each target repository or a configured hosted caller.
+
+Examples:
+
+- “Use $issue-queue-maintenance to check up to ten pending issues in OWNER/PRIVATE-REPO.”
+- “Use $issue-queue-maintenance to maintain issues 12 and 18 in OWNER/PRIVATE-REPO.”
+- “Use $issue-queue-maintenance to group these selected symptom reports.”
+
+Check defaults to read only; maintain/apply authorizes the routine administrative
+writes for the named target and batch. Grouping is always explicit. Private plans
+and issue evidence stay private, and unchanged sweeps produce no comment spam.
+
+Observe costs in the infer job's numeric usage and dated estimate, then compare
+with the Anthropic workspace console. Preview/apply repeat proposal usage; do not
+count it again. Recorded verification so far totals 40 calls, estimated USD 0.1144064;
+the provider's billing is authoritative.
 
 ## Enroll one repository
 
@@ -24,7 +73,7 @@ See the [architecture](../design/architecture/issue-queue-agents.md) and
    `classifier_labels`, `priority_labels` with actionable definitions,
    `triage_label`, `hold_label`, `bot_login: github-actions[bot]`, fixed model
    `claude-haiku-5-5`, and all bounded `limits`. Unrecognized policy fields fail.
-3. Add a private caller pinned to the reviewed shared commit. Configure nonsecret
+3. Add a repository caller pinned to the reviewed shared commit. Configure nonsecret
    federation IDs as repository variables. Select one dedicated Anthropic
    workspace and its service account. Restrict the federation rule to the exact
    repository, owner, default branch and pinned reusable workflow identity.
@@ -37,12 +86,14 @@ See the [architecture](../design/architecture/issue-queue-agents.md) and
    account a **Workspace Developer** in the selected dedicated workspace. Rule
    authorization for a workspace does not create this service-account membership.
 4. Run a read-only federation canary without logging tokens or response bodies.
-   Keep the caller manual-only, enable the bounded policy on the default branch,
+   Keep `ISSUE_QUEUE_AUTOMATION_ENABLED=false`, enable the bounded policy on the default branch,
    and dispatch with `apply_changes: false`. Review private artifacts and the
    aggregate preview summary. Perform a small manual write canary only when that
    preview is acceptable, verify actual state and receipts, then repeat it to
    confirm no duplicate writes or paid unchanged calls.
-5. Enable only the intended caller. Keep inherited unrelated workflows disabled.
+5. Set `ISSUE_QUEUE_AUTOMATION_ENABLED=true` only for the intended caller, then
+   verify an actual issue-event canary. Restore false if it fails.
+   Keep inherited unrelated workflows disabled.
    Expand to other repositories only after reviewing pilot evidence and costs.
 
 Generic caller (replace every placeholder; never commit tokens):
@@ -54,7 +105,6 @@ on:
     types: [opened, edited, reopened]
   schedule:
     - cron: '17 7 * * *' # catchup only
-    - cron: '37 7 * * 1' # explicit weekly grouping
   workflow_dispatch:
     inputs:
       mode:
@@ -76,13 +126,17 @@ on:
 permissions: {}
 jobs:
   queue:
+    if: >-
+      ${{ github.ref == 'refs/heads/main' &&
+          (github.event_name == 'workflow_dispatch' ||
+           vars.ISSUE_QUEUE_AUTOMATION_ENABLED == 'true') }}
     permissions:
       contents: read
       issues: write
       id-token: write
     uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@FULL_REVIEWED_COMMIT_SHA
     with:
-      mode: ${{ github.event_name == 'issues' && 'event' || github.event_name == 'schedule' && github.event.schedule == '37 7 * * 1' && 'group' || inputs.mode || 'catchup' }}
+      mode: ${{ github.event_name == 'issues' && 'event' || inputs.mode || 'catchup' }}
       issue: ${{ github.event.issue.number || 0 }}
       issues: ${{ inputs.issues || '' }}
       expected_actions_digest: ${{ inputs.expected_actions_digest || '' }}
@@ -105,8 +159,8 @@ Federation config values
 are not credentials; keep actual pilot identifiers and issue content private.
 
 For the first preview, use a manual dispatch on the default branch with policy
-enabled, `apply_changes: false`, `takeover: false`. The sample automatically writes
-on issue/schedule events, so add those triggers only after the write canary passes.
+enabled, `apply_changes: false`, `takeover: false`, and the automation variable false.
+The sample writes on issue/schedule events only when that variable is true.
 
 ## Observe and control
 
@@ -142,12 +196,12 @@ duplicate reservations; external edits remain conflicts. Duplicate links are
 source-receipt references, not reciprocal comments on comparison issues. An unchanged
 collector no-op skips inference/apply without forcing a new digest check. Automatic
 callers keep manual controls empty. No cross-run artifact lookup or added permission
-is introduced. Wider rollout, the private harness and office2 remain held until
-parent-owned external gates pass.
+is introduced. Only the three named repositories are enrolled; extending automatic
+execution to other repositories is a separate operator decision. office2 is unaffected.
 
 The classifier sets native type and approved labels, then removes the triage
 label only after verified classification. The organizer handles priority and
-duplicate links without closing issues. Grouping is weekly or operator initiated,
+duplicate links without closing issues. Grouping is operator initiated,
 requires at least three unheld issues, reuses matching parents and never claims
 root cause. Human priority overrides, unrelated labels and existing parents are
 protected. Each logical action has a short bot-owned receipt with rationale.
@@ -173,7 +227,7 @@ edits), not an unlimited audit archive. See
 Runs serialize per repository with `queue: max` and cancellation disabled. GitHub
 retains at most 100 pending runs; overflow or manually canceled runs require an
 explicit retry. Daily catchup repairs missed per-issue work, not missed grouping.
-Retry a canceled weekly/manual group by dispatching `mode: group`. Catchup is
+Retry a canceled manual group by dispatching `mode: group`. Catchup is
 bounded, so inspect repeated limit failures instead of assuming the queue drained.
 
 Artifacts contain issue context and model proposals. Repository readers can
@@ -256,12 +310,14 @@ summary fields. Colons without a following space, scheme-shaped strings, mention
 HTML and URLs/links are prohibited in those prose fields; existing text budgets
 remain. This fixes the producer instruction, without changing validation or
 rewriting returned model output. The cause of the earlier discarded response
-remains unknown. Successful preview, write/repeat-run and recovery canaries remain
-required before rollout.
+remains unknown. A new repository enrollment still needs its own preview,
+write/replay and actual issue-event verification.
 
 ## Interrupted or ambiguous writes
 
-1. Pause new execution by disabling the caller workflow (or set policy
+1. Pause automatic intake with `gh variable set ISSUE_QUEUE_AUTOMATION_ENABLED
+   --repo OWNER/REPO --body false`. This still permits manual dispatch. To stop
+   manual execution too, disable the caller workflow (or set policy
    `enabled: false` on the default branch), and cancel pending/running queue jobs.
    Disabling future runs does not cancel active jobs. Confirm none remain active
    before making manual issue edits. If an active writer cannot be stopped,
