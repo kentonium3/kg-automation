@@ -120,7 +120,7 @@ def validate_policy(value: dict[str, Any]) -> dict[str, Any]:
         for name, description in mapping.items():
             _text(name, "label")
             _text(description, "label description", 1000)
-    if len(result["priority_labels"]) > 10:
+    if len(result["priority_labels"]) > 20:
         raise PolicyError("Too many priority labels")
     for field in ("triage_label", "hold_label", "bot_login", "model"):
         _text(result[field], field)

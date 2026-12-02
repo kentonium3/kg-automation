@@ -12,6 +12,67 @@ from scripts.issue_queue.snapshot import canonical_hash
 from tests.issue_queue.test_inference import policy
 
 
+@pytest.fixture
+def legacy_priority_policy() -> dict[str, Any]:
+    original = policy()
+    priorities = {
+        "P0-bug": "Critical / blocking active work",
+        "P1-bug": "Confirmed bug, fix in current cycle",
+        "P1-feature": "Approved, next cycle",
+        "P2-bug": "Known bug, backlog",
+        "P1-rfc": "RFC under active review",
+        "P2-feature": "Approved, future backlog",
+        "P3-candidate": "Proposed, not yet approved",
+        "P1-infra": "Infra work, current cycle",
+        "P2-infra": "Infra work, backlog",
+        "P2-rfc": "RFC parked for future consideration",
+        "P1-debt": "Tech debt, current cycle",
+        "P2-debt": "Tech debt, backlog",
+        "P0-infra": "Critical infra, blocking active work",
+        "P3-bug": "Low-priority bug, future backlog",
+        "P3-debt": "Tech debt, deferred indefinitely",
+        "P3 - feature": "Approved, future backlog, low priority",
+    }
+    original["labels"].update(priorities)
+    original["priority_labels"] = priorities
+    return original
+
+
+@pytest.mark.parametrize("additional", [0, 4], ids=["existing-sixteen", "twenty"])
+def test_complete_priority_catalog_is_preserved(
+    legacy_priority_policy: dict[str, Any], additional: int
+) -> None:
+    original = legacy_priority_policy
+    extras = {f"priority-extra-{i}": "Additional priority" for i in range(additional)}
+    original["labels"].update(extras)
+    original["priority_labels"].update(extras)
+    before = copy.deepcopy(original)
+    assert len(original["priority_labels"]) == 16 + additional
+
+    normalized = rules.validate_policy(original)
+
+    assert normalized == before
+    assert original == before
+
+
+@pytest.mark.parametrize("invalid", ["twenty-one", "empty-description"])
+def test_invalid_priority_catalog_still_refused(
+    legacy_priority_policy: dict[str, Any], invalid: str
+) -> None:
+    original = legacy_priority_policy
+    assert rules.validate_policy(original) == original
+    if invalid == "twenty-one":
+        extras = {f"priority-extra-{i}": "Additional priority" for i in range(5)}
+        original["labels"].update(extras)
+        original["priority_labels"].update(extras)
+        assert len(original["priority_labels"]) == 21
+    else:
+        original["priority_labels"]["P0-bug"] = ""
+
+    with pytest.raises(rules.PolicyError):
+        rules.validate_policy(original)
+
+
 def test_optional_definitions_preserve_legacy_policy_and_hash_when_absent() -> None:
     original = policy()
     normalized = rules.validate_policy(original)

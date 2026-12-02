@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-02T17:52:37.789212Z",
+      "decision_id": "01M8VY64CXK8ZG4K9P6G3M3YXD",
+      "final_answer": "Existing operator authorization requests immediate enrollment while preserving repository label schemes and minimizing questions. The confirmed narrow scenario is validating the current sixteen-label priority catalog unchanged, permitting at most twenty labels, and retaining rejection at twenty-one or for malformed policy. No repository mutation, grouping automation, authentication, or other runtime behavior belongs to this mission.",
+      "input_key": "confirmed_scope",
+      "mission_id": "01M8VY5JQSC07VMJ3VYNYT4RME",
+      "mission_slug": "queue-priority-capacity-01M8VY5J",
+      "opened_by": "cli",
+      "options": [
+        "Preserve the sixteen-label catalog with a twenty-label cap",
+        "Change label schemes"
+      ],
+      "origin_flow": "specify",
+      "other_answer": true,
+      "question": "What bounded priority-capacity work is already authorized by the operator?",
+      "rationale": null,
+      "resolved_at": "2026-12-02T17:53:30.971630Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.existing-authorization",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8VY5JQSC07VMJ3VYNYT4RME",
+  "version": 1
+}
