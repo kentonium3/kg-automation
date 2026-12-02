@@ -68,6 +68,15 @@ ambiguous pending-intent limitations and rollback.
 |------|--------|------|---------|
 | `claude` | `ssh office2-claude` (Mac), or `claude` host in Termius mobile | No | Agent operations — all automated actions. Humans connecting as `claude` is allowed for specific user-bound operations (e.g. `gog-reauth` weekly re-auth — see [phone-termius-setup runbook](<../../runbooks/phone-termius-setup.md>)) |
 | `kgale` | `ssh office2-kgale` (Mac), or `kgale` host in Termius mobile | Yes | Human operations — sudo commands, initial setup, emergency ops |
+| `codex` | `ssh office2-codex` (office4) | No | The OpenAI Codex CLI's counterpart to `claude`, so Codex actions on office2 are traceable to Codex and never borrow another account. Use is occasional. The repo-local Codex review checkpoints run on office4 and need no office2 access |
+
+**Group memberships, and why** (#917, decided 2026-12-02):
+
+| Account | Groups | Rationale |
+|---|---|---|
+| `claude` | `claude docker secondbrain felix` | Runs felix-deployer and the OpenClaw services, so it needs Docker and the `felix`-owned secrets directory (`/data/services/openclaw/secrets`, `drwxr-s--- claude:felix`) |
+| `codex` | `codex users` | **Deliberately not in `felix` or `secondbrain`**, both removed 2026-12-02. The account was created on 2026-08-27 with `claude`'s groups copied minus `docker`. `felix` grants the OpenClaw secrets. `secondbrain`, despite its name, is `claude`'s general working group on office2: it grants group write on `/data/services` and `/mnt/backups`, plus OpenClaw state and transcripts. No Codex task needs either, so a narrower grant is added only if a need appears. **Deliberately not in `docker`**: Codex deploys through the manifest pipeline (`deploys/queued/` → merge → felix-deployer running as `claude`), which needs git, not office2 write access. |
+| `kgale` | includes `sudo`, `docker`, `felix`, `secondbrain` | Human operator; has sudo |
 
 **Scope: this access model is office2's.** It is the only managed host, and the only
 machine with a split human/agent user model. The tailnet has four devices — office2, office4,

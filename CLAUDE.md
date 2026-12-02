@@ -75,7 +75,9 @@ requires sudo, stop and present it to Kent to run manually via `ssh office2-kgal
 
 ⚠️ The two agent accounts are **not** equivalent. `claude` is in the `docker` group
 and can write `/data/services/felix-deployer`; `codex` is in neither and cannot.
-This asymmetry is undocumented and may or may not be intentional — see #917. It does
+This is deliberate (#917, 2026-12-02): `codex` holds only `codex users`, with no
+`docker`, `felix` or `secondbrain`, so it cannot reach service data or secrets. Rationale
+is in `security-posture.md` § Agent Access Model. It does
 **not** affect deploys, which ride git rather than office2 write access: an agent
 authors a manifest under `deploys/queued/`, merges to `main`, and `felix-deployer`
 (running as `claude`) applies it within 5 minutes.
