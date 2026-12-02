@@ -1,8 +1,10 @@
 # Mission Specification: Preserve existing priority catalogs during queue enrollment
 
-**Mission Branch**: kitty/mission-queue-priority-capacity-01M8VY5J  
-**Created**: 2026-12-02  
-**Status**: Confirmed  
+**Mission Branch**: kitty/mission-queue-priority-capacity-01M8VY5J
+
+**Created**: 2026-12-02
+
+**Status**: Confirmed
 **Input**: "Get agent-bus, kg-automation and rrule-go operating. Keep grouping manual and preserve existing label schemes."
 
 ## Intent Summary
