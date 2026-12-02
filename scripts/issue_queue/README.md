@@ -2,7 +2,7 @@
 title: Issue queue runtime
 doc_type: reference
 status: approved
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 ---
 
 # Issue queue runtime
@@ -147,6 +147,25 @@ retention. It is never consumed by preview/apply or exposed as the validated
 proposal artifact. Repository readers can access run artifacts, including public
 repository readers; the diagnostic artifact shares the existing snapshot
 readership boundary. Handle retained copies according to that content's audience.
+
+## Administrative prose
+
+All classifier, organizer and duplicate rationales, plus each group rationale and
+summary, must pass the historical writer prose guard without changing the string.
+Model validation retains its stricter URL/reference checks and rejects anything
+the writer would reject or render differently. Literal diagnostic phrases matching
+`root.?cause`, `caused by` or `structural fix` remain forbidden even in denials or
+disclaimers; state observed symptoms directly. Square brackets, backslash, numeric
+scheme-shaped text and formatting rewritten by the writer also fail early with
+the existing `proposal_text_invalid` diagnostic. No response is repaired or retried.
+
+Prompts prefer rationale lengths up to 300 characters and summaries up to 80;
+unchanged hard maxima remain 500 and 120. Evidence IDs stay in evidence arrays.
+The shared pure guard/renderer preserves exact historical writer behavior, including
+old authenticated receipt compatibility; stricter model checks are not applied
+retroactively to receipts. A neutral counterpart must reach writer unchanged.
+Rejection retains existing bounded usage and artifact/privacy boundaries, makes no
+writer call and does not prove a cause for earlier discarded responses.
 
 ## Classification meanings and reviewed manual batches
 

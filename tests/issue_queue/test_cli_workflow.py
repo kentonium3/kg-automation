@@ -21,6 +21,117 @@ from tests.issue_queue.test_inference import HTTP, classifier, organizer
 from tests.issue_queue.test_writer import API, group, receipt
 
 
+@pytest.mark.parametrize("stage", ["classify", "organize", "group"])
+def test_prose_refusal_precedes_writer_with_exact_usage_and_neutral_writer_success(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stage: str,
+) -> None:
+    api = API(3 if stage == "group" else 1)
+    snapshot, output, rejected = (
+        tmp_path / "snapshot.json",
+        tmp_path / "bundle.json",
+        tmp_path / "rejected.json",
+    )
+    collect_args = [
+        "collect",
+        "--repository",
+        "example/project",
+        "--mode",
+        "group" if stage == "group" else "event",
+        "--runtime-revision",
+        "b" * 40,
+        "--output",
+        str(snapshot),
+    ]
+    if stage != "group":
+        collect_args += ["--issue", "1"]
+    assert cli.main(collect_args, github_request=api) == 0
+    capsys.readouterr()
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    bad = "CANARYPRIVATE Reports share symptoms without asserting a common root cause."
+    good = "CANARYPRIVATE Reports share the observed symptom."
+
+    def outputs(text: str) -> list[dict[str, Any]]:
+        if stage == "group":
+            return [{"groups": [group(parent=None) | {"rationale": text}]}]
+        return [
+            classifier(
+                evidence=["issue:1"], rationale=text if stage == "classify" else good
+            ),
+            organizer(
+                evidence=["issue:1"], rationale=text if stage == "organize" else good
+            ),
+        ]
+
+    actual_writer = getattr(cli, "apply")
+
+    def forbidden_writer(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("rejected inference must not invoke writer")
+
+    monkeypatch.setattr(cli, "apply", forbidden_writer)
+    request = HTTP(outputs(bad))
+    infer_args = ["infer", "--snapshot", str(snapshot), "--output", str(output)]
+    assert (
+        cli.main(
+            [*infer_args, "--failure-output", str(rejected)], inference_request=request
+        )
+        == 1
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    calls = 2 if stage == "organize" else 1
+    assert (
+        result["error_code"] == "proposal_text_invalid"
+        and result["error_stage"] == stage
+    )
+    assert result["usage"]["calls"] == calls and result["usage"]["unknown_calls"] == 0
+    assert (
+        result["usage"]["input_tokens"] == 100 * calls
+        and result["usage"]["output_tokens"] == 50 * calls
+    )
+    assert (
+        len([call for call in request.calls if call[1].endswith("/v1/messages")])
+        == calls
+    )
+    assert not output.exists() and not api.writes
+    artifact = json.loads(rejected.read_bytes())
+    assert (
+        artifact["untrusted"] is True
+        and artifact["error_code"] == "proposal_text_invalid"
+    )
+    assert bad in rejected.read_text() and len(rejected.read_bytes()) <= 65536
+    assert all(
+        "CANARYPRIVATE" not in surface and "Traceback" not in surface
+        for surface in (captured.out, captured.err, summary.read_text())
+    )
+    monkeypatch.setattr(cli, "apply", actual_writer)
+    assert cli.main(infer_args, inference_request=HTTP(outputs(good))) == 0
+    validated = json.loads(output.read_text())
+    assert good in json.dumps(validated)
+    writer_args = ["--snapshot", str(snapshot), "--bundle", str(output)]
+    assert cli.main(["preview", *writer_args], github_request=api) == 0
+    assert not api.writes
+    assert cli.main(["apply", *writer_args], github_request=api) == 0
+    saved = receipt(api, kind="group" if stage == "group" else "issue")
+    assert (
+        saved[
+            "rationale"
+            if stage == "group"
+            else "classification_rationale"
+            if stage == "classify"
+            else "organization_rationale"
+        ]
+        == good
+    )
+    if stage == "group":
+        assert api.parents == {1: 4, 2: 4, 3: 4}
+    else:
+        assert api.issues[1]["type"] == {"name": "Bug"}
+
+
 @pytest.mark.parametrize(
     ("outputs", "code", "stage", "calls"),
     [

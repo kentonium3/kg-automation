@@ -2,7 +2,7 @@
 title: Issue queue agents operations
 doc_type: runbook
 status: approved
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 ---
 
 # Issue queue agents operations
@@ -212,6 +212,17 @@ Do not claim authentication or full pilot success from local fixtures. The origi
 public preview failed before any Messages calls; its specific cause was unverified.
 
 ### Diagnose rejected application proposals
+
+Administrative prose now rejects at proposal validation if the historical writer
+would reject or rewrite it. This covers classifier/organizer/duplicate rationales,
+group rationales and group summaries, while preserving stricter proposal URL checks.
+Diagnostic phrases such as root-cause wording, caused by and structural fix are
+literal bans even in disclaimers. Describe reported symptoms directly; do not retry,
+repair or relax the guard to accommodate rejected text. Prompts prefer at most
+300-character rationales and 80-character summaries; hard limits remain 500/120.
+Existing writer/old-receipt acceptance and rendering are unchanged. The existing
+finite proposal diagnostic, exact usage and bounded rejection artifact explain
+these failures without exposing prose in public logs. Parent retains hosted gates.
 
 A `ProposalError` follows a successful response parse but rejected application
 validation, or a trusted handoff/bundle validation failure. Read its fixed

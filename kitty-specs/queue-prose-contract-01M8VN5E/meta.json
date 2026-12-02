@@ -1,0 +1,44 @@
+{
+  "accept_commit": "0d253396946d407aebd532dcb7bcb53a1be8ca31",
+  "acceptance_history": [
+    {
+      "accept_commit": "0d253396946d407aebd532dcb7bcb53a1be8ca31",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-02T17:46:49.132853+00:00",
+      "accepted_by": "codex",
+      "accepted_from_commit": "372179ef798fe5aea1384a032a3aae68c2424139"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-02T17:46:49.132853+00:00",
+  "accepted_by": "codex",
+  "accepted_from_commit": "372179ef798fe5aea1384a032a3aae68c2424139",
+  "create_return_branch": "codex/queue-prose-contract",
+  "created_at": "2026-12-02T15:14:58.241006+00:00",
+  "flattened": false,
+  "friendly_name": "Align queue proposal and writer prose safety",
+  "mid8": "01M8VN5E",
+  "mission_base_sha": "91a1472317af927e375e521acbf8ec50ae7cebf4",
+  "mission_branch": "kitty/mission-queue-prose-contract-01M8VN5E",
+  "mission_id": "01M8VN5EH7KKFQ6KZE4JM34TEP",
+  "mission_number": 133,
+  "mission_slug": "queue-prose-contract-01M8VN5E",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A symptom-grouping preview accepted a negated diagnostic phrase at proposal validation and then failed the stricter writer guard. Align safe prose contracts and producer guidance without weakening protections, rewriting output or adding retries.",
+  "purpose_tldr": "Reject unsafe generated prose before it reaches the administrative writer",
+  "slug": "queue-prose-contract-01M8VN5E",
+  "status_phase": "1",
+  "target_branch": "codex/queue-prose-contract",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 1,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 1
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

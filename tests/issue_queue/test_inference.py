@@ -693,11 +693,19 @@ def test_production_system_payload_assigns_identifiers_only_to_evidence(
     assert "scheme-shaped" in system and "colon not followed by a space" in system
     assert "Issue 59" in system and "rationale" in system
     assert "500 characters" in system
+    assert "even in disclaimers" in system
+    assert (
+        "root cause" in system and "caused by" in system and "structural fix" in system
+    )
+    assert "square brackets" in system and "backslash" in system
+    assert "backticks" in system and "asterisks" in system and "underscores" in system
+    assert "300 characters" in system
     if stage == "organize":
         assert "each duplicate rationale" in system
         assert "each duplicate evidence" in system
     elif stage == "group":
         assert "summary" in system and "120 characters" in system
+        assert "80 characters" in system
 
 
 # Exact application rationale captured from a public preview. No provider,
@@ -794,6 +802,59 @@ def test_colon_space_is_valid_prose_with_required_evidence_preserved() -> None:
     )
     assert result["decisions"][0]["classifier"]["rationale"] == rationale
     assert result["decisions"][0]["organizer"]["evidence"] == organizer()["evidence"]
+
+
+@pytest.mark.parametrize(
+    "location",
+    ["classifier", "organizer", "duplicate", "group-rationale", "group-summary"],
+)
+def test_each_prose_field_rejects_negated_diagnostic_literal_and_accepts_neutral_text(
+    location: str,
+) -> None:
+    bad = "Reports share symptoms without asserting a common root cause."
+    good = "Reports share the observed symptom."
+    for text, accepted in ((bad, False), (good, True)):
+        s = group_snapshot() if location.startswith("group-") else snapshot()
+        if location.startswith("group-"):
+            outputs = [
+                {
+                    "groups": [
+                        group(
+                            **{
+                                "summary"
+                                if location == "group-summary"
+                                else "rationale": text
+                            }
+                        )
+                    ]
+                }
+            ]
+        else:
+            c, o = classifier(), organizer()
+            if location == "classifier":
+                c["rationale"] = text
+            elif location == "organizer":
+                o["rationale"] = text
+            else:
+                s["candidates"].append(
+                    {
+                        "number": 2,
+                        "id": 1002,
+                        "state": "closed",
+                        "title": "Similar report",
+                        "body": "Same reported symptom",
+                    }
+                )
+                o["duplicates"] = [
+                    {"issue": 2, "rationale": text, "evidence": ["issue:1", "issue:2"]}
+                ]
+            outputs = [c, o]
+        if accepted:
+            assert text in json.dumps(infer(s, s["policy"], request=HTTP(outputs)))
+        else:
+            with pytest.raises(ProposalError) as rejected:
+                infer(s, s["policy"], request=HTTP(outputs))
+            assert rejected.value.diagnostic_code == "proposal_text_invalid"
 
 
 def test_explicit_group_mode_reuses_parent_and_catchup_does_not_group() -> None:

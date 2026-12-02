@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-12-01",
-  "updated_by": "queue-classification-consistency-01M8SF6N WP02",
+  "last_updated": "2026-12-02",
+  "updated_by": "queue-prose-contract-01M8VN5E WP01",
   "status": "planned",
   "deployment_status": "Manual agent-bus federation, classification writes and unchanged replay exercised; Research/Debt variation reviewed and corrected. Guarded/duplicate/group/recovery canaries and agent-bus activation remain parent gates; wider rollout/private harness/office2 held.",
   "runtime": {
@@ -37,7 +37,8 @@
     "failure_behavior": "Capture failure preserves primary rejection, bounded known/unknown usage and nonzero exit; no validation repair, retries, extra model calls or writer invocation"
   },
   "federation_setup": {"subject": "Verify actual OIDC sub/provider history; immutable owner/repository IDs may appear", "workspace": "Prefer verified explicit workspace ID; rule workspace authorization and service-account Workspace Developer membership are separate required checks"},
-  "producer_field_contract": {"evidence": "Collected issue/comment/event identifiers occur exclusively in evidence arrays, including nested duplicate/group evidence", "prose": "All rationale fields and group summaries use normal prose issue references; no scheme-shaped strings, colon without following space, mentions, HTML, URLs or links; existing single-line and character budgets remain", "validation": "Unchanged; no model-output repair, normalization or retry", "observed_failure": "Captured preview rationale began issue:59 while evidence already cited that issue; unchanged scheme guard rejects it and prose counterpart passes offline. Earlier discarded response cause remains unknown"},
+  "producer_field_contract": {"evidence": "Collected issue/comment/event identifiers occur exclusively in evidence arrays, including nested duplicate/group evidence", "prose": "All rationale fields and group summaries use normal prose issue references; no scheme-shaped strings, colon without following space, mentions, HTML, URLs or links; existing single-line and character budgets remain", "validation": "Model prose uses union of proposal/writer guards plus unchanged rendering; historical writer/receipt compatibility retained; no model-output repair, normalization or retry", "observed_failure": "Captured preview rationale began issue:59 while evidence already cited that issue; unchanged scheme guard rejects it and prose counterpart passes offline. Earlier discarded response cause remains unknown"},
+  "prose_alignment": {"shared_helper": "Pure historical writer guard/renderer; independent exception adapters; exact old authenticated receipt compatibility preserved", "model_contract": "All classifier/organizer/duplicate/group rationales and group summaries retain stricter proposal URL checks and require rendered text exactly equals original; reject before writer with existing proposal_text_invalid diagnostics, bounded evidence and exact usage", "literal_bans": "root.?cause, caused by and structural fix even in disclaimers; writer-rejected syntax and rewritable formatting also refused", "desired_characters": {"rationale": 300, "summary": 80}, "hard_maximum_characters": {"rationale": 500, "summary": 120}, "excluded": ["negation exceptions", "output repair/normalization", "retries", "schema/workflow changes", "private live payload fixtures"]},
   "inference_diagnostics": {
     "fields": ["error_code", "error_stage", "http_status (optional)"],
     "validation": "Finite code allowlist revalidated at CLI emission; stage derived from code; exact integer100..599 HTTP status only for a known HTTP failure; unknown metadata becomes inference_failed/inference without status",

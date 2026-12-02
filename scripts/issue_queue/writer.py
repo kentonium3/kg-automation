@@ -28,6 +28,7 @@ from typing import Any
 
 from .github import GitHub, GitHubError
 from .policy import validate_policy
+from .prose import ProseError, render_prose
 from .proposals import validate_bundle, validate_snapshot
 from .snapshot import (
     RECEIPT_PREFIX,
@@ -223,22 +224,10 @@ def _run_url(context: dict[str, Any]) -> str:
 
 
 def _plain(value: Any, limit: int = 500) -> str:
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or len(value) > limit
-        or any(ord(c) < 32 for c in value)
-        or re.search(r"[@<>\[\]\\]|//|\b[\w+.-]+:(?=\S)", value)
-        or re.search(r"root.?cause|caused by|structural fix", value, re.IGNORECASE)
-    ):
-        raise WriterError("Unsafe administrative rationale")
-    # Model text cannot manufacture issue cross-references or markdown formatting.
-    return (
-        re.sub(r"#(?=\d)", "", value)
-        .replace("`", "")
-        .replace("*", "")
-        .replace("_", " ")
-    )
+    try:
+        return render_prose(value, limit)
+    except ProseError:
+        raise WriterError("Unsafe administrative rationale") from None
 
 
 def _integer(value: Any) -> bool:

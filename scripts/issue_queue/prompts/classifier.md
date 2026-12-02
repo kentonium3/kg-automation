@@ -29,5 +29,11 @@ references such as "Issue 59 requests routing preferences." with evidence ["issu
 Within rationale, forbid scheme-shaped strings, any colon not followed by a space,
 mentions, HTML, URLs and links. This prose restriction does not apply to JSON syntax
 or to the required identifiers inside evidence arrays.
+Within rationale, never use root cause (including joined or single-character
+separated variants), caused by, or structural fix, even in disclaimers. Describe
+observed symptoms directly instead. Do not use square brackets, backslash,
+backticks, asterisks, underscores or hash-number issue references in rationale;
+the writer would reject or rewrite them. Prefer at most 300 characters while
+retaining the hard maximum of 500 characters. Do not repair rejected output.
 Return only the schema JSON. No hidden reasoning, markdown, external references,
 repository identities, endpoints, receipt/ownership claims or action instructions.

@@ -1,0 +1,54 @@
+{
+  "event_count": 7,
+  "last_event_id": "01M8VXVX2TKG4F0DJ5RZYS60PF",
+  "materialized_at": "2026-12-02T17:47:02.618675+00:00",
+  "mission_number": "133",
+  "mission_slug": "queue-prose-contract-01M8VN5E",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 1,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8VXVX2TKG4F0DJ5RZYS60PF",
+      "last_transition_at": "2026-12-02T17:47:02.618675+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "448 queue tests pass normal and hosted PR; exact writer/receipt compatibility, production diagnostics and positive controls verified; ready for independent reviewer",
+        "Independent Reviewer Renata approves; REASONS approved; 57 focused tests plus2030 exact old-writer comparisons pass; no findings"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-agents-20261130/kitty-specs/queue-prose-contract-01M8VN5E/tasks/WP01-prose-contract/review-cycle-1.md",
+        "reference": "review-cycle://queue-prose-contract-01M8VN5E/WP01-prose-contract/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done"
+      }
+    }
+  }
+}
