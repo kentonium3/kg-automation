@@ -1,0 +1,53 @@
+{
+  "event_count": 7,
+  "last_event_id": "01M8VZ2ZQR2W80S39YE4JQBR5P",
+  "materialized_at": "2026-12-02T18:08:23.288366+00:00",
+  "mission_number": "134",
+  "mission_slug": "queue-priority-capacity-01M8VY5J",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 1,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8VZ2ZQR2W80S39YE4JQBR5P",
+      "last_transition_at": "2026-12-02T18:08:23.288366+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Four focused TDD controls and all452 queue tests pass; one production-line capacity change; typed implementer identity recorded as prescribed.",
+        "Independent reviewer-renata approved with no material findings; four focused tests, exact real catalog match and in-memory original-bound deletion proof passed; REASONS approved."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/tmp/kg-queue-priority-capacity-20261202/kitty-specs/queue-priority-capacity-01M8VY5J/tasks/WP01-preserve-priority-capacity/review-cycle-1.md",
+        "reference": "review-cycle://queue-priority-capacity-01M8VY5J/WP01-preserve-priority-capacity/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 688217,
+      "shell_pid_created_at": "1795973044.92",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done"
+      }
+    }
+  }
+}

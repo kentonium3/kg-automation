@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "mission_slug": "queue-priority-capacity-01M8VY5J",
+  "mission_id": "01M8VY5JQSC07VMJ3VYNYT4RME",
+  "mission_branch": "kitty/mission-queue-priority-capacity-01M8VY5J",
+  "target_branch": "codex/queue-priority-capacity",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "scripts/issue_queue/policy.py",
+        "tests/issue_queue/test_policy.py"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-02T17:59:57.273527+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "2d7a6f942c89763f505bafae5ce47a7fd37d5c60"
+}
