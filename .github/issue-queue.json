@@ -22,7 +22,7 @@
   "hold_label": "status:blocked",
   "limits": {
     "max_targets": 3,
-    "max_open": 25,
+    "max_open": 10,
     "max_comments": 100,
     "max_events": 100,
     "max_input_chars": 150000,
