@@ -379,6 +379,19 @@ def receipt(api: API, number: int = 1, kind: str = "issue") -> dict[str, Any]:
     raise AssertionError("No receipt")
 
 
+def test_historical_authenticated_receipt_keeps_writer_only_www_compatibility() -> None:
+    api = API()
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s))
+    old = receipt(api)
+    old["classification_rationale"] = "www.example.com"
+    old["organization_rationale"] = "www.example.com"
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(old) + "\n-->"
+    fresh = api.snapshot()
+    assert receipt(api)["classification_rationale"] == "www.example.com"
+    assert eligible_snapshot(fresh, api.policy)["targets"] == []
+
+
 def test_effective_action_digest_binds_later_target_before_any_writes() -> None:
     api = API(2)
     s = api.snapshot("catchup", None)

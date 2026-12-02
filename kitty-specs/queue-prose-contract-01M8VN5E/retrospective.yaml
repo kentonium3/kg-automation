@@ -1,0 +1,88 @@
+schema_version: 1
+mission_id: 01M8VN5EH7KKFQ6KZE4JM34TEP
+mission_slug: queue-prose-contract-01M8VN5E
+mission_number: 133
+friendly_name: Align queue proposal and writer prose safety
+mission_type: software-dev
+target_branch: codex/queue-prose-contract
+created_at: '2026-12-02T17:47:07.775127+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-02T17:47:07.775127+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-002
+  category: doc
+  summary: analysis-report.md present with no recorded findings
+  evidence_refs:
+  - e-007
+  details: An analysis-report.md artifact is present and its frontmatter records zero findings with a resolved verdict —
+    the analysis raised nothing.
+- id: h-001
+  category: implementation
+  summary: WP01 completed without rejection cycles
+  evidence_refs:
+  - e-006
+not_helpful: []
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/tasks/WP01-prose-contract.md
+- id: e-006
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/status.events.jsonl
+- id: e-007
+  kind: file
+  path: kitty-specs/queue-prose-contract-01M8VN5E/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 from .policy import validate_policy
+from .prose import ProseError, render_prose
 from .snapshot import canonical_hash, fingerprint
 
 MAX_EVIDENCE_BYTES = 65_536
@@ -342,6 +343,12 @@ def _text(value: Any, maximum: int = 500) -> str:
             re.IGNORECASE,
         )
     ):
+        raise ProposalError("Invalid bounded rationale or summary")
+    try:
+        rendered = render_prose(value, maximum)
+    except ProseError:
+        raise ProposalError("Invalid bounded rationale or summary") from None
+    if rendered != value:
         raise ProposalError("Invalid bounded rationale or summary")
     return value
 

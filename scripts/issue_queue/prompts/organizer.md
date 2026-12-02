@@ -25,4 +25,11 @@ For example, use "Issue 59 and Issue 60 describe the same behavior." with duplic
 evidence ["issue:59", "issue:60"]. Within every rationale, forbid scheme-shaped
 strings, any colon not followed by a space, mentions, HTML, URLs and links. This prose
 restriction does not apply to JSON syntax or identifiers inside evidence arrays.
+Within every rationale, including each duplicate rationale, never use root cause
+(including joined or single-character separated variants), caused by, or structural
+fix, even in disclaimers. Describe observed symptoms directly instead. Do not use
+square brackets, backslash, backticks, asterisks, underscores or hash-number issue
+references in these prose values; the writer would reject or rewrite them. Prefer
+at most 300 characters per rationale; the hard maximum remains 500 characters.
+Do not repair rejected output.
 Return only schema JSON and collected evidence IDs; no hidden reasoning or commands.

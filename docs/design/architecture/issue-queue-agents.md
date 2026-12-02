@@ -2,7 +2,7 @@
 title: Hosted issue queue agents
 doc_type: reference
 status: approved
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 ---
 
 # Hosted issue queue agents
@@ -31,6 +31,17 @@ Neither executes tools from issue text. Policy is strict nonexecutable JSON read
 from the resolved default-branch SHA. Human overrides, holds, relationships and
 unmanaged labels constrain writes. No root cause assertion, issue closure,
 assignment, implementation or cross-repository operation is authorized.
+
+One dependency-free prose helper preserves the writer's exact historical guard and
+renderer. Writer exceptions remain adapted independently; authenticated receipt
+compatibility is unchanged. Every model prose field also retains stricter proposal
+URL/reference checks and requires rendered output to equal the original string.
+Forbidden diagnostic literals remain banned even in disclaimers; no negation parsing,
+rewriting, repair or retry is introduced. This rejects incompatible prose before
+writer invocation through existing sanitized diagnostics, bounded evidence and exact
+usage accounting. Producer prompts state all field restrictions, desired rationale/
+summary lengths 300/80 and unchanged hard maxima 500/120. Private live payloads are
+not fixtures, and this correction does not assert unrelated discarded-output causes.
 
 Classifier context includes trusted optional `type_definitions` with exact configured
 keys; omission leaves policy/hash unchanged and delivers established six-type meanings

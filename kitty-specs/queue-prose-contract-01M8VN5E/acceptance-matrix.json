@@ -1,0 +1,49 @@
+{
+  "mission_slug": "queue-prose-contract-01M8VN5E",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Every model prose field rejects writer-refused or rewritten text while preserving stricter proposal checks.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_prose.py; tests/issue_queue/test_inference.py; wp01-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-02T17:46:27.090523+00:00",
+      "notes": "448 queue tests pass normal and hosted PR; independent reviewer approves with57 focused controls and2030 original-writer comparisons. Actual hosted deployment and rollout remain parent-owned."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Actual classifier organizer and grouping payloads deliver explicit prose bans and desired versus hard bounds.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_inference.py; wp01-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-02T17:46:31.306491+00:00",
+      "notes": "448 queue tests pass normal and hosted PR; independent reviewer approves with57 focused controls and2030 original-writer comparisons. Actual hosted deployment and rollout remain parent-owned."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Production CLI inference rejects with finite stage/code accurate usage bounded separate artifact privacy and no writer calls.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_cli_workflow.py; wp01-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-02T17:46:35.041024+00:00",
+      "notes": "448 queue tests pass normal and hosted PR; independent reviewer approves with57 focused controls and2030 original-writer comparisons. Actual hosted deployment and rollout remain parent-owned."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Neutral counterparts reach actual writer preview/execution unchanged and historical receipts retain original compatibility.",
+      "proof_type": "automated_test",
+      "evidence": "tests/issue_queue/test_writer.py; tests/issue_queue/test_cli_workflow.py; wp01-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex",
+      "verified_at": "2026-12-02T17:46:39.535272+00:00",
+      "notes": "448 queue tests pass normal and hosted PR; independent reviewer approves with57 focused controls and2030 original-writer comparisons. Actual hosted deployment and rollout remain parent-owned."
+    }
+  ],
+  "negative_invariants": []
+}
