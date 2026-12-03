@@ -514,7 +514,7 @@
       ],
       "deployed_by": "manual",
       "updated_by": "#913 office4-scheduled-backup-01M8WD9P",
-      "status": "planned",
+      "status": "active",
       "purpose": "Nightly restic backup of office4's /home/kgale to a chroot-jailed SFTP repository on office2's backup drive; office4 uploads a backup record that office2's felix-canary judges (office4 is attended and unmanaged, so the observer lives on office2).",
       "risk_tier": 2,
       "dependencies": [

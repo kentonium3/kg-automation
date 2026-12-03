@@ -1,0 +1,28 @@
+schema_version: v1
+name: office4-backup-observed
+issue: kentonium3/kg-automation#913
+tier: 3
+entrypoint: scripts/deploy/verify-office4-backup-observed.py
+audited_surface: false
+verification:
+  pre:
+  - scripts/deploy/verify-office4-backup-observed.py --dry-run
+  post:
+  - scripts/deploy/verify-office4-backup-observed.py --apply
+created_at: '2026-12-03T15:30:00Z'
+created_by: claude-opus-5-5
+notes: 'Activates office2 observation of the office4 backup (#913, runbook office4-backup-ops.md
+  step 7). Verification-only: the same commit flips service-inventory office4-restic-backup
+  from planned to active, and felix-canary reads the inventory from the auto-pulled checkout.
+  The entrypoint checks that the entry is active and targeted, that claude can read
+  /mnt/backups/office4/state/last-backup.json, and that the canary judges it healthy.
+  It mutates nothing.
+
+  Preconditions met 2026-12-03: Kent ran the office2 account setup; office4 installer
+  and the 8-check access verifier passed; the first run exited 0 with snapshot_count 2;
+  a restore from snapshot d02922e9 was byte-identical; a pre-activation run of this
+  verifier against an active inventory copy read healthy.
+
+  Rebaseline: not required. No audited surface changes and no baseline covers the inventory.
+
+  Rollback: flip the entry back to planned (the canary stops probing it).'
