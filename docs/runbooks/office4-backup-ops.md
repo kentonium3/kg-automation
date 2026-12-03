@@ -184,8 +184,7 @@ mountpoint. Each step prints itself and checks current state first, so a re-run
 is safe. It:
 
 - creates the system account `office4-backup` (`nologin`, home
-  `/home/office4-backup`, own group only) and writes the key as its only
-  `authorized_keys` line;
+  `/home/office4-backup`, own group only);
 - sets `/mnt/backups` to `root:secondbrain 0750` (sshd requires a root-owned
   chroot parent; `claude` keeps read access, and full write inside its own
   `restic-repo`);
@@ -194,8 +193,19 @@ is safe. It:
   0700`), moving the interim repository `/mnt/backups/office4-restic` into
   `repo/` if `repo/` does not exist yet;
 - installs the sshd drop-in, checks it with `sshd -t` and
-  `sshd -T -C user=office4-backup,host=office4,addr=192.168.1.97`, removes it
-  again if either check fails, and reloads `ssh` if it is active.
+  `sshd -T -C user=office4-backup,host=office4,addr=192.168.1.97`, and
+  reloads `ssh` if it is active (on Ubuntu 24.04 it is, and the script says
+  `ssh.service reloaded`);
+- writes the key as the account's only `authorized_keys` line, **last**, so
+  the key is never authorised before the jail that confines it is checked.
+
+If either check fails, the script puts things back and exits non-zero without
+reloading `ssh`. A drop-in it replaced is restored from
+`/etc/ssh/sshd_config.d/20-office4-backup.conf.prev`; an identical drop-in is
+left alone; a drop-in it added is removed. The previous key stays only when a
+previous drop-in was kept or restored. With no drop-in to restore, an existing
+`authorized_keys` is removed, so no key is left authorised without the jail.
+Fix the reported problem and re-run.
 
 **Do not reset the security-monitor baselines** after this step. See
 [What never to do](#what-never-to-do).

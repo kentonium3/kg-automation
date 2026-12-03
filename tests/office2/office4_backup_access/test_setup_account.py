@@ -276,3 +276,138 @@ def test_rerun_with_new_key_replaces_authorized_keys(office2: FakeEnv) -> None:
     ak = _root(office2) / "home/office4-backup/.ssh/authorized_keys"
     assert ak.read_text() == new_key + "\n"
     assert office2.calls_to("useradd") == []
+
+
+# --- F2 (post-merge): confinement is validated before the key is authorised --
+
+
+AUTH_KEYS = Path("home/office4-backup/.ssh/authorized_keys")
+OLD_WORKING_DROPIN = DROPIN.read_text() + "# an older, working revision\n"
+ROTATED_KEY = VALID_KEY.replace("t4u5", "t4u6").replace(" office4-backup", " rotated")
+
+
+def _auth_keys(fe: FakeEnv) -> Path:
+    return _root(fe) / AUTH_KEYS
+
+
+def _key_install_index(fe: FakeEnv) -> int:
+    calls = fe.calls()
+    hits = [i for i, c in enumerate(calls)
+            if c[0] == "install" and c[-1].endswith("/.ssh/authorized_keys")]
+    assert len(hits) == 1, calls
+    return hits[0]
+
+
+def _index(fe: FakeEnv, call: list[str]) -> int:
+    calls = fe.calls()
+    assert call in calls, calls
+    return calls.index(call)
+
+
+VALIDATION_FAILURES = [
+    pytest.param({"FAKE_SSHD_T_RC": "1"}, id="sshd-t"),
+    pytest.param({"FAKE_SSHD_TT_OUT": "chrootdirectory none\nforcecommand none"}, id="sshd-T"),
+]
+
+
+@pytest.mark.parametrize("failure", VALIDATION_FAILURES)
+def test_first_install_failure_leaves_no_authorized_keys(office2: FakeEnv,
+                                                         failure: dict[str, str]) -> None:
+    res = office2.run(SETUP_SCRIPT, VALID_KEY, **failure)
+    assert res.returncode != 0
+    assert not _auth_keys(office2).exists()
+    assert not any(c[-1].endswith("/.ssh/authorized_keys") for c in office2.calls_to("install"))
+    assert not _dropin_installed(office2)
+    # Control: the same fixture without the failure authorises the key.
+    control = office2.run(SETUP_SCRIPT, VALID_KEY)
+    assert control.returncode == 0, control.stderr
+    assert _auth_keys(office2).read_text() == VALID_KEY + "\n"
+
+
+@pytest.mark.parametrize("failure", VALIDATION_FAILURES)
+def test_failed_rerun_restores_a_previous_working_dropin_and_keeps_the_old_key(
+    office2: FakeEnv, failure: dict[str, str]
+) -> None:
+    first = office2.run(SETUP_SCRIPT, VALID_KEY)
+    assert first.returncode == 0, first.stderr
+    dest = _root(office2) / DROPIN_DEST
+    dest.write_text(OLD_WORKING_DROPIN)  # an older revision that was working
+    before = dest.read_bytes()
+    office2.reset_log()
+    res = office2.run(SETUP_SCRIPT, ROTATED_KEY, **failure)
+    assert res.returncode != 0
+    assert _dropin_install_attempted(office2), "the new drop-in was staged, then rolled back"
+    assert dest.read_bytes() == before, "the previous drop-in is restored byte-identical"
+    assert _auth_keys(office2).read_text() == VALID_KEY + "\n", "the old key is kept"
+    assert "restored" in res.stderr
+    assert ["reload", "ssh"] not in office2.calls_to("systemctl")
+    # Control: the same re-run without the failure installs both new pieces.
+    ok = office2.run(SETUP_SCRIPT, ROTATED_KEY)
+    assert ok.returncode == 0, ok.stderr
+    assert dest.read_text() == DROPIN.read_text()
+    assert _auth_keys(office2).read_text() == ROTATED_KEY + "\n"
+
+
+@pytest.mark.parametrize("failure", VALIDATION_FAILURES)
+def test_failed_rerun_never_deletes_an_identical_working_dropin(
+    office2: FakeEnv, failure: dict[str, str]
+) -> None:
+    first = office2.run(SETUP_SCRIPT, VALID_KEY)
+    assert first.returncode == 0, first.stderr
+    office2.reset_log()
+    res = office2.run(SETUP_SCRIPT, ROTATED_KEY, **failure)
+    assert res.returncode != 0
+    assert (_root(office2) / DROPIN_DEST).read_text() == DROPIN.read_text()
+    assert _auth_keys(office2).read_text() == VALID_KEY + "\n"
+    # Control: without the failure, the rotation lands.
+    ok = office2.run(SETUP_SCRIPT, ROTATED_KEY)
+    assert ok.returncode == 0, ok.stderr
+    assert _auth_keys(office2).read_text() == ROTATED_KEY + "\n"
+
+
+def test_failure_with_no_dropin_to_restore_removes_a_stale_key(office2: FakeEnv) -> None:
+    """A key left by an earlier half-finished run, with no confinement on disk,
+    must not stay authorised after this run fails."""
+    stale = _auth_keys(office2)
+    stale.parent.mkdir(parents=True)
+    stale.write_text(VALID_KEY + "\n")
+    res = office2.run(SETUP_SCRIPT, VALID_KEY, FAKE_SSHD_T_RC="1")
+    assert res.returncode != 0
+    assert not stale.exists()
+    assert not _dropin_installed(office2)
+    # Control: the same fixture without the failure keeps the key and the jail.
+    stale.write_text(VALID_KEY + "\n")
+    ok = office2.run(SETUP_SCRIPT, VALID_KEY)
+    assert ok.returncode == 0, ok.stderr
+    assert stale.read_text() == VALID_KEY + "\n"
+    assert _dropin_installed(office2)
+
+
+def test_success_path_writes_the_key_last(office2: FakeEnv) -> None:
+    res = office2.run(SETUP_SCRIPT, VALID_KEY)
+    assert res.returncode == 0, res.stderr
+    key_at = _key_install_index(office2)
+    spec = "user=office4-backup,host=office4,addr=192.168.1.97"
+    assert _index(office2, ["sshd", "-t"]) < key_at
+    assert _index(office2, ["sshd", "-T", "-C", spec]) < key_at
+    assert _index(office2, ["systemctl", "reload", "ssh"]) < key_at
+    dropin_at = next(i for i, c in enumerate(office2.calls())
+                     if c[0] == "install" and c[-1].endswith("sshd_config.d/"))
+    assert dropin_at < key_at
+    # No mutating command follows the key write.
+    assert [c for c in office2.calls()[key_at + 1:] if c[0] in
+            {"useradd", "chown", "chmod", "install", "mv", "cp", "rm"}] == []
+
+
+def test_reload_message_when_ssh_active(office2: FakeEnv) -> None:
+    res = office2.run(SETUP_SCRIPT, VALID_KEY, FAKE_SSH_ACTIVE_RC="0")
+    assert res.returncode == 0, res.stderr
+    assert "ssh.service reloaded" in res.stdout
+    assert "next connection" not in res.stdout
+
+
+def test_reload_message_when_ssh_inactive(office2: FakeEnv) -> None:
+    res = office2.run(SETUP_SCRIPT, VALID_KEY, FAKE_SSH_ACTIVE_RC="3")
+    assert res.returncode == 0, res.stderr
+    assert "socket-activated sshd reads the config at the next connection" in res.stdout
+    assert "ssh.service reloaded" not in res.stdout
