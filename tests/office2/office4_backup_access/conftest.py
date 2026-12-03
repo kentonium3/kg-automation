@@ -30,6 +30,9 @@ VERIFY_SCRIPT = ACCESS_DIR / "verify-office4-backup-access.sh"
 INSTALL_SCRIPT = REPO_ROOT / "scripts" / "office4" / "backup" / "install-office4-backup.sh"
 
 REAL_BASH = shutil.which("bash") or "/bin/bash"
+#: The real OpenSSH client, used ONLY for ``ssh -G -F <tmp config>``, which
+#: prints the effective client config and never connects (installer, F5).
+REAL_SSH = shutil.which("ssh")
 
 # A syntactically valid ed25519 public key line (68 base64 chars, ed25519 blob
 # prefix). Generated once for the fixtures; it grants nothing anywhere.
@@ -175,7 +178,18 @@ esac
 
 # Fakes for the office4 installer (kgale, no sudo).
 INSTALL_FAKES: dict[str, str] = {
-    "ssh": VERIFY_FAKES["ssh"],
+    # `ssh -G` is delegated to the real client (it only parses the -F config,
+    # first match wins) unless FAKE_SSH_G_OUT forces a mismatching answer;
+    # every other ssh call is the verifier fake.
+    "ssh": r"""
+for _a in "$@"; do
+  if [[ $_a == -G ]]; then
+    if [[ -n ${FAKE_SSH_G_OUT:-} ]]; then printf '%s\n' "$FAKE_SSH_G_OUT"; exit 0; fi
+    [[ -n ${REAL_SSH:-} ]] || { echo "fake ssh: no real ssh for -G" >&2; exit 127; }
+    exec "$REAL_SSH" "$@"
+  fi
+done
+""" + VERIFY_FAKES["ssh"],
     "id": r"""
 if [[ $1 == -u ]]; then echo "${FAKE_UID:-1000}"; exit 0; fi
 exit 0
@@ -242,6 +256,7 @@ def make_fake_env(tmp_path: Path, fakes: dict[str, str]) -> FakeEnv:
         "FAKE_LOG": str(log),
         "FAKE_STATE": str(state),
         "FAKE_META": str(meta),
+        "REAL_SSH": REAL_SSH or "",
     }
     (tmp_path / "home").mkdir()
     return FakeEnv(tmp=tmp_path, bin_dir=bin_dir, log=log, env=env)

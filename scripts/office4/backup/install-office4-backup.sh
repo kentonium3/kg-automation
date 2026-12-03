@@ -6,8 +6,13 @@
 #   2. check office2's LAN host key (known_hosts entry for 192.168.1.158)
 #      against the fingerprint office2 reports over the tailnet;
 #   3. ensure the passphrase-less backup key ~/.ssh/office4_backup_ed25519;
-#   4. add or replace the `Host office2-backup` stanza in ~/.ssh/config
-#      between marker comments (never duplicated);
+#   4. put the `Host office2-backup` stanza, between marker comments, at the
+#      TOP of ~/.ssh/config (OpenSSH uses the first value it finds, so an
+#      earlier `Host *` would otherwise win), replacing any marked block
+#      wherever it is; refuse an unterminated block and change nothing; back
+#      the config up to ~/.ssh/config.bak-office4-backup-<UTC> before any
+#      write; then check the effective settings with `ssh -G`, restoring the
+#      backup and failing on a mismatch;
 #   5. install the producer script, excludes and systemd --user units, then
 #      `systemctl --user daemon-reload`;
 #   6. NOT enable the timer — activation is a separate, later step;
@@ -75,16 +80,22 @@ say "public key for Kent's setup-office4-backup-account.sh step:"
 cat "$KEY.pub"
 
 # --- 4. client stanza -----------------------------------------------------
-say "step 4: Host office2-backup stanza in $SSH_CONFIG"
+say "step 4: Host office2-backup stanza at the top of $SSH_CONFIG"
+had_config=0
+if [[ -f $SSH_CONFIG ]]; then
+  had_config=1
+  # A BEGIN without its END would make the block removal below swallow the
+  # rest of the file. Refuse before writing anything (no backup either).
+  marks=$(awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
+    $0 == b { if (open) bad = 1; open = 1; next }
+    $0 == e { if (!open) bad = 1; open = 0; next }
+    END { print ((bad || open) ? "bad" : "ok") }' "$SSH_CONFIG")
+  [[ $marks == ok ]] \
+    || die "$SSH_CONFIG has an office4-backup BEGIN marker without its END marker (or a stray END); fix it by hand. Nothing was changed."
+fi
 tmp_cfg=$(mktemp "$SSH_DIR/.config.o4b.XXXXXX")
 trap 'rm -f -- "$tmp_cfg"' EXIT
 {
-  if [[ -f $SSH_CONFIG ]]; then
-    awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
-      $0 == b { skip = 1; next }
-      $0 == e { skip = 0; next }
-      !skip { print }' "$SSH_CONFIG"
-  fi
   cat <<EOF
 $BEGIN_MARK
 Host office2-backup
@@ -99,10 +110,60 @@ Host office2-backup
   ServerAliveCountMax 4
 $END_MARK
 EOF
+  if [[ $had_config == 1 ]]; then
+    awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
+      $0 == b { skip = 1; next }
+      $0 == e { skip = 0; next }
+      !skip { print }' "$SSH_CONFIG"
+  fi
 } > "$tmp_cfg"
 chmod 0600 "$tmp_cfg"
-mv -f -- "$tmp_cfg" "$SSH_CONFIG"
+backup=""
+wrote=0
+if [[ $had_config == 1 ]] && cmp -s "$tmp_cfg" "$SSH_CONFIG"; then
+  say "stanza already first and current; $SSH_CONFIG unchanged"
+  rm -f -- "$tmp_cfg"
+else
+  if [[ $had_config == 1 ]]; then
+    backup="$SSH_CONFIG.bak-office4-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+    cp -p -- "$SSH_CONFIG" "$backup"
+    say "backed up $SSH_CONFIG to $backup"
+  fi
+  mv -f -- "$tmp_cfg" "$SSH_CONFIG"
+  wrote=1
+fi
 trap - EXIT
+
+# Verify what ssh will actually use (first match wins), not what was written.
+# OpenSSH 9.6 prints IdentityFile unexpanded; accept the expanded form too.
+effective=$(ssh -G -F "$SSH_CONFIG" office2-backup </dev/null 2>/dev/null) || effective=""
+problems=()
+check_eff() {  # key, wanted value, other accepted values...
+  local key=$1 got v
+  shift
+  got=$(awk -v k="$key" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' <<<"$effective")
+  for v in "$@"; do [[ $got == "$v" ]] && return 0; done
+  problems+=("$key is '${got:-<unset>}', want '$1'")
+}
+check_eff hostname "$OFFICE2_LAN_IP"
+check_eff user office4-backup
+check_eff identityfile "~/.ssh/office4_backup_ed25519" "$HOME/.ssh/office4_backup_ed25519"
+check_eff identitiesonly yes
+check_eff stricthostkeychecking true
+check_eff batchmode yes
+if (( ${#problems[@]} )); then
+  if [[ -n $backup ]]; then
+    cp -p -- "$backup" "$SSH_CONFIG"
+    undo="restored $SSH_CONFIG from $backup"
+  elif [[ $wrote == 1 ]]; then
+    rm -f -- "$SSH_CONFIG"
+    undo="removed the $SSH_CONFIG this run created"
+  else
+    undo="$SSH_CONFIG was not changed by this run"
+  fi
+  die "ssh -G office2-backup does not give the intended settings: $(IFS=';'; echo "${problems[*]}"); $undo"
+fi
+say "ssh -G confirms hostname $OFFICE2_LAN_IP, user office4-backup, the backup identity only, strict host-key checking and batch mode"
 
 # --- 5. files and units ---------------------------------------------------
 say "step 5: install script, excludes and units"

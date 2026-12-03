@@ -8,12 +8,17 @@ or edits them.
 from __future__ import annotations
 
 import stat
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from .conftest import INSTALL_FAKES, INSTALL_SCRIPT, FakeEnv, make_fake_env
+from .conftest import INSTALL_FAKES, INSTALL_SCRIPT, REAL_SSH, FakeEnv, make_fake_env
+
+# The installer verifies its stanza with `ssh -G`; the fakes delegate that to the
+# real client, which only parses the tmp config and never connects.
+pytestmark = pytest.mark.skipif(REAL_SSH is None, reason="needs the OpenSSH client for ssh -G")
 
 FP = "SHA256:VwgbKsEy5w6un6WVVVIRZbNkcwHQFkpn8sq7koPzrZE"
 OTHER_FP = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -172,7 +177,8 @@ def test_stanza_not_duplicated_on_rerun_and_other_config_kept(office4: FakeEnv) 
     text = cfg.read_text()
     assert text.count(BEGIN) == 1 and text.count(END) == 1
     assert text.count("Host office2-backup") == 1
-    assert text.startswith("Host office2-claude\n  HostName office2\n  User claude\n")
+    assert text.startswith(BEGIN + "\n"), "F5: the stanza goes first"
+    assert text.endswith("Host office2-claude\n  HostName office2\n  User claude\n")
 
 
 def test_stale_stanza_is_replaced(office4: FakeEnv) -> None:
@@ -184,6 +190,116 @@ def test_stale_stanza_is_replaced(office4: FakeEnv) -> None:
     assert "User wrong" not in text
     assert _stanza(text) == EXPECTED_STANZA
     assert "Host a\n" in text and "Host b\n" in text
+    assert text.startswith(BEGIN + "\n"), "a marked block anywhere moves to the top"
+
+
+# --- F5 (post-merge): first match wins, so the stanza goes first ------------
+
+WILDCARD_FIRST = "Host *\n  User kgale\n  StrictHostKeyChecking no\n  BatchMode no\n"
+
+
+def _effective(cfg: Path) -> dict[str, str]:
+    assert REAL_SSH is not None
+    out = subprocess.run([REAL_SSH, "-G", "-F", str(cfg), "office2-backup"],
+                         capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout
+    eff: dict[str, str] = {}
+    for line in out.splitlines():
+        key, _, value = line.partition(" ")
+        eff.setdefault(key, value)
+    return eff
+
+
+def _assert_effective_ok(eff: dict[str, str], home: Path) -> None:
+    assert eff["hostname"] == "192.168.1.158"
+    assert eff["user"] == "office4-backup"
+    assert eff["identityfile"] in {"~/.ssh/office4_backup_ed25519",
+                                   str(home / ".ssh/office4_backup_ed25519")}
+    assert eff["identitiesonly"] == "yes"
+    assert eff["stricthostkeychecking"] == "true"
+    assert eff["batchmode"] == "yes"
+
+
+def _backups(fe: FakeEnv) -> list[Path]:
+    return sorted((_home(fe) / ".ssh").glob("config.bak-office4-backup-*"))
+
+
+def test_an_earlier_host_star_cannot_override_the_stanza(office4: FakeEnv) -> None:
+    cfg = _config(office4)
+    cfg.write_text(WILDCARD_FIRST)
+    cfg.chmod(0o600)
+    # The defect, on the same fixture: appending after `Host *` loses.
+    appended = office4.tmp / "appended-config"
+    appended.write_text(WILDCARD_FIRST + "\n".join(EXPECTED_STANZA) + "\n")
+    bad = _effective(appended)
+    assert bad["user"] == "kgale" and bad["stricthostkeychecking"] == "false"
+
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    _assert_effective_ok(_effective(cfg), _home(office4))
+    text = cfg.read_text()
+    assert text.startswith(BEGIN + "\n")
+    assert text.endswith(WILDCARD_FIRST), "the existing config is kept, after the stanza"
+    assert ["-G", "-F", str(cfg), "office2-backup"] in \
+        [c[-4:] for c in office4.calls_to("ssh")], "the installer itself verified with ssh -G"
+
+
+def test_missing_end_marker_refuses_and_changes_nothing(office4: FakeEnv) -> None:
+    cfg = _config(office4)
+    original = f"Host a\n  User x\n{BEGIN}\nHost office2-backup\n  User wrong\nHost b\n  User y\n"
+    cfg.write_text(original)
+    cfg.chmod(0o600)
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode != 0
+    assert "END" in res.stderr or "end marker" in res.stderr.lower()
+    assert cfg.read_text() == original, "never truncate"
+    assert _backups(office4) == []
+    # Control: the same fixture with its END marker is replaced cleanly.
+    cfg.write_text(original.replace("Host b\n", f"{END}\nHost b\n"))
+    ok = office4.run(INSTALL_SCRIPT)
+    assert ok.returncode == 0, ok.stderr
+    assert _stanza(cfg.read_text()) == EXPECTED_STANZA
+    assert "Host a\n" in cfg.read_text() and "Host b\n" in cfg.read_text()
+
+
+def test_config_is_backed_up_before_the_write_and_a_rerun_is_idempotent(office4: FakeEnv) -> None:
+    cfg = _config(office4)
+    cfg.write_text(WILDCARD_FIRST)
+    cfg.chmod(0o600)
+    assert office4.run(INSTALL_SCRIPT).returncode == 0
+    (backup,) = _backups(office4)
+    assert backup.read_text() == WILDCARD_FIRST
+    assert backup.name.startswith("config.bak-office4-backup-")
+    assert backup.name.endswith("Z")
+    first = cfg.read_bytes()
+    second = office4.run(INSTALL_SCRIPT)
+    assert second.returncode == 0, second.stderr
+    assert cfg.read_bytes() == first
+    assert len(_backups(office4)) == 1, "an unchanged config is neither rewritten nor backed up"
+
+
+def test_effective_mismatch_restores_the_backup_and_fails(office4: FakeEnv) -> None:
+    cfg = _config(office4)
+    cfg.write_text(WILDCARD_FIRST)
+    cfg.chmod(0o600)
+    wrong = ("hostname 192.168.1.158\nuser kgale\nidentityfile ~/.ssh/office4_backup_ed25519\n"
+             "identitiesonly yes\nstricthostkeychecking false\nbatchmode yes")
+    res = office4.run(INSTALL_SCRIPT, FAKE_SSH_G_OUT=wrong)
+    assert res.returncode != 0
+    assert "user" in res.stderr and "stricthostkeychecking" in res.stderr
+    assert cfg.read_text() == WILDCARD_FIRST, "restored from the backup"
+    assert not (_home(office4) / ".config/systemd/user/office4-backup.service").exists()
+    # Control: the same fixture with the real ssh -G passes.
+    ok = office4.run(INSTALL_SCRIPT)
+    assert ok.returncode == 0, ok.stderr
+    _assert_effective_ok(_effective(cfg), _home(office4))
+
+
+def test_mismatch_with_no_previous_config_removes_the_new_one(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT, FAKE_SSH_G_OUT="hostname 10.0.0.1")
+    assert res.returncode != 0
+    assert not _config(office4).exists()
+    assert office4.run(INSTALL_SCRIPT).returncode == 0
+    assert _config(office4).exists()
 
 
 # --- files, units, timer ----------------------------------------------------

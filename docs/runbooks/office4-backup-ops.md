@@ -222,8 +222,16 @@ It refuses to run as root. It:
   `192.168.1.158`) with the one office2 reports over the tailnet, and stops on a
   mismatch;
 - keeps the existing backup key (it only creates one if none exists);
-- writes the `Host office2-backup` stanza into `~/.ssh/config` between marker
-  comments, replacing any earlier copy;
+- writes the `Host office2-backup` stanza at the **top** of `~/.ssh/config`
+  between marker comments, replacing any earlier copy wherever it is. OpenSSH
+  uses the first value it finds, so a stanza after an existing `Host *` would
+  lose to it. Before changing the file it saves a copy as
+  `~/.ssh/config.bak-office4-backup-<UTC time>`. It refuses, changing nothing,
+  if the file has a `# >>> office4-backup >>>` line with no matching
+  `# <<< office4-backup <<<` line;
+- checks the effective settings with `ssh -G office2-backup` (host
+  `192.168.1.158`, user `office4-backup`, the backup key only, strict host-key
+  checking, batch mode). On a mismatch it puts the saved copy back and stops;
 - installs the script, the exclude list and the two units, and runs
   `systemctl --user daemon-reload`;
 - creates `~/.local/state/office4-backup` (0700);
