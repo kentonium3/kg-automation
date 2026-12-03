@@ -108,6 +108,9 @@ Host office2-backup
   ConnectTimeout 20
   ServerAliveInterval 30
   ServerAliveCountMax 4
+# Close the block: the rest of the file applies to every host again, so its
+# leading global directives (and any Include) stay global.
+Host *
 $END_MARK
 EOF
   if [[ $had_config == 1 ]]; then

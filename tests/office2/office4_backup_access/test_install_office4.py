@@ -152,6 +152,9 @@ EXPECTED_STANZA = [
     "  ConnectTimeout 20",
     "  ServerAliveInterval 30",
     "  ServerAliveCountMax 4",
+    "# Close the block: the rest of the file applies to every host again, so its",
+    "# leading global directives (and any Include) stay global.",
+    "Host *",
 ]
 
 
@@ -241,6 +244,38 @@ def test_an_earlier_host_star_cannot_override_the_stanza(office4: FakeEnv) -> No
     assert text.endswith(WILDCARD_FIRST), "the existing config is kept, after the stanza"
     assert ["-G", "-F", str(cfg), "office2-backup"] in \
         [c[-4:] for c in office4.calls_to("ssh")], "the installer itself verified with ssh -G"
+
+
+def _effective_for(cfg: Path, host: str) -> str:
+    assert REAL_SSH is not None
+    return subprocess.run([REAL_SSH, "-G", "-F", str(cfg), host], capture_output=True,
+                          text=True, check=True, stdin=subprocess.DEVNULL).stdout
+
+
+def test_leading_global_directives_still_apply_to_other_hosts(office4: FakeEnv) -> None:
+    """Codex re-check: prepending the stanza put the config's leading global
+    directives (and an Include) inside `Host office2-backup`. They must stay
+    global, so an unrelated host's effective config is unchanged."""
+    included = office4.tmp / "included.conf"
+    included.write_text("Host *.example\n  Port 2222\n")
+    cfg = _config(office4)
+    cfg.write_text(f"User globaluser\nIdentitiesOnly yes\nInclude {included}\n"
+                   "\nHost elsewhere\n  HostName 10.9.8.7\n")
+    cfg.chmod(0o600)
+    before = {h: _effective_for(cfg, h) for h in ("elsewhere", "box.example", "plainhost")}
+    assert "user globaluser" in before["plainhost"].splitlines()
+    assert "port 2222" in before["box.example"].splitlines()
+
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    for host, eff in before.items():
+        assert _effective_for(cfg, host) == eff, host
+    # Control: office2-backup itself still gets the stanza's settings.
+    _assert_effective_ok(_effective(cfg), _home(office4))
+    # And a re-run is still idempotent.
+    first = cfg.read_bytes()
+    assert office4.run(INSTALL_SCRIPT).returncode == 0
+    assert cfg.read_bytes() == first
 
 
 def test_missing_end_marker_refuses_and_changes_nothing(office4: FakeEnv) -> None:

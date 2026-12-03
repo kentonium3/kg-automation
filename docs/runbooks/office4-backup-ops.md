@@ -225,7 +225,9 @@ It refuses to run as root. It:
 - writes the `Host office2-backup` stanza at the **top** of `~/.ssh/config`
   between marker comments, replacing any earlier copy wherever it is. OpenSSH
   uses the first value it finds, so a stanza after an existing `Host *` would
-  lose to it. Before changing the file it saves a copy as
+  lose to it. The block ends with `Host *`, so whatever follows it, including
+  global settings and `Include` lines that used to open the file, still
+  applies to every host. Before changing the file it saves a copy as
   `~/.ssh/config.bak-office4-backup-<UTC time>`. It refuses, changing nothing,
   if the file has a `# >>> office4-backup >>>` line with no matching
   `# <<< office4-backup <<<` line;
