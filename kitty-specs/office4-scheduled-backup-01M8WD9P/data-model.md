@@ -93,7 +93,10 @@ Host office2-backup
   ConnectTimeout 20
   ServerAliveInterval 30
   ServerAliveCountMax 4
+Host *
 ```
+
+Rev 3 (2026-12-02): the stanza is placed first in `~/.ssh/config` (OpenSSH takes the first value), and the marked block ends with `Host *`, so the user's existing global directives and any `Include` keep applying to every other host.
 
 The key has no passphrase, because the run is unattended (NFR-005). Its private half lives only on office4, mode 0600, and its only power is the jail. `office2-backup` keeps the alias distinct from the agent aliases.
 
