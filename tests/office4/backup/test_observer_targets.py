@@ -8,7 +8,10 @@ That is what "no target while planned" means without a canary code change
 (C-004): nothing is probed and nothing can page.
 
 Every negative case uses a deep copy of the real entry, never an edit of the
-real inventory.
+real inventory. The real entry's own status is only asserted to be a supported
+lifecycle state (``planned`` or ``active``), so the documented activation
+commit does not break these tests (post-merge fix F4); planned suppression is
+tested on an explicitly planned copy and active behaviour on an active copy.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ validate_document = _vad.validate_document
 INVENTORY_PATH = REPO_ROOT / "docs" / "design" / "architecture" / "data" / "service-inventory.json"
 COMPONENT = "office4-restic-backup"
 STATE_PATH = "/mnt/backups/office4/state/last-backup.json"
+LIFECYCLE_STATES = {"planned", "active"}
 NOW = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
 
 #: data-model.md rev 2, "Entity: backup record", the Ledger column, verbatim.
@@ -84,7 +88,7 @@ def _never(*_args: Any, **_kwargs: Any) -> Any:
 def test_entry_identity_fields() -> None:
     entry = _entry(_inventory())
     assert entry["type"] == "systemd_user_timer"
-    assert entry["status"] == "planned"
+    assert entry["status"] in LIFECYCLE_STATES
     assert entry["host"] == "office4"
     assert entry["observed_on"] == "office2"
     assert entry["deployed_by"] == "manual"
@@ -101,6 +105,15 @@ def test_health_check_shape() -> None:
     assert hc["max_age_seconds"] == 100800
     assert hc["timeout_seconds"] == 5
     assert isinstance(hc.get("expected"), str) and "#902" in hc["expected"]
+
+
+def test_activation_text_requires_an_observed_count_of_two() -> None:
+    """F7 (post-merge): the inventory must match runbook step 6, not promise a
+    count the first run may not reach."""
+    hc = _entry(_inventory())["health_check"]
+    for field in ("expected", "note"):
+        assert "snapshot_count of at least 2" in hc[field], field
+    assert "already 2" not in hc["expected"]
 
 
 def test_ledger_equals_data_model() -> None:
@@ -130,8 +143,9 @@ def test_real_inventory_validates_clean_for_this_entry() -> None:
 
 
 def test_planned_entry_is_never_probed_or_alert_eligible() -> None:
-    targets, gaps = load_targets(_inventory())
+    targets, gaps = load_targets(_with_entry({"status": "planned"}))
     mine = [t for t in targets if t.component_id == COMPONENT]
+    assert len(mine) == 1, "the loop below must not be vacuous"
     assert "planned" not in ALERT_ELIGIBLE_STATUSES
     assert [t for t in mine if t.alert_eligible] == []
     assert [g for g in gaps if g.component_id == COMPONENT] == []

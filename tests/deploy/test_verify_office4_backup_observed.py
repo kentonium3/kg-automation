@@ -53,6 +53,7 @@ HEALTHY: dict[str, Any] = {
     "repo_fs_free_bytes": 400 * 1024**3, "snapshot_id": SECRETISH,
     "repo_size_bytes": 123456789, "script_finished_at_utc": _iso(ANCHOR),
     "integrity_check_run": False, "failure_reason": None, "upload_ok": True,
+    "unreadable_count": 0,
 }
 
 
@@ -154,12 +155,24 @@ def test_unreadable_record_fails(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert verify.main(["--apply", "--inventory", str(inv)], now=NOW) == 0
 
 
-def test_real_inventory_is_planned_so_apply_fails(capsys: pytest.CaptureFixture[str]) -> None:
-    """Until activation flips the entry, verification must refuse."""
-    rc = verify.main(["--apply"], now=NOW)
-    out = capsys.readouterr().out
+def test_real_inventory_status_is_a_supported_lifecycle_state() -> None:
+    """F4 (post-merge): the documented activation commit flips the real entry to
+    active, so the real inventory may be either; behaviour is tested on copies."""
+    inventory = json.loads(_INVENTORY.read_text(encoding="utf-8"))
+    (entry,) = [e for e in inventory["services"] if e.get("name") == COMPONENT]
+    assert entry["status"] in {"planned", "active"}
+
+
+def test_planned_copy_refuses_and_names_planned(tmp_path: Path,
+                                               capsys: pytest.CaptureFixture[str]) -> None:
+    """Until activation flips the entry, verification must refuse, even with a
+    healthy record; the same fixture at active passes."""
+    rc, out = _apply(tmp_path, capsys, status="planned")
     assert rc == 1 and "planned" in out
     _assert_one_plain_line(out)
+    control = tmp_path / "control"
+    control.mkdir()
+    assert _apply(control, capsys, status="active")[0] == 0
 
 
 def test_dry_run_exits_zero_and_reads_nothing(tmp_path: Path,

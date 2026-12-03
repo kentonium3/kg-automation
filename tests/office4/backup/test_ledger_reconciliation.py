@@ -20,6 +20,7 @@ evaluator, where the values (not the key set) decide health.
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -27,7 +28,10 @@ from typing import Any
 
 import pytest
 
+from scripts.canary.health import evaluate as health_evaluate
 from scripts.canary.ledger import evaluate
+from scripts.canary.registry import load_targets
+from scripts.canary.run import _default_read_state
 from tests.canary.ledger_reconcile import (
     EmissionResult,
     assert_harness_paths_exist,
@@ -163,3 +167,41 @@ def test_failed_observed_copy_evaluates_unhealthy(producer: ProducerHarness,
     result = evaluate(run.remote_record, _ledger(), now=now)
     assert result.outcome == "unhealthy", result.evidence
     assert "restic_exit_code" in result.evidence
+
+
+# --- The producer's record through the canary's full path (F4, WP02 nit) ----
+
+
+def _no_effect(*_args: Any, **_kwargs: Any) -> Any:
+    raise AssertionError("a state-file probe must not use http or subprocess")
+
+
+def _health_outcome(state_path: Path, now: datetime) -> Any:
+    """``health.evaluate`` on an active copy of the real entry, pointed at the
+    jail copy the producer uploaded; nothing reads ``/mnt``."""
+    entry = copy.deepcopy(next(e for e in REAL_INVENTORY["services"]
+                               if e.get("name") == COMPONENT))
+    entry["status"] = "active"
+    entry["health_check"]["state_path"] = str(state_path)
+    targets, _gaps = load_targets({"services": [entry]})
+    (target,) = targets
+    return health_evaluate(target, now, http_get=_no_effect, run_cmd=_no_effect,
+                           read_state=_default_read_state)
+
+
+def test_producer_record_judged_through_health_evaluate(producer: ProducerHarness) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    snap_time = _restic_local(now - timedelta(hours=1))
+    # A second snapshot already exists, as it will at activation (count >= 2).
+    happy = producer.run(FAKE_SNAPSHOT_TIME=snap_time)
+    assert happy.returncode == 0
+    ok = _health_outcome(producer.remote_record_path, now + timedelta(minutes=1))
+    assert ok.outcome == "healthy", ok.evidence
+
+    incomplete = producer.run(FAKE_SNAPSHOT_TIME=snap_time, FAKE_RESTIC_BACKUP_RC=3,
+                              FAKE_RESTIC_ERRORS=1)
+    assert incomplete.returncode == 1
+    bad = _health_outcome(producer.remote_record_path, now + timedelta(minutes=1))
+    assert bad.outcome == "failed", bad.evidence
+    assert "restic_exit_code" in bad.evidence
+    assert "the snapshot is incomplete" in bad.evidence
