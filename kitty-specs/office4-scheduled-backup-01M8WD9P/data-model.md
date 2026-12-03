@@ -20,7 +20,7 @@
 |---|---|---|---|
 | `producer` | string | adjudicated `good_values: ["office4-restic-backup"]` | C-006 identity |
 | `schema_version` | int | adjudicated `good_values: [1]` | |
-| `restic_exit_code` | int | adjudicated `good_values: [0, 3]` | 3 = warnings, snapshot produced. **Never merge with the prune set** (#902). |
+| `restic_exit_code` | int | adjudicated `good_values: [0]` (**rev 3**, was `[0, 3]`) | 3 = snapshot produced but some files unreadable, i.e. incomplete: unhealthy on office4, cause `backup_incomplete`. **Never merge with the prune set** (#902). |
 | `prune_exit_code` | int | adjudicated `good_values: [0]` | 127 = not reached |
 | `integrity_check_passed` | bool or null | adjudicated `good_values: [true, null]` | **sticky** (rev 2): carries forward `false` until a check passes; `null` only when no check has ever been recorded |
 | `last_integrity_check_utc` | ISO string | adjudicated `freshness`, `max_age_seconds: 777600` (9 days) | catches the weekly check silently stopping; carried forward from the previous record |
@@ -34,9 +34,10 @@
 | `script_finished_at_utc` | ISO string | diagnostic_only | **never** a freshness fallback (#902) |
 | `integrity_check_run` | bool | diagnostic_only | |
 | `failure_reason` | string or null | diagnostic_only, plus `cause` codes | see below |
+| `unreadable_count` | int or null | diagnostic_only (**rev 3**) | count of restic `error` messages in this run |
 | `upload_ok` | bool | diagnostic_only | local record only; office2's copy is the previous run's when false |
 
-The reconciliation test fails if the emitted key set differs from adjudicated ∪ diagnostic_only.
+Rev 3: 18 keys. The reconciliation test fails if the emitted key set differs from adjudicated ∪ diagnostic_only.
 
 **`cause` codes** (`failure_reason`):
 
@@ -46,6 +47,7 @@ The reconciliation test fails if the emitted key set differs from adjudicated �
 | `repo_unreachable` | office2 backup account or repository could not be reached |
 | `repo_inaccessible` | restic repository could not be opened |
 | `backup_failed` | restic backup command failed |
+| `backup_incomplete` (rev 3) | some files could not be read; the snapshot is incomplete |
 | `unclassified` | backup script exited early for an unclassified reason |
 
 ## Entity: inventory component `office4-restic-backup`

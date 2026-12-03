@@ -106,6 +106,19 @@ The script then moves `/mnt/backups/office4-restic` to `/mnt/backups/office4/rep
 
 `tests/deploy/test_audited_surface_unit_coverage.py` default-denies tracked `.service` and `.timer` files. The office4 units get a new, truthful exemption class `non_office2_units` (path plus reason citing ADR-0008) in the audited-surfaces registry, read by `_exempt()`. They are **not** added to an office2 surface pattern, and **not** listed as `system_scope_units`.
 
+
+## Rev 3 (2026-12-02, post-merge): Codex post-merge review, findings F1–F7
+
+Added after consolidation. Rev 2 text above is kept for history; where they conflict, this section wins.
+
+- **F1:** office4's `restic_exit_code` good-set is `[0]`, not `[0, 3]`. Exit 3 means some source files could not be read, so the snapshot is incomplete. On 2026-12-02 the lead measured 0 unreadable files or directories in office4's backup set; all 347 `! -readable` hits are dangling symlinks, which restic stores without reading. On exit 3 the producer still keeps the snapshot and prunes, records `failure_reason=backup_incomplete`, and exits 1. A new diagnostic_only key, `unreadable_count`, brings the record to 18 keys. office2's ledger is unchanged.
+- **F2:** the setup script writes `authorized_keys` last, after the sshd checks. It restores a previous drop-in on failure.
+- **F3:** a retry after a failed integrity check runs a full `restic check --read-data`, never a rotating subset (amends §1 P7).
+- **F4:** tests no longer pin the real inventory to `planned`.
+- **F5:** the installer puts the client stanza first in `~/.ssh/config` and verifies the effective values with `ssh -G`.
+- **F6:** verifier check 6 requires `administratively prohibited`; check 2 also probes the unjailed path.
+- **F7:** activation requires an observed `snapshot_count` of at least 2.
+
 ## Change log (rev 1 → rev 2)
 
 | Finding | Change |

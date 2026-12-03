@@ -182,6 +182,9 @@ State pointer: `/srv/backup-office4-state/last-backup.json` (D9), written **atom
 | Key | Good-set | Unhealthy when | Why |
 |---|---|---|---|
 | `restic_exit_code` | `{0, 3}` | anything else, incl. `127` | 3 = warnings but a snapshot was produced. |
+
+> **Superseded 2026-12-02 (build, post-merge review):** office4's good-set is `{0}`. Exit 3 means some files could not be read, so the snapshot is incomplete; office4's backup set measured 0 unreadable files. See the mission contract rev 3 F1. office2 keeps `{0, 3}`.
+
 | `prune_exit_code` | `{0}` | anything else, incl. `3`, `127`, non-int | `forget` exiting 3 carries no snapshot guarantee. **Never merge this set with the one above** — the named future regression is "someone tidying two near-identical frozensets into one". |
 | `snapshot_timestamp_utc` | parseable ISO, age within budget | absent, `null`, unparseable, or **future-dated beyond tolerance** | office2 shipped a hole where `exit 0` + null timestamp read fresh; a first fix guarding only absent/empty still let truthy `"not-a-date"` pass. Guard must be `_parse_iso(...) is not None`. **Future-dating is new in v0.2**: `age = now - ts` is never `> max_age` when negative, so a clock skew pins the component "fresh" indefinitely. office4 is a desktop in a non-UTC timezone; office2 is a UTC server. |
 | `files_processed` | `> 0` | `0`, absent, non-int | **New in v0.2.** A source-path typo or over-broad exclude yields exit 0, a real snapshot, a fresh timestamp — and captures nothing. Nothing in v0.1 would have noticed. |
