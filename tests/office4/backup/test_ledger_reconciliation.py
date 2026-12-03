@@ -104,6 +104,8 @@ PATHS = [
     pytest.param({}, lambda rc: rc == 0, None, id="happy"),
     pytest.param({"FAKE_RESTIC_BACKUP_RC": 1}, lambda rc: rc != 0, "backup_failed",
                  id="backup_failure"),
+    pytest.param({"FAKE_RESTIC_BACKUP_RC": 3, "FAKE_RESTIC_ERRORS": 1}, lambda rc: rc != 0,
+                 "backup_incomplete", id="backup_incomplete"),
     pytest.param({"FAKE_RESTIC_CAT_RC": 1}, lambda rc: rc != 0, "repo_inaccessible",
                  id="preflight_repo_inaccessible"),
     pytest.param({"FAKE_SFTP_UNREACHABLE": 1}, lambda rc: rc != 0, "repo_unreachable",
@@ -152,7 +154,8 @@ def test_happy_observed_copy_evaluates_ok(producer: ProducerHarness) -> None:
     assert result.outcome == "ok", result.evidence
 
 
-@pytest.mark.parametrize("overrides", [{"FAKE_RESTIC_BACKUP_RC": 1}, {"FAKE_RESTIC_CAT_RC": 1}])
+@pytest.mark.parametrize("overrides", [{"FAKE_RESTIC_BACKUP_RC": 1}, {"FAKE_RESTIC_CAT_RC": 1},
+                                       {"FAKE_RESTIC_BACKUP_RC": 3, "FAKE_RESTIC_ERRORS": 1}])
 def test_failed_observed_copy_evaluates_unhealthy(producer: ProducerHarness,
                                                   overrides: dict) -> None:
     now = datetime.now(UTC)

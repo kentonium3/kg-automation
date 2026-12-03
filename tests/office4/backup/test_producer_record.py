@@ -325,18 +325,39 @@ def test_no_identified_snapshot_is_a_failed_backup(producer: ProducerHarness,
     assert len(control.restic("forget")) == 1
 
 
-def test_backup_warnings_rc3_is_success(producer: ProducerHarness) -> None:
-    r = producer.run(FAKE_RESTIC_BACKUP_RC="3")
+def test_backup_rc3_is_incomplete_keeps_the_snapshot_and_fails(producer: ProducerHarness) -> None:
+    """F1 (post-merge): restic exit 3 means some source files could not be read.
+    The snapshot is usable, so it is kept and retention still runs, but the run
+    is a failure: ``backup_incomplete``, exit 1, and the unreadable count."""
+    r = producer.run(FAKE_RESTIC_BACKUP_RC="3", FAKE_RESTIC_ERRORS="2")
     rec = r.record
     assert rec is not None
-    assert r.returncode == 0
+    assert r.returncode == 1, r.stderr
     assert rec["restic_exit_code"] == 3
+    assert rec["failure_reason"] == "backup_incomplete"
+    assert rec["unreadable_count"] == 2
+    assert rec["snapshot_id"] is not None, "the incomplete snapshot is still recorded"
     assert rec["prune_exit_code"] == 0
-    assert rec["failure_reason"] is None
     (forget,) = r.restic("forget")
     for arg in ("--host", "Office4", "--group-by", "host", "--keep-daily", "7", "--keep-weekly",
                 "4", "--keep-monthly", "6", "--keep-yearly", "1", "--prune"):
         assert arg in forget
+    # restic's error lines still reach the journal (stderr).
+    assert r.stderr.count('"message_type": "error"') == 2
+    # Control: the same fixture with rc 0 and no errors is a clean run.
+    c = producer.run()
+    assert c.returncode == 0
+    assert c.record is not None
+    assert c.record["failure_reason"] is None
+    assert c.record["unreadable_count"] == 0
+    assert len(c.restic("forget")) == 1
+
+
+def test_unreadable_count_is_null_when_backup_never_ran(producer: ProducerHarness) -> None:
+    r = producer.run(FAKE_RESTIC_CAT_RC="1")
+    assert r.record is not None and r.record["unreadable_count"] is None
+    c = producer.run()
+    assert c.record is not None and c.record["unreadable_count"] == 0
 
 
 def test_prune_failure_exits_1_but_the_run_completed(producer: ProducerHarness) -> None:
@@ -432,7 +453,7 @@ def test_key_set_is_static(producer: ProducerHarness, overrides: dict[str, str])
     r = producer.run(**overrides)
     assert r.record is not None
     assert set(r.record) == RECORD_KEYS
-    assert len(RECORD_KEYS) == 17
+    assert len(RECORD_KEYS) == 18
     assert r.record["failure_reason"] is None or r.record["failure_reason"] in FAILURE_REASON_CODES
     for key in ("restic_exit_code", "prune_exit_code"):
         assert isinstance(r.record[key], int) and not isinstance(r.record[key], bool)

@@ -65,6 +65,7 @@ HEALTHY: dict[str, Any] = {
     "integrity_check_run": False,
     "failure_reason": None,
     "upload_ok": True,
+    "unreadable_count": 0,
 }
 
 
@@ -124,7 +125,9 @@ def test_base_fixture_is_healthy(tmp_path: Path) -> None:
 
 # Each row: (rule, unhealthy changes, same-fixture healthy changes).
 PAIRED_UNHEALTHY = [
-    ("restic_rc_1", {"restic_exit_code": 1}, {"restic_exit_code": 3}),
+    ("restic_rc_1", {"restic_exit_code": 1}, {"restic_exit_code": 0}),
+    # F1 (post-merge): office4's good-set is {0}; rc 3 is an incomplete snapshot.
+    ("restic_rc_3_incomplete", {"restic_exit_code": 3}, {"restic_exit_code": 0}),
     ("restic_rc_127_never_reached", {"restic_exit_code": 127}, {"restic_exit_code": 0}),
     # #902: prune's good-set is {0}; 3 is NOT merged in from restic's set.
     ("prune_rc_3", {"prune_exit_code": 3}, {"prune_exit_code": 0}),
@@ -247,11 +250,12 @@ CAUSE_TEXT = {
     "repo_unreachable": "office2 backup account or repository could not be reached",
     "repo_inaccessible": "restic repository could not be opened",
     "backup_failed": "restic backup command failed",
+    "backup_incomplete": "some files could not be read; the snapshot is incomplete",
     "unclassified": "backup script exited early for an unclassified reason",
 }
 
 
-def test_ledger_declares_exactly_the_five_cause_codes() -> None:
+def test_ledger_declares_exactly_the_six_cause_codes() -> None:
     cause = _ledger()["cause"]
     assert cause["key"] == "failure_reason"
     assert cause["codes"] == CAUSE_TEXT
@@ -267,3 +271,14 @@ def test_cause_text_renders_plain_words(tmp_path: Path, code: str) -> None:
     assert evidence.endswith(f"; cause: {CAUSE_TEXT[code]}")
     control, control_evidence = verdict(tmp_path, HEALTHY)
     assert control == "ok" and "cause:" not in control_evidence
+
+
+def test_rc3_incomplete_record_pages_with_its_cause(tmp_path: Path) -> None:
+    """F1: the record the producer writes for rc 3 is unhealthy and says why."""
+    outcome, evidence = verdict(tmp_path, with_(restic_exit_code=3,
+                                                failure_reason="backup_incomplete",
+                                                unreadable_count=2))
+    assert outcome == "unhealthy", evidence
+    assert "restic_exit_code" in evidence
+    assert evidence.endswith("; cause: some files could not be read; the snapshot is incomplete")
+    assert verdict(tmp_path, HEALTHY)[0] == "ok"

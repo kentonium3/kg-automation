@@ -42,7 +42,7 @@ NOW = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
 EXPECTED_ADJUDICATED = {
     "producer": {"good_values": ["office4-restic-backup"]},
     "schema_version": {"good_values": [1]},
-    "restic_exit_code": {"good_values": [0, 3]},
+    "restic_exit_code": {"good_values": [0]},
     "prune_exit_code": {"good_values": [0]},
     "integrity_check_passed": {"good_values": [True, None]},
     "last_integrity_check_utc": {"freshness": True, "max_age_seconds": 777600},
@@ -54,7 +54,7 @@ EXPECTED_ADJUDICATED = {
 }
 EXPECTED_DIAGNOSTIC_ONLY = {
     "snapshot_id", "repo_size_bytes", "script_finished_at_utc",
-    "integrity_check_run", "failure_reason", "upload_ok",
+    "integrity_check_run", "failure_reason", "upload_ok", "unreadable_count",
 }
 
 

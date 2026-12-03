@@ -97,6 +97,10 @@ exist in the user manager: a run that starts before the network is up exits 2
 2. `restic backup /home/kgale --host Office4 --exclude-file excludes.txt
    --one-file-system --exclude-caches`. An exit code other than 0 or 3 is
    `backup_failed`. So is exit 0 or 3 when the run reports no snapshot id.
+   Exit 3 means restic made the snapshot but could not read some files. The
+   snapshot is kept and steps 3 to 5 still run, but the run ends
+   `backup_incomplete` and exits 1, so systemd shows it failed. The record's
+   `unreadable_count` says how many items restic could not read.
 3. `restic forget --host Office4 --group-by host --keep-daily 7 --keep-weekly 4
    --keep-monthly 6 --keep-yearly 1 --prune`.
 4. `restic check --read-data-subset=n/8` on Sundays, after a failed check, or
@@ -260,7 +264,7 @@ jq . ~/.local/state/office4-backup/last-backup.json
 ```
 
 The run should exit 0, and the record should show `failure_reason: null`,
-`upload_ok: true`, `restic_exit_code` 0 or 3 and `prune_exit_code` 0.
+`upload_ok: true`, `restic_exit_code` 0 and `prune_exit_code` 0.
 
 **Check `snapshot_count` before going on.** It can be 1 after this run. The
 script runs `forget --keep-daily 7` before it counts, and that keeps one
@@ -433,7 +437,7 @@ The canary reads the record every 15 minutes. Outcomes:
 | Rule (record key) | Fires when | What it means | What to do |
 |---|---|---|---|
 | `snapshot_timestamp_utc` (freshness anchor, 28 h) | no new snapshot for more than 28 hours | office4 is off or asleep, the timer is disabled, the run keeps failing before upload, or office2 cannot be reached. When office2 is unreachable nothing new can arrive, so this is the only signal, and it is bounded at 28 hours after the last good snapshot. | On office4: `systemctl --user list-timers office4-backup.timer`, `journalctl --user -u office4-backup.service -n 100`, and the local record's `failure_reason` and `upload_ok`. |
-| `restic_exit_code` (good: 0, 3) | the backup failed, or was never reached (127) | Read `failure_reason` (table below). | Follow the cause code. |
+| `restic_exit_code` (good: 0) | the backup failed, could not read some files (3), or was never reached (127) | Read `failure_reason` (table below). office4 accepts only 0, unlike office2's backup: office4's backup set has no expected unreadable files, so exit 3 means a real gap in the snapshot. | Follow the cause code. |
 | `prune_exit_code` (good: 0) | retention failed, or never ran (127) | The backup may be fine, but old snapshots are not being removed. Exit 3 is **not** good here. | Check the journal. A stale lock clears on the next run. Run the `forget` line from [What it is](#what-it-is) by hand on office4 to see the error. |
 | `integrity_check_passed` (good: true, null) | `restic check` failed | Some repository data is damaged or missing. The value stays `false` until a check passes. | On office4: `restic -r sftp:office2-backup:/repo --password-file /etc/restic/office4-password check --read-data`. Look at office2's drive health (`dmesg`, SMART). Do not prune by hand until it passes. |
 | `last_integrity_check_utc` (9 days) | no passing check for more than 9 days | The weekly check has stopped running or keeps failing. | Check the journal for `restic check` lines. A Sunday run, or any run after a failed check, retries it. |
@@ -453,6 +457,7 @@ health on its own.
 | `repo_unreachable` | office2's backup account or repository could not be reached | `sftp office2-backup` from office4. Check the LAN, office2's sshd, the key, and that `/mnt/backups` is mounted on office2. A run that starts before the network is up hits this and is retried after 15 minutes. |
 | `repo_inaccessible` | the repository was reached but would not open | Wrong password, or a missing or damaged repository. Check `/mnt/backups/office4/repo` on office2, and that the password matches 1Password. |
 | `backup_failed` | `restic backup` failed, or exited 0 or 3 without naming a snapshot | Read the journal for restic's error. |
+| `backup_incomplete` | some files could not be read; the snapshot is incomplete (restic exit 3). The record's `unreadable_count` gives how many. | Run the backup by hand (`systemctl --user start office4-backup.service`), then read restic's `error` lines in `journalctl --user -u office4-backup.service -n 100`. Each names a path. Fix its permissions, or add it to `excludes.txt` if it should not be backed up. |
 | `unclassified` | the script stopped early for another reason, including being stopped or timing out | Read the journal. A run killed with `SIGKILL` writes no record; the freshness rule catches that. |
 
 ## Rotate the restic password

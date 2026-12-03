@@ -13,13 +13,17 @@ Fixture API (WP02's reconciliation harness imports this; keep it stable):
   (``FAKE_*``) or the script's own variables. It returns a :class:`RunResult`
   carrying the exit code, stdout, stderr, the local record (``None`` when none
   was written), every recorded restic argv, and every sftp batch.
-- ``RECORD_KEYS``: the data-model rev 2 key set (17 keys).
+- ``RECORD_KEYS``: the data-model rev 2 key set (18 keys; ``unreadable_count``
+  added by the post-merge fix F1).
 
 Fake-command knobs (all optional):
 
 ``FAKE_RESTIC_CAT_RC``      rc of ``restic cat config`` (preflight open)
 ``FAKE_RESTIC_BACKUP_RC``   rc of ``restic backup``; a summary is printed only
                             for 0 and 3, as restic does
+``FAKE_RESTIC_ERRORS``      count of ``--json`` ``error`` messages ``restic backup``
+                            prints to stderr (restic 0.16 prints them there),
+                            one per unreadable file
 ``FAKE_RESTIC_FORGET_RC``   rc of ``restic forget --prune``
 ``FAKE_RESTIC_CHECK_RC``    rc of ``restic check``
 ``FAKE_RESTIC_UNLOCK_RC``   rc of ``restic unlock``
@@ -63,13 +67,13 @@ RECORD_KEYS = frozenset({
     "integrity_check_passed", "last_integrity_check_utc", "snapshot_timestamp_utc",
     "snapshot_count", "files_processed", "source_roots_present", "repo_fs_free_bytes",
     "snapshot_id", "repo_size_bytes", "script_finished_at_utc", "integrity_check_run",
-    "failure_reason", "upload_ok",
+    "failure_reason", "upload_ok", "unreadable_count",
 })
 
 #: The closed failure_reason vocabulary (data-model.md "cause codes").
 FAILURE_REASON_CODES = frozenset({
     "password_unreadable", "repo_unreachable", "repo_inaccessible", "backup_failed",
-    "unclassified",
+    "backup_incomplete", "unclassified",
 })
 
 #: The password the fake password file holds; a test asserts it never leaks.
@@ -134,6 +138,11 @@ if cmd == "unlock":
 if cmd == "backup":
     code = rc("FAKE_RESTIC_BACKUP_RC")
     print(json.dumps({"message_type": "status", "percent_done": 0.5}))
+    for i in range(int(os.environ.get("FAKE_RESTIC_ERRORS", "0") or 0)):
+        print(json.dumps({"message_type": "error",
+                          "error": {"message": "open /home/kgale/f%d: permission denied" % i},
+                          "during": "archival", "item": "/home/kgale/f%d" % i}),
+              file=sys.stderr)
     if code in (0, 3) and not os.environ.get("FAKE_RESTIC_NO_SUMMARY"):
         snaps = load()
         # Unique per run by default, like restic: ids never repeat across runs.

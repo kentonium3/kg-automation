@@ -534,8 +534,8 @@
         "state_path": "/mnt/backups/office4/state/last-backup.json",
         "max_age_seconds": 100800,
         "timeout_seconds": 5,
-        "expected": "health_check.key_ledger is authoritative (pointer-key-ledger-01M189P6 contract): every adjudicated key's predicate must hold, and an absent adjudicated key is unhealthy. Why the two exit-code good-sets differ: restic_exit_code accepts {0, 3} because a backup exiting 3 finished with warnings but still produced a snapshot; prune_exit_code accepts only {0}, because forget --prune exiting 3 is not a successful retention pass. Merging the two sets is a named prior regression (#902). 127 is the 'never reached' sentinel for both and is unhealthy. The sole freshness anchor is snapshot_timestamp_utc: true UTC converted from restic's local-offset snapshot time, taken from this run's backup output, bounded by max_age_seconds (28 h) and by the canary's global 5-minute future-skew guard; script_finished_at_utc is diagnostic_only and never a freshness fallback (#902). If an upload fails, office2's copy stays frozen and ages out at 28 h, which is the intended signal. integrity_check_passed is sticky: the producer carries false forward until a later check passes, and null means no check has ever been recorded; last_integrity_check_utc (9-day bound) catches the weekly check silently stopping. snapshot_count counts host Office4 snapshots and must be at least 2 (catches a wiped repository, FR-013); null is unmeasured and reads unknown. There is deliberately no suppress_until_utc window: activation happens after the first scheduled upload, when the count is already 2 (interim plus first), so a blind window could only hide a real wipe. repo_fs_free_bytes null is unhealthy by design: an unmeasurable drive means office2 was unreachable. A missing, unreadable or malformed record reads unknown (WARN after the canary's persistence window). Contract: kitty-specs/office4-scheduled-backup-01M8WD9P/contracts/office4-backup-contract.md rev 2 section 3.",
-        "note": "Record written by office4's scripts/office4/backup/office4-backup.sh from its EXIT trap on every run (local .tmp + mv), then uploaded to the jail as /state/last-backup.json.tmp, chmod 640 and atomically renamed (posix-rename), so the canary never reads a partial or unreadable file. Schema v1, seventeen keys (eleven adjudicated, six diagnostic_only), all declared in key_ledger; key_ledger.reconciliation_harness names the test that fails if the producer's emitted key set and this declaration disagree. Merged at status planned (not alert-eligible); flipped to active after the first healthy upload, verified by scripts/deploy/verify-office4-backup-observed.py.",
+        "expected": "health_check.key_ledger is authoritative (pointer-key-ledger-01M189P6 contract): every adjudicated key's predicate must hold, and an absent adjudicated key is unhealthy. restic_exit_code accepts only {0}. This deliberately differs from office2's restic-backup ledger, which accepts {0, 3}: restic exit 3 means the snapshot was created but some source files could not be read, and office4's backup set has no expected unreadable files (measured 2026-12-02: 0 unreadable files or directories; every '! -readable' hit was a dangling symlink, which restic stores without reading), while an incomplete snapshot of a home directory is exactly the failure this check exists to catch. The producer still keeps that snapshot and still prunes, then records failure_reason backup_incomplete and exits 1; unreadable_count (diagnostic_only) says how many items restic could not read. prune_exit_code accepts only {0}, because forget --prune exiting 3 is not a successful retention pass; the two good-sets are separate declarations, and merging them is a named prior regression (#902). 127 is the 'never reached' sentinel for both and is unhealthy. The sole freshness anchor is snapshot_timestamp_utc: true UTC converted from restic's local-offset snapshot time, taken from this run's backup output, bounded by max_age_seconds (28 h) and by the canary's global 5-minute future-skew guard; script_finished_at_utc is diagnostic_only and never a freshness fallback (#902). If an upload fails, office2's copy stays frozen and ages out at 28 h, which is the intended signal. integrity_check_passed is sticky: the producer carries false forward until a later check passes, and null means no check has ever been recorded; last_integrity_check_utc (9-day bound) catches the weekly check silently stopping. snapshot_count counts host Office4 snapshots and must be at least 2 (catches a wiped repository, FR-013); null is unmeasured and reads unknown. There is deliberately no suppress_until_utc window: activation happens after the first scheduled upload, when the count is already 2 (interim plus first), so a blind window could only hide a real wipe. repo_fs_free_bytes null is unhealthy by design: an unmeasurable drive means office2 was unreachable. A missing, unreadable or malformed record reads unknown (WARN after the canary's persistence window). Contract: kitty-specs/office4-scheduled-backup-01M8WD9P/contracts/office4-backup-contract.md rev 2 section 3.",
+        "note": "Record written by office4's scripts/office4/backup/office4-backup.sh from its EXIT trap on every run (local .tmp + mv), then uploaded to the jail as /state/last-backup.json.tmp, chmod 640 and atomically renamed (posix-rename), so the canary never reads a partial or unreadable file. Schema v1, eighteen keys (eleven adjudicated, seven diagnostic_only), all declared in key_ledger; key_ledger.reconciliation_harness names the test that fails if the producer's emitted key set and this declaration disagree. Merged at status planned (not alert-eligible); flipped to active after the first healthy upload, verified by scripts/deploy/verify-office4-backup-observed.py.",
         "key_ledger": {
           "reconciliation_harness": "tests/office4/backup/test_ledger_reconciliation.py",
           "adjudicated": {
@@ -551,8 +551,7 @@
             },
             "restic_exit_code": {
               "good_values": [
-                0,
-                3
+                0
               ]
             },
             "prune_exit_code": {
@@ -608,6 +607,9 @@
             },
             "upload_ok": {
               "reason": "Meaningful in office4's local record only: when false, office2's copy is the previous run's, and its anchor ages out at 28 h."
+            },
+            "unreadable_count": {
+              "reason": "Count of restic --json error messages from this run's backup (items that could not be read); null when the backup did not run. Explains a backup_incomplete failure; restic_exit_code already decides health."
             }
           },
           "cause": {
@@ -617,6 +619,7 @@
               "repo_unreachable": "office2 backup account or repository could not be reached",
               "repo_inaccessible": "restic repository could not be opened",
               "backup_failed": "restic backup command failed",
+              "backup_incomplete": "some files could not be read; the snapshot is incomplete",
               "unclassified": "backup script exited early for an unclassified reason"
             }
           }

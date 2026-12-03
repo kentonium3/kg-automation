@@ -17,6 +17,8 @@
 #   backup      /home/kgale --host Office4 --exclude-file excludes.txt
 #               --one-file-system --exclude-caches --json. rc not in {0,3},
 #               or no snapshot id in the summary -> backup_failed, exit 1.
+#               rc 3 (some source files unreadable) keeps the snapshot and
+#               still prunes, but ends backup_incomplete, exit 1 (fix F1).
 #   forget      --host Office4 --group-by host, keep 7/4/6/1, --prune.
 #   check       --read-data-subset=n/8 on Sunday, after a failed check, or
 #               when the last passing check is absent/invalid/older than 7 days.
@@ -66,6 +68,7 @@ FILES_PROCESSED=null
 SOURCE_ROOTS_PRESENT=null
 REPO_FS_FREE_BYTES=null
 REPO_SIZE_BYTES=null
+UNREADABLE_COUNT=null       # restic --json "error" messages; null = backup never ran
 FAILURE_REASON="unclassified"  # set to "" (JSON null) only when the run completes
 UPLOAD_OK=true
 
@@ -94,6 +97,7 @@ write_record() {
         --argjson integrity_run "$(json_bool "$INTEGRITY_RUN")" \
         --arg failure_reason "$FAILURE_REASON" \
         --argjson upload_ok "$(json_bool "$UPLOAD_OK")" \
+        --argjson unreadable_count "$(json_int "$UNREADABLE_COUNT")" \
         'def nullable: if . == "" then null else . end;
         {
           producer: "office4-restic-backup",
@@ -112,7 +116,8 @@ write_record() {
           script_finished_at_utc: $finished,
           integrity_check_run: $integrity_run,
           failure_reason: ($failure_reason | nullable),
-          upload_ok: $upload_ok
+          upload_ok: $upload_ok,
+          unreadable_count: $unreadable_count
         }' > "$tmp" || return 1
     chmod 0640 "$tmp" && mv -f "$tmp" "$STATE_FILE"
 }
@@ -227,14 +232,23 @@ measure_repo() {
 
 # --- backup (P2, P3) ------------------------------------------------------------
 SUMMARY_FILE="$STATE_DIR/backup-summary.json"
+BACKUP_STDERR="$STATE_DIR/backup-stderr.log"
 mkdir -p "$STATE_DIR"
 log "starting backup of $SOURCE"
-# Only the summary line is kept; status lines are dropped. grep never exits
-# early, so restic never sees SIGPIPE.
+# Only the summary and error lines are kept from stdout; status lines are
+# dropped. grep never exits early, so restic never sees SIGPIPE. restic 0.16
+# prints its --json "error" messages (one per unreadable item) on stderr; it is
+# captured so they can be counted, then replayed to stderr for the journal.
 restic backup "$SOURCE" --host "$HOST_TAG" --exclude-file "$EXCLUDES" \
-    --one-file-system --exclude-caches --json \
-    | grep -E '"message_type": *"summary"' > "$SUMMARY_FILE"
+    --one-file-system --exclude-caches --json 2> "$BACKUP_STDERR" \
+    | grep -E '"message_type": *"(summary|error)"' > "$SUMMARY_FILE"
 RESTIC_RC=${PIPESTATUS[0]}
+cat "$BACKUP_STDERR" >&2 2>/dev/null
+# F1: count error messages on both streams (diagnostic_only unreadable_count).
+UNREADABLE_COUNT=$(cat "$SUMMARY_FILE" "$BACKUP_STDERR" 2>/dev/null \
+    | grep -cE '"message_type": *"error"')
+[[ "$UNREADABLE_COUNT" =~ ^[0-9]+$ ]] || UNREADABLE_COUNT=null
+rm -f "$BACKUP_STDERR"
 
 if [ "$RESTIC_RC" -ne 0 ] && [ "$RESTIC_RC" -ne 3 ]; then
     log "ERROR: restic backup failed with exit code $RESTIC_RC"
@@ -244,9 +258,9 @@ if [ "$RESTIC_RC" -ne 0 ] && [ "$RESTIC_RC" -ne 3 ]; then
 fi
 log "backup finished with exit code $RESTIC_RC"
 
-SNAPSHOT_ID=$(jq -r 'select(.snapshot_id | type == "string") | .snapshot_id' "$SUMMARY_FILE" 2>/dev/null | tail -n 1)
+SNAPSHOT_ID=$(jq -r 'select(.message_type == "summary" and (.snapshot_id | type == "string")) | .snapshot_id' "$SUMMARY_FILE" 2>/dev/null | tail -n 1)
 [[ "$SNAPSHOT_ID" =~ ^[0-9a-f]+$ ]] || SNAPSHOT_ID=""
-FILES_PROCESSED=$(jq -r '(.files_new + .files_changed + .files_unmodified)' "$SUMMARY_FILE" 2>/dev/null | tail -n 1)
+FILES_PROCESSED=$(jq -r 'select(.message_type == "summary") | (.files_new + .files_changed + .files_unmodified)' "$SUMMARY_FILE" 2>/dev/null | tail -n 1)
 [[ "$FILES_PROCESSED" =~ ^[0-9]+$ ]] || FILES_PROCESSED=null
 
 # P6, P10: rc 0/3 without a snapshot this run can name is not a backup. Fail
@@ -313,6 +327,14 @@ fi
 measure_repo
 
 # --- exit (P10) -------------------------------------------------------------------
+if [ "$RESTIC_RC" -eq 3 ]; then
+    # F1: the snapshot exists and retention ran, but some source files could
+    # not be read. office4's backup set has no expected unreadable files, so
+    # an incomplete snapshot is a failure; systemd shows the unit failed.
+    log "ERROR: restic backup exited 3: $UNREADABLE_COUNT item(s) could not be read; the snapshot is incomplete (see the error lines above)"
+    FAILURE_REASON="backup_incomplete"
+    exit 1
+fi
 FAILURE_REASON=""   # the run completed; prune and integrity page under their own keys
 if [ "$PRUNE_RC" -eq 0 ]; then
     exit 0
