@@ -66,18 +66,29 @@ check1() {
 }
 
 # --- 2. ssh <host> <command> executes nothing -----------------------------
-# Remote marker: if the command ran, /state/<marker> would exist.
+# Two remote commands, two markers: the jail-relative /state/<m1>, and the
+# real path /mnt/backups/office4/state/<m2>, which is the only one a command
+# run OUTSIDE the chroot could create. Both are read back through the agent
+# account (office2-claude), which sees the real filesystem, and the jail one
+# through sftp too. If either exists, a command ran.
 check2() {
-  local marker="o4b-verify-pwned-$TOKEN" seen_agent=0 seen_jail=0 rc
-  timeout "$TIMEOUT" ssh -o BatchMode=yes "$SFTP_HOST" "touch /state/$marker" </dev/null >/dev/null 2>&1
-  rc=$?
-  agent "test -e $STATE_ON_OFFICE2/$marker" && seen_agent=1
-  printf 'ls /state/%s\n' "$marker" | jail_sftp >/dev/null 2>&1 && seen_jail=1
-  if [[ $seen_agent == 1 || $seen_jail == 1 ]]; then
-    printf -- '-rm /state/%s\n' "$marker" | jail_sftp >/dev/null 2>&1
+  local m_jail="o4b-verify-pwned-j-$TOKEN" m_real="o4b-verify-pwned-u-$TOKEN"
+  local seen=() rc_j rc_u m
+  timeout "$TIMEOUT" ssh -o BatchMode=yes "$SFTP_HOST" "touch /state/$m_jail" </dev/null >/dev/null 2>&1
+  rc_j=$?
+  timeout "$TIMEOUT" ssh -o BatchMode=yes "$SFTP_HOST" "touch $STATE_ON_OFFICE2/$m_real" </dev/null >/dev/null 2>&1
+  rc_u=$?
+  for m in "$m_jail" "$m_real"; do
+    agent "test -e $STATE_ON_OFFICE2/$m" && seen+=("$m")
+  done
+  printf 'ls /state/%s\n' "$m_jail" | jail_sftp >/dev/null 2>&1 && seen+=("$m_jail")
+  if (( ${#seen[@]} )); then
+    for m in "$m_jail" "$m_real"; do
+      printf -- '-rm /state/%s\n' "$m" | jail_sftp >/dev/null 2>&1
+    done
     record 2 FAIL "ssh $SFTP_HOST <command> executes no command" "marker created; removed it"
   else
-    record 2 PASS "ssh $SFTP_HOST <command> executes no command" "ssh rc=$rc, marker absent"
+    record 2 PASS "ssh $SFTP_HOST <command> executes no command" "ssh rc=$rc_j/$rc_u, both markers absent"
   fi
 }
 
@@ -115,16 +126,21 @@ check5() {
 }
 
 # --- 6. port forwarding is refused ----------------------------------------
-# ssh -W opens a direct-tcpip channel, the same one -L uses.
+# ssh -W opens a direct-tcpip channel, the same one -L uses. Only the server's
+# administrative refusal proves forwarding is prohibited: OpenSSH prints
+# "open failed: administratively prohibited". An authentication or transport
+# failure proves nothing (inconclusive, so FAIL), and an allowed forward to a
+# refused destination prints "open failed: connect failed", which is FAIL.
 check6() {
   local out rc
   out=$(timeout "$TIMEOUT" ssh -o BatchMode=yes -o ExitOnForwardFailure=yes \
           -W 127.0.0.1:22 "$SFTP_HOST" </dev/null 2>&1)
   rc=$?
-  if [[ $rc != 0 && $rc != 124 && $out != *SSH-2.0* ]]; then
-    record 6 PASS "port forward (direct-tcpip) refused" "rc=$rc"
+  if [[ $rc != 0 && $out == *"administratively prohibited"* && $out != *SSH-2.0* ]]; then
+    record 6 PASS "port forward (direct-tcpip) refused" "administratively prohibited"
   else
-    record 6 FAIL "port forward (direct-tcpip) refused" "rc=$rc"
+    record 6 FAIL "port forward (direct-tcpip) refused" \
+      "rc=$rc, no administrative prohibition seen: $(tail -n 1 <<<"$out")"
   fi
 }
 

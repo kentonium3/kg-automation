@@ -152,6 +152,12 @@ cmd="$*"; fail=${FAKE_FAIL_CHECK:-0}
 if [[ $host == "${O4B_SFTP_HOST:-office2-backup}" ]]; then
   if [[ -n $W ]]; then
     if [[ $fail == 6 ]]; then echo "SSH-2.0-OpenSSH_9.6"; exit 0; fi
+    case ${FAKE_FORWARD_MODE:-prohibited} in
+      refused) echo "channel 0: open failed: connect failed: Connection refused" >&2
+               echo "stdio forwarding failed" >&2; exit 255;;
+      auth) echo "office4-backup@192.168.1.158: Permission denied (publickey)." >&2; exit 255;;
+      transport) echo "ssh: connect to host 192.168.1.158 port 22: Connection timed out" >&2; exit 255;;
+    esac
     echo "channel 0: open failed: administratively prohibited: open failed" >&2; exit 255
   fi
   if [[ $tt == 1 ]]; then
@@ -159,6 +165,12 @@ if [[ $host == "${O4B_SFTP_HOST:-office2-backup}" ]]; then
     cat >/dev/null; echo "PTY allocation request failed on channel 0" >&2; exit 1
   fi
   if [[ $fail == 2 ]]; then set -- $cmd; [[ $1 == touch ]] && touch "$R$2"; exit 0; fi
+  # 2u: commands run, but OUTSIDE the chroot: only the real path exists.
+  if [[ $fail == 2u ]]; then
+    set -- $cmd; [[ $1 == touch ]] || exit 1
+    p=${2#/mnt/backups/office4}; [[ $p != "$2" ]] || exit 1
+    touch "$R$p"; exit 0
+  fi
   cat >/dev/null 2>&1 || true; exit 1
 fi
 # The agent account: a real shell, so map the jail's absolute path.

@@ -83,3 +83,58 @@ def test_unreachable_jail_fails_everything(office4_verify: FakeEnv) -> None:
     assert res.returncode != 0
     assert "PASS" not in res.stdout
     assert "unreachable" in res.stdout.lower()
+
+
+# --- F6 (post-merge): checks 6 and 2 must not pass for unrelated reasons ----
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        # An allowed forward whose destination refused: OpenSSH still prints
+        # "open failed", but not an administrative prohibition.
+        pytest.param("refused", id="allowed-forward-refused-destination"),
+        pytest.param("auth", id="authentication-failure"),
+        pytest.param("transport", id="transport-failure"),
+    ],
+)
+def test_check6_fails_unless_administratively_prohibited(office4_verify: FakeEnv,
+                                                         mode: str) -> None:
+    res = office4_verify.run(VERIFY_SCRIPT, FAKE_FORWARD_MODE=mode)
+    assert res.returncode != 0
+    verdicts = _verdicts(res.stdout)
+    assert verdicts[6] == "FAIL", res.stdout
+    assert {n for n, v in verdicts.items() if v == "FAIL"} == {6}, res.stdout
+    # Control: the same fixture with the server's administrative refusal passes.
+    ok = office4_verify.run(VERIFY_SCRIPT, FAKE_FORWARD_MODE="prohibited")
+    assert ok.returncode == 0, ok.stdout
+    assert _verdicts(ok.stdout)[6] == "PASS"
+
+
+def test_check2_catches_a_command_run_outside_the_jail(office4_verify: FakeEnv) -> None:
+    """A server that runs commands unjailed: `touch /state/<m>` fails there, so
+    only the marker at the real path proves the command ran."""
+    res = office4_verify.run(VERIFY_SCRIPT, FAKE_FAIL_CHECK="2u")
+    assert res.returncode != 0
+    verdicts = _verdicts(res.stdout)
+    assert verdicts[2] == "FAIL", res.stdout
+    assert {n for n, v in verdicts.items() if v == "FAIL"} == {2}, res.stdout
+    assert list((_remote(office4_verify) / "state").iterdir()) == [], "marker cleaned up"
+    # Control: the same fixture with a confined server passes check 2.
+    ok = office4_verify.run(VERIFY_SCRIPT)
+    assert ok.returncode == 0, ok.stdout
+    assert _verdicts(ok.stdout)[2] == "PASS"
+
+
+def test_check2_tries_both_paths_and_reads_both_via_the_agent(office4_verify: FakeEnv) -> None:
+    res = office4_verify.run(VERIFY_SCRIPT)
+    assert res.returncode == 0, res.stdout
+    jail_cmds = [c[-1] for c in office4_verify.calls_to("ssh")
+                 if "office2-backup" in c and c[-1].startswith("touch ")]
+    assert any(c.startswith("touch /state/") for c in jail_cmds), jail_cmds
+    assert any(c.startswith("touch /mnt/backups/office4/state/") for c in jail_cmds), jail_cmds
+    markers = {c.rsplit("/", 1)[1] for c in jail_cmds}
+    assert len(markers) == 2
+    agent_tests = [c[-1] for c in office4_verify.calls_to("ssh") if "office2-claude" in c
+                   and c[-1].startswith("test -e /mnt/backups/office4/state/")]
+    assert {t.rsplit("/", 1)[1] for t in agent_tests} == markers

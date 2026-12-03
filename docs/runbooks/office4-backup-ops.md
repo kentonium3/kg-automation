@@ -254,11 +254,16 @@ bash ~/repos/kg-automation/scripts/office2/office4-backup-access/verify-office4-
 All 8 checks must print `PASS`:
 
 1. the jail root lists exactly `repo` and `state`;
-2. `ssh office2-backup <command>` runs nothing;
+2. `ssh office2-backup <command>` runs nothing: it tries to create a marker
+   at both `/state/<name>` (inside the jail) and
+   `/mnt/backups/office4/state/<name>` (outside it), and checks as `claude`
+   that neither file exists;
 3. `ssh -tt office2-backup` gives no shell;
 4. `cd /..` stays inside the jail;
 5. `ls /mnt` fails;
-6. a port forward is refused;
+6. a port forward is refused by the server: the output must say
+   `administratively prohibited`. An authentication or connection failure, or
+   a forward that was allowed but could not connect, is a `FAIL`;
 7. a file uploaded to `/state` is `0640` and readable as `claude`;
 8. `claude` can still write `/mnt/backups/restic-repo` (office2's own backup).
 
