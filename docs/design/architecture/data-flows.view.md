@@ -5,10 +5,10 @@ doc_type: guide
 level: reference
 status: approved
 owners: ["@kentonium3"]
-last_updated: '2026-11-20'
+last_updated: '2026-12-02'
 revision: v2.1
 audience: agents_and_humans
-updated_by: 'felix-rrule-adaptation-01M7TKNX (#1111: Felix task writes on Vikunja v2 PATCH; +rrule subgraph — sweeper occurrences, manage_habit, task helpers, rule inventory/repair, sync seed ledger; morning-list and escalation-reconcile edges corrected to the sync cache) + canary-deadman-backup-coverage-01M4XVY3 (#1063: +felix-health-check mutual watch in the observability subgraph; the canary tick is no longer annotated as waiting on #269) + crontab-backup-coverage-01M12V87 (#895: +crontab-capture — claude crontab captured hourly into /data/services/host-state/, which the existing Restic run already covers; replaces the accidental dependency on the security-monitor crontabs.txt baseline) + felix-canary-registry-01KX8T7B (#327: +observability subgraph — felix-canary + felix-trust-scan deterministic scanners sharing the #701 alert bus + #706 ledger) + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588: +whatsapp_dm subgraph, +phone_wa input node) + #520 (felix-vikunja-sync-project-layer-and-url-config: +sync_driver subgraph, +url_config node)'
+updated_by: 'office4-scheduled-backup-01M8WD9P (#913: +office4 subgraph — nightly LAN SFTP backup to office2 /mnt/backups/office4/repo and the uploaded record the canary reads; planned) + felix-rrule-adaptation-01M7TKNX (#1111: Felix task writes on Vikunja v2 PATCH; +rrule subgraph — sweeper occurrences, manage_habit, task helpers, rule inventory/repair, sync seed ledger; morning-list and escalation-reconcile edges corrected to the sync cache) + canary-deadman-backup-coverage-01M4XVY3 (#1063: +felix-health-check mutual watch in the observability subgraph; the canary tick is no longer annotated as waiting on #269) + crontab-backup-coverage-01M12V87 (#895: +crontab-capture — claude crontab captured hourly into /data/services/host-state/, which the existing Restic run already covers; replaces the accidental dependency on the security-monitor crontabs.txt baseline) + felix-canary-registry-01KX8T7B (#327: +observability subgraph — felix-canary + felix-trust-scan deterministic scanners sharing the #701 alert bus + #706 ledger) + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588: +whatsapp_dm subgraph, +phone_wa input node) + #520 (felix-vikunja-sync-project-layer-and-url-config: +sync_driver subgraph, +url_config node)'
 ---
 
 # data-flows.view
@@ -50,6 +50,8 @@ graph LR
         crontab_src[("claude crontab<br/>/var/spool/cron")]
         crontab_capture["crontab-capture.timer<br/>hourly, Persistent"]
         crontab_artifact[("claude.crontab<br/>/data/services/host-state/")]
+        o4_repo[("office4 restic repo<br/>/mnt/backups/office4/repo<br/>(#913, planned)")]
+        o4_record[("office4 backup record<br/>/mnt/backups/office4/state/<br/>last-backup.json (0640)")]
 
         subgraph doc_audit["Doc-Auditor (#343 scripts-first; Moment 0 + ledger added #362; cron path corrected #391)"]
             timer["felix-doc-auditor.timer<br/>OnCalendar=hourly"]
@@ -197,6 +199,12 @@ graph LR
         end
     end
 
+    subgraph office4["office4 (unmanaged peer, ADR-0008)"]
+        o4_home[("/home/kgale<br/>minus excludes.txt")]
+        o4_backup["office4-backup.timer<br/>03:30 daily, systemd --user (kgale)"]
+        o4_local[("local record<br/>~/.local/state/office4-backup/")]
+    end
+
     subgraph external["External"]
         anthropic_api["Anthropic API<br/>api.anthropic.com"]
         gh_api["GitHub<br/>(via gh CLI)"]
@@ -245,6 +253,13 @@ graph LR
     crontab_src -->|"crontab -l, hourly"| crontab_capture
     crontab_capture -->|"atomic write, on change only"| crontab_artifact
     crontab_artifact -.->|"already inside an existing<br/>Restic source path"| restic
+
+    %% office4 nightly backup (#913, planned) — LAN SFTP, jailed account office4-backup
+    o4_home -->|"restic backup --host Office4"| o4_backup
+    o4_backup -->|"restic sftp, LAN 192.168.1.158:22<br/>as office4-backup (chroot)"| o4_repo
+    o4_backup -->|"EXIT trap, every run"| o4_local
+    o4_local -->|"sftp put → chmod 640 → atomic rename"| o4_record
+    canary_run -->|"read as claude<br/>(entry office4-restic-backup)"| o4_record
 
     timer -->|"systemd"| service
     service -->|"exec"| driver

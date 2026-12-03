@@ -1,0 +1,89 @@
+{
+  "event_count": 38,
+  "last_event_id": "01M8WKY53Q807X3A6TWKAHS8BR",
+  "materialized_at": "2026-12-03T00:12:45.047677+00:00",
+  "mission_number": "",
+  "mission_slug": "office4-scheduled-backup-01M8WD9P",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 4,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:python-pedro",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01M8WKXY9WAGAXRJGWG0ADDY8S",
+      "last_transition_at": "2026-12-03T00:12:38.076580+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/office4-scheduled-backup-01M8WD9P-coord/kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP01-office4-producer/review-cycle-2.md",
+        "reference": "review-cycle://office4-scheduled-backup-01M8WD9P/WP01-office4-producer/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2080949,
+      "shell_pid_created_at": "1796252583.64"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:python-pedro",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01M8WKY2T4QYNADJ98H3CQN14G",
+      "last_transition_at": "2026-12-03T00:12:42.692497+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/office4-scheduled-backup-01M8WD9P-coord/kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP02-office2-observation/review-cycle-1.md",
+        "reference": "review-cycle://office4-scheduled-backup-01M8WD9P/WP02-office2-observation/review-cycle-1.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2150801,
+      "shell_pid_created_at": "1796253271.15"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:python-pedro",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:python-pedro",
+      "lane": "done",
+      "last_event_id": "01M8WKY0HYWX1R1ZTP3P489N6T",
+      "last_transition_at": "2026-12-03T00:12:40.382934+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/office4-scheduled-backup-01M8WD9P-coord/kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP03-access-and-install/review-cycle-1.md",
+        "reference": "review-cycle://office4-scheduled-backup-01M8WD9P/WP03-access-and-install/review-cycle-1.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1870869,
+      "shell_pid_created_at": "1796251194.77"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:curator-carla",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:curator-carla",
+      "lane": "done",
+      "last_event_id": "01M8WKY53Q807X3A6TWKAHS8BR",
+      "last_transition_at": "2026-12-03T00:12:45.047677+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/office4-scheduled-backup-01M8WD9P-coord/kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP04-runbook-and-architecture-docs/review-cycle-2.md",
+        "reference": "review-cycle://office4-scheduled-backup-01M8WD9P/WP04-runbook-and-architecture-docs/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2849883,
+      "shell_pid_created_at": "1796256017.58"
+    }
+  }
+}

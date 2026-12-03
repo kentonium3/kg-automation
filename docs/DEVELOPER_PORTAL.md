@@ -196,6 +196,7 @@ local validation and CI.
 - [Obsidian Vault (kg-automation/docs)](<./runbooks/obsidian.md>)
 - [office2 Deploy Paths — Surface Partition (reference)](<./runbooks/deploy/office2-deploy-paths.md>)
 - [office2 OS Maintenance (Ubuntu package updates)](<./runbooks/office2-os-maintenance.md>)
+- [office4 Backup Operations](<./runbooks/office4-backup-ops.md>)
 - [office4 Work-Hat Environment](<./runbooks/office4-work-hat-environment.md>)
 - [Ollama Operations Runbook](<./runbooks/ollama-ops.md>)
 - [OpenClaw Agent Setup](<./runbooks/openclaw-agent-setup.md>)

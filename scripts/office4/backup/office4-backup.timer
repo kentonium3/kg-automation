@@ -1,0 +1,12 @@
+# Nightly trigger for office4-backup.service (#913). Persistent=true catches up
+# a run missed while office4 was off.
+[Unit]
+Description=office4 nightly restic backup timer
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

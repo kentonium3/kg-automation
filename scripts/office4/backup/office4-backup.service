@@ -1,0 +1,25 @@
+# office4 nightly restic backup to office2 (#913, office4-scheduled-backup-01M8WD9P).
+# User unit on office4, an unmanaged peer (ADR-0008): installed by hand by
+# install-office4-backup.sh into ~/.config/systemd/user/, never by felix-deployer.
+# Contract: kitty-specs/office4-scheduled-backup-01M8WD9P/contracts/office4-backup-contract.md §1.
+[Unit]
+Description=office4 nightly restic backup of /home/kgale to office2
+# No Wants/After=network-online.target: that target does not exist in the user
+# manager. A start before the network is up exits 2 (repo_unreachable) and
+# Restart=on-failure retries it.
+StartLimitIntervalSec=6h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/kgale
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=RESTIC_REPOSITORY=sftp:office2-backup:/repo
+Environment=RESTIC_PASSWORD_FILE=/etc/restic/office4-password
+Environment=OFFICE4_BACKUP_STATE_DIR=%h/.local/state/office4-backup
+ExecStart=/home/kgale/.local/lib/office4-backup/office4-backup.sh
+TimeoutStartSec=3h
+Restart=on-failure
+RestartSec=15min
+Nice=10
+IOSchedulingClass=idle

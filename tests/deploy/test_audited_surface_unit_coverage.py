@@ -16,7 +16,8 @@ re-installed units changed in an earlier commit, and so needed
 paragraph below.)
 
 This guard is default-deny: a new unit directory fails here until it is
-covered by a pattern or listed in the registry's ``system_scope_units`` with a
+covered by a pattern or listed in the registry's ``system_scope_units`` (office2
+system scope) or ``non_office2_units`` (never runs on office2; #913) with a
 reason. It uses the real matcher that felix-deployer and the CI reminder use.
 
 It enforces the repo-path convention, not the deployed set: the deployer works
@@ -84,10 +85,20 @@ def test_a_unit_matched_only_by_an_unrelated_surface_is_not_covered():
     assert not _covered("scripts/deploy/x.service.sh", _patterns())
 
 
+_EXEMPTION_CLASSES = ("system_scope_units", "non_office2_units")
+
+
 def _exempt() -> dict[str, str]:
-    """``system_scope_units``: units deliberately outside every surface, each
-    with a reason (audit.sh fingerprints only user-scope unit contents)."""
-    return {e["path"]: e["reason"] for e in _registry().get("system_scope_units", [])}
+    """Units deliberately outside every surface, each with a reason.
+
+    ``system_scope_units``: office2 system-scope units (audit.sh fingerprints
+    only user-scope unit contents). ``non_office2_units``: units that never run
+    on office2 at all, such as office4's backup units (ADR-0008: office4 is an
+    unmanaged peer, installed by hand; office2's security monitor never sees
+    them). The two classes stay separate so neither reason is borrowed.
+    """
+    registry = _registry()
+    return {e["path"]: e["reason"] for cls in _EXEMPTION_CLASSES for e in registry.get(cls, [])}
 
 
 def _covered(path: str, patterns: list[str]) -> bool:
@@ -109,7 +120,8 @@ def test_every_tracked_unit_is_audited_or_exempt():
     assert outside == [], (
         "these tracked unit files match no audited-surface pattern; a deploy that touches one "
         "ends in unexpected_drift (#1065). Add a pattern to audited-surfaces.json, or, for a "
-        f"system-scope unit, a system_scope_units entry with a reason: {outside}"
+        f"system-scope unit, a system_scope_units entry with a reason (or, for a unit that never "
+        f"runs on office2, a non_office2_units entry): {outside}"
     )
 
 
@@ -118,6 +130,8 @@ def test_exemptions_are_live_and_necessary():
     tracked = set(_tracked_unit_files())
     exempt = _exempt()
     assert exempt, "system_scope_units is expected to list vikunja and transcribe"
+    registry = _registry()
+    assert registry.get("non_office2_units"), "non_office2_units is expected to list the office4 units"
     for path, reason in exempt.items():
         assert path in tracked, f"stale exemption, no such tracked unit: {path}"
         assert not _covered(path, patterns), f"exemption is redundant, a pattern already covers {path}"
@@ -148,3 +162,41 @@ def test_unit_files_under_unlisted_suffixes_are_selected(tmp_path, monkeypatch):
     patterns = _patterns()
     outside = [u for u in _tracked_unit_files() if not _covered(u, patterns) and u not in _exempt()]
     assert outside == ["scripts/newdir/thing.socket"]
+
+
+_OFFICE4_UNITS = ("scripts/office4/backup/office4-backup.service",
+                  "scripts/office4/backup/office4-backup.timer")
+
+
+def test_office4_units_are_exempt_as_non_office2_units():
+    """#913: the office4 backup units are tracked, run only on office4, and are
+    exempt under their own truthful class: not an office2 surface pattern, and
+    not system_scope_units."""
+    registry = _registry()
+    non_office2 = {e["path"]: e["reason"] for e in registry.get("non_office2_units", [])}
+    system_scope = {e["path"] for e in registry.get("system_scope_units", [])}
+    tracked = set(_tracked_unit_files())
+    patterns = _patterns()
+    for path in _OFFICE4_UNITS:
+        assert path in tracked, path
+        assert not _covered(path, patterns), f"an office2 pattern must not cover {path}"
+        assert path in non_office2, path
+        assert path not in system_scope, path
+        assert "ADR-0008" in non_office2[path]
+
+
+def test_an_unlisted_office4_unit_would_still_fail_the_default_deny(monkeypatch):
+    """Control: the exemption is by exact path, so a new office4 unit beside
+    the listed ones is reported, not silently waved through."""
+    real_run = subprocess.run
+
+    def fake_run(argv, **kw):
+        result = real_run(argv, **kw)
+        if argv[:2] == ["git", "ls-files"]:
+            result.stdout += "scripts/office4/backup/other.service\n"
+        return result
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    patterns = _patterns()
+    outside = [u for u in _tracked_unit_files() if not _covered(u, patterns) and u not in _exempt()]
+    assert outside == ["scripts/office4/backup/other.service"]

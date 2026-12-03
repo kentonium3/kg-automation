@@ -101,6 +101,23 @@ restic restore latest --target /tmp/restore --include /data/services/vikunja/dat
 restic restore latest --target /tmp/restore --include /data/services/vikunja/
 ```
 
+## office4 Backup (#913, planned)
+
+office4 has its own, separate restic job and repository. It is not part of office2's backup.
+
+| Attribute | Value |
+|-----------|-------|
+| Schedule | 03:30 daily ±10 min, `systemd --user` timer on office4 (`Persistent=true`) |
+| Source | office4 `/home/kgale`, minus `scripts/office4/backup/excludes.txt` |
+| Repository | office2 `/mnt/backups/office4/repo`, reached over the LAN as the chroot-jailed SFTP account `office4-backup` |
+| Password | office4 `/etc/restic/office4-password`; copy in 1Password |
+| Retention | `--group-by host`, 7 daily / 4 weekly / 6 monthly / 1 yearly |
+| Health | office2's felix-canary reads the uploaded record `/mnt/backups/office4/state/last-backup.json` (inventory entry `office4-restic-backup`) |
+
+Setup, restore (including when office4 is lost), alerts and rotation:
+[office4-backup-ops](<../../runbooks/office4-backup-ops.md>). Design:
+[office4 Backup Design](<../office4-backup.md>).
+
 ## Obsidian Sync (Additional Redundancy)
 
 The Obsidian vault is synced to Mac and iPhone via Obsidian Sync (cloud service). This provides an additional copy beyond Restic, though it is not a formal backup — it's a sync mechanism.

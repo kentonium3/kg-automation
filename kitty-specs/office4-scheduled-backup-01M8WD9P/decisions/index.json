@@ -1,0 +1,127 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-02T22:17:04.246630Z",
+      "decision_id": "01M8WDAAZPYPDP5NM7S6KRPWKP",
+      "final_answer": "office2 USB only: the sftp repository on office2:/mnt/backups/office4-restic is the single target",
+      "input_key": "backup_destination",
+      "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+      "mission_slug": "office4-scheduled-backup-01M8WD9P",
+      "opened_by": "cli",
+      "options": [
+        "office2 USB only",
+        "Both: local + office2",
+        "Local only (design v0.2)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Where should office4's scheduled backups go? (Asked and answered 2026-12-02 shortly before mission create; recorded here.)",
+      "rationale": null,
+      "resolved_at": "2026-12-02T22:17:05.661835Z",
+      "resolved_by": null,
+      "slot_key": "specify.target.destination",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-02T22:17:07.051270Z",
+      "decision_id": "01M8WDADQBYW38MBXCC9ANF4EA",
+      "final_answer": "New restricted account: a dedicated SFTP-only office2 account owning only the office4 repository; Kent runs the Tier 0 account setup and the Tailscale SSH ACL change",
+      "input_key": "repo_access_identity",
+      "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+      "mission_slug": "office4-scheduled-backup-01M8WD9P",
+      "opened_by": "cli",
+      "options": [
+        "New restricted account",
+        "Keep using claude",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which office2 account should office4's nightly backup log in as? (Asked and answered 2026-12-02 shortly before mission create; recorded here.)",
+      "rationale": null,
+      "resolved_at": "2026-12-02T22:17:08.548314Z",
+      "resolved_by": null,
+      "slot_key": "specify.security.repo_identity",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-02T22:17:09.971471Z",
+      "decision_id": "01M8WDAGJKER4HXKABA5P68XH7",
+      "final_answer": "All of /home/kgale minus explicit excludes (caches, models, test states, agent-bus scratch); anything new is covered by default",
+      "input_key": "source_set",
+      "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+      "mission_slug": "office4-scheduled-backup-01M8WD9P",
+      "opened_by": "cli",
+      "options": [
+        "All of home, minus excludes",
+        "Explicit list",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How should the backup set be defined? (Asked and answered 2026-12-02 shortly before mission create; recorded here.)",
+      "rationale": null,
+      "resolved_at": "2026-12-02T22:17:11.503613Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.source_set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-02T22:21:14.150228Z",
+      "decision_id": "01M8WDHZ1644W61SWBEZ0G499Z",
+      "final_answer": "Jailed SFTP over LAN: sshd Match User drop-in with internal-sftp and a chroot to the backup folder, key-only, no shell or forwarding; reached at office2's LAN address; not in the Tailscale SSH ACL",
+      "input_key": "access_transport",
+      "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+      "mission_slug": "office4-scheduled-backup-01M8WD9P",
+      "opened_by": "cli",
+      "options": [
+        "Jailed SFTP over LAN sshd",
+        "rest-server append-only",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "How does the dedicated office2 access account connect: a jailed SFTP-only account through office2's sshd over the LAN, or a restic rest-server service on office2 with append-only mode?",
+      "rationale": null,
+      "resolved_at": "2026-12-02T22:22:38.733054Z",
+      "resolved_by": null,
+      "slot_key": "plan.access.transport",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-02T22:21:15.680697Z",
+      "decision_id": "01M8WDJ0H0DNYZ4N4G9V77XT0Y",
+      "final_answer": "office2 felix-canary watches a record office4 uploads next to the repository, evaluated with the shared key-ledger and alerted through the existing office2 alert bus; spec C-002 / Out of Scope revised accordingly",
+      "input_key": "health_observer",
+      "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+      "mission_slug": "office4-scheduled-backup-01M8WD9P",
+      "opened_by": "cli",
+      "options": [
+        "office2 canary watches uploaded record",
+        "office4 checks itself",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Who watches office4's backup health: office2's existing canary reading a record office4 uploads next to the repository (requires revising spec C-002 / Out of Scope), or a checker running on office4 itself?",
+      "rationale": null,
+      "resolved_at": "2026-12-02T22:22:40.311073Z",
+      "resolved_by": null,
+      "slot_key": "plan.health.observer",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+  "version": 1
+}

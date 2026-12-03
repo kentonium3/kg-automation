@@ -2,7 +2,7 @@
 title: Service Inventory
 doc_type: reference
 status: approved
-tags: [1164, 1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 579, 572, 520, 519, 518, 137, 189, 80, 202, 149, 190, 374, 100, 253, 185, 254, 371, 309, 343, 306, 308, 310, 362, 391, 400, 105, 115, 562, 490, 408, 567, 563, 558, 561, 540, 542, 306/, 152, 376, 368-, 112]
+tags: [913, 1164, 1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 579, 572, 520, 519, 518, 137, 189, 80, 202, 149, 190, 374, 100, 253, 185, 254, 371, 309, 343, 306, 308, 310, 362, 391, 400, 105, 115, 562, 490, 408, 567, 563, 558, 561, 540, 542, 306/, 152, 376, 368-, 112]
 ---
 
 # Service Inventory
@@ -18,7 +18,8 @@ credentials and artifacts are documented in the authoritative queue JSON.
 
 Authoritative data: [`data/service-inventory.json`](<./data/service-inventory.json>)
 
-All services run on office2 unless otherwise noted.
+All services run on office2 unless otherwise noted. One job runs on **office4**: the
+office4 backup below. It is installed by hand there and only observed from office2.
 
 ## Running Services
 
@@ -45,6 +46,7 @@ All services run on office2 unless otherwise noted.
 | Job | Schedule | Script/Agent | User | Purpose |
 |-----|----------|-------------|------|---------|
 | Restic Backup | 4AM daily | `/data/services/backup/scripts/backup.sh` | claude | GFS backup to `/mnt/backups/restic-repo` |
+| office4 Restic Backup (#913; `status: planned`) | 03:30 daily ±10 min (`OnCalendar=*-*-* 03:30:00`, `Persistent=true`), **on office4** | `office4-backup.timer` (systemd-user on office4) → `~/.local/lib/office4-backup/office4-backup.sh` | kgale (office4) | Encrypted restic backup of office4's `/home/kgale` (minus `excludes.txt`) to office2 `/mnt/backups/office4/repo` over a LAN-only, chroot-jailed SFTP account (`office4-backup`). Installed by hand (office4 is an unmanaged peer, ADR-0008). office2's component-health canary judges the uploaded record `/mnt/backups/office4/state/last-backup.json` by its `key_ledger`; not probed until the entry is flipped to `active` after the first healthy upload. Runbook: [office4-backup-ops](<../../runbooks/office4-backup-ops.md>) |
 | Security Audit | 3AM daily | `/data/services/security-monitor/scripts/audit.sh` | claude | Baseline drift detection |
 | Backup Script Drift | Daily (`OnCalendar=daily`, `Persistent=true`) | `backup-script-drift.timer` (systemd-user, #903) → `scripts/office2/backup_script_drift.py` | claude | Compares the repo copy `scripts/office2/restic-backup.sh` against the deployed `/data/services/backup/scripts/backup.sh`. **Observe-only by design** — it never writes to that directory, which stays `root:root` because it holds the `NOPASSWD` sudo target; a claude-writable directory there is equivalent to `NOPASSWD: ALL` (#899). Reads with `O_NOFOLLOW`: a symlinked deployed copy is *inconclusive*, never *match*. |
 | Crontab Capture | Hourly (`OnCalendar=hourly`, `Persistent=true`) | `crontab-capture.timer` (systemd-user, #895) → `scripts/office2/crontab_capture.py` | claude | Capture the **claude** crontab to `/data/services/host-state/crontabs/` so it is recoverable from Restic. The artifact lands inside an existing backup source path — adding `/var/spool/cron` instead would split the snapshot path-group (`restic forget` runs with no `--group-by`) and permanently strand the existing snapshots from pruning. Scope is the `claude` crontab only; `kgale` and `root` are unreadable unprivileged and remain uncovered. Refuses empty, failed, or >50%-truncated reads rather than overwriting a good copy. |

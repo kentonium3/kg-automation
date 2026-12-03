@@ -1,0 +1,122 @@
+schema_version: 1
+mission_id: 01M8WD9P7FHVGF9BDMVF2F9ARN
+mission_slug: office4-scheduled-backup-01M8WD9P
+mission_number: 135
+friendly_name: office4 scheduled backup
+mission_type: software-dev
+target_branch: feat/office4-scheduled-backup
+created_at: '2026-12-03T00:12:58.450594+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-03T00:12:58.450594+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP02 completed without rejection cycles
+  evidence_refs:
+  - e-009
+- id: h-002
+  category: implementation
+  summary: WP03 completed without rejection cycles
+  evidence_refs:
+  - e-009
+not_helpful:
+- id: n-003
+  category: doc
+  summary: analysis-report.md records 6 finding(s)
+  evidence_refs:
+  - e-012
+  details: The analysis-report.md artifact for this mission records 6 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-010
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP04 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-011
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP01-office4-producer.md
+- id: e-006
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP02-office2-observation.md
+- id: e-007
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP03-access-and-install.md
+- id: e-008
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/tasks/WP04-runbook-and-architecture-docs.md
+- id: e-009
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/status.events.jsonl
+- id: e-010
+  kind: event_range
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/status.events.jsonl
+  range: 01M8WFY183BDBFMSKFFBMXNF1S
+- id: e-011
+  kind: event_range
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/status.events.jsonl
+  range: 01M8WK6SY1G2RBAWV9608877WP
+- id: e-012
+  kind: file
+  path: kitty-specs/office4-scheduled-backup-01M8WD9P/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
