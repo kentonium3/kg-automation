@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-08-29",
-  "updated_by": "ops-gpu-install + #191 + #212 + #909 (added office4 as a thin unmanaged-peer entry matching the kents-macbook-pro / iphone-14-pro-max shape; appended so office2 stays hosts[0] for the positional reference in docs/runbooks/ollama-ops.md; see ADR-0008)",
+  "last_updated": "2026-12-02",
+  "updated_by": "office4-scheduled-backup-01M8WD9P (#913 — office4 local_ip 192.168.1.97, verified on office4 2026-12-02; the LAN backup path depends on the LAN) + ops-gpu-install + #191 + #212 + #909 (added office4 as a thin unmanaged-peer entry matching the kents-macbook-pro / iphone-14-pro-max shape; appended so office2 stays hosts[0] for the positional reference in docs/runbooks/ollama-ops.md; see ADR-0008)",
   "hosts": [
     {
       "hostname": "office2",
@@ -70,6 +70,7 @@
       "hardware": "Framework Desktop (AMD Ryzen AI Max 300 Series)",
       "os": "Linux Mint 22.3 (Ubuntu 24.04 noble base)",
       "network": {
+        "local_ip": "192.168.1.97",
         "tailscale_ip": "100.112.83.28",
         "tailscale_hostname": "office4"
       }

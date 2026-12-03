@@ -29,7 +29,7 @@ Authoritative data: [`data/hardware-inventory.json`](<./data/hardware-inventory.
 |-------|--------|------|---------|
 | `/` | LVM (SSD) | 98 GB | OS and home directories |
 | `/data` | `/dev/sda1` (HDD) | 2.7 TB | Services, transcripts, application data |
-| `/mnt/backups` | `/dev/sdg1` | 916 GB | Restic backup repository |
+| `/mnt/backups` | `/dev/sdg1` | 916 GB | Restic backup repositories: office2's `restic-repo`, and office4's under `office4/repo` (#913) |
 
 **BIOS / firmware:**
 
@@ -47,6 +47,7 @@ Authoritative data: [`data/hardware-inventory.json`](<./data/hardware-inventory.
 |-----------|-------|
 | Hardware | Framework Desktop (AMD Ryzen AI Max 300 Series) |
 | OS | Linux Mint 22.3 (Ubuntu 24.04 noble base) |
+| Local IP | 192.168.1.97 |
 | Tailscale IP | 100.112.83.28 |
 | Role | Kent's primary development machine — **attended**, unmanaged peer |
 
@@ -56,6 +57,11 @@ therefore **not a managed host** — it runs no registered service, is not a fel
 target, and has no `claude` or `codex` Unix user. See
 [ADR-0008](<./adr/0008-three-machine-model.md>) for the decision, the placement test for
 new workloads, and the constraints that follow.
+
+**Backup (#913, planned).** office4 backs up `/home/kgale` nightly to office2's backup drive
+(`/mnt/backups/office4/repo`) over the **LAN**, as the jailed SFTP account `office4-backup` on
+office2's sshd. The job is installed by hand on office4 and observed from office2 by the
+canary; see [office4-backup-ops](<../../runbooks/office4-backup-ops.md>).
 
 ### MacBook Pro — Authoring Endpoint
 
@@ -94,6 +100,7 @@ this `:443` Serve as the only Tailscale-fronted listener.)
 - Kent (Mac): `ssh office2-kgale` (kgale user, sudo available)
 - Kent (phone, Termius): two host entries, both via Tailscale → office2 sshd — `kgale` for general ops + `claude` for `gog-reauth` and other claude-user tasks. Termius SSH ID public key is in both users' `~/.ssh/authorized_keys`. Setup procedure: [phone-termius-setup runbook](<../../runbooks/phone-termius-setup.md>).
 - Host aliases defined in `~/.ssh/config` on Mac
+- office4's backup job: `Host office2-backup` (office4 `~/.ssh/config`) → `192.168.1.158:22` as `office4-backup`, LAN only, SFTP-only and chroot-jailed by an sshd `Match` drop-in. Not a login for people or agents, and not in the Tailscale SSH ACL (#913; [network-topology.json](<./data/network-topology.json>) `lan_sftp_paths`)
 - **Tailscale SSH is enabled on office2 and office4** (`tailscale up --ssh`; confirmed via `tailscale debug prefs` showing `RunSSH: true` on both hosts — office4 since 2026-08-29, #932, so the two hosts use one mechanism). tailscaled intercepts incoming SSH on port 22 of the Tailscale IP and, with `action: "accept"`, **terminates** the connection and authorises it on tailnet device identity. It does **not** pass through to sshd, and `authorized_keys` is never consulted on this path — which is why `PermitRootLogin no` in `sshd_config` did not prevent root logins until `root` was removed from the ACL's `users` list (#931, #932). Current ACL: `action: "accept"`, `src: autogroup:member` → `dst: autogroup:self`, `users: ["kgale", "claude", "codex"]`. The change from `check` to `accept` is documented in [ADR-0004](<./adr/0004-tailscale-ssh-with-accept-acl.md>). The LAN path (192.168.1.158 for office2) bypasses Tailscale SSH entirely and still enforces `authorized_keys`; see [security-posture § SSH access](<./security-posture.md>).
   - **Corrected 2026-09-11 (#972).** This bullet previously carried three stale claims: that Tailscale SSH was office2-only with office4 at `"RunSSH": false`; that the `accept` action passes the connection through to sshd; and the pre-#932 users list `autogroup:nonroot, root`. `data/network-topology.json` is authoritative on all three.
 

@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "mission_slug": "office4-scheduled-backup-01M8WD9P",
+  "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+  "mission_branch": "kitty/mission-office4-scheduled-backup-01M8WD9P",
+  "target_branch": "feat/office4-scheduled-backup",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/architecture/data/audited-surfaces.json",
+        "scripts/office4/backup/excludes.txt",
+        "scripts/office4/backup/office4-backup.service",
+        "scripts/office4/backup/office4-backup.sh",
+        "scripts/office4/backup/office4-backup.timer",
+        "tests/deploy/test_audited_surface_unit_coverage.py",
+        "tests/office4/__init__.py",
+        "tests/office4/backup/__init__.py",
+        "tests/office4/backup/conftest.py",
+        "tests/office4/backup/test_producer_paths.py",
+        "tests/office4/backup/test_producer_record.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "scripts/office2/office4-backup-access/20-office4-backup.conf",
+        "scripts/office2/office4-backup-access/setup-office4-backup-account.sh",
+        "scripts/office2/office4-backup-access/verify-office4-backup-access.sh",
+        "scripts/office4/backup/install-office4-backup.sh",
+        "tests/office2/office4_backup_access/__init__.py",
+        "tests/office2/office4_backup_access/conftest.py",
+        "tests/office2/office4_backup_access/test_install_office4.py",
+        "tests/office2/office4_backup_access/test_setup_account.py",
+        "tests/office2/office4_backup_access/test_sshd_dropin.py",
+        "tests/office2/office4_backup_access/test_verify_access.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/architecture/data/service-inventory.json",
+        "scripts/deploy/verify-office4-backup-observed.py",
+        "tests/deploy/test_verify_office4_backup_observed.py",
+        "tests/office4/backup/test_ledger_reconciliation.py",
+        "tests/office4/backup/test_observer_rules.py",
+        "tests/office4/backup/test_observer_targets.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/DEVELOPER_PORTAL.md",
+        "docs/INDEX.md",
+        "docs/design/architecture/adr/0008-three-machine-model.md",
+        "docs/design/architecture/data-flows.md",
+        "docs/design/architecture/data/credential-manifest.json",
+        "docs/design/architecture/data/data-flows.json",
+        "docs/design/architecture/data/network-topology.json",
+        "docs/design/architecture/physical-topology.md",
+        "docs/design/architecture/security-posture.md",
+        "docs/design/office4-backup.md",
+        "docs/runbooks/office4-backup-ops.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-02T22:39:08.786587+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "0361de65a6cf5651f2f0a05c4c75cab93704b4a5"
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-10-15",
-  "updated_by": "#1072 (systemd-user-units host_paths: where a reported installed file must land for its baselines to be expected) + #1065 (systemd-user-units += scripts/openclaw/*.service, scripts/sync/systemd/*, scripts/deploy/felix-deployer/* units; system_scope_units exemptions; guard test tests/deploy/test_audited_surface_unit_coverage.py) + felix-admin-cron-path-fix-01KWQTY3 (#656) + finalize-inbox-file-01KW8MSQ (#325, #621 correction) + pull-based-deploy-pipeline-01KTYQQS (#136) + #557-rebaseline-workflow + openclaw-skills-sync-01KXW1DQ (#775: scripts/openclaw/deploy/*.{service,timer} + scripts/deploy/*.sh) + #808 (add TOOLS.md to openclaw-agent-prompts patterns — matches deploy_agent_prompts.py IN_SCOPE_FILENAMES) + #818 (expected_baseline_count 14→15 — audit.sh adds the systemd-user-unit-contents.txt content baseline) + #829 (remove GOVERNANCE.md pattern — file retired; surface now equals the synced IN_SCOPE_FILENAMES) + #1135 (remove TOOLS.md pattern — OpenClaw 2026.11.7 no longer loads it; its content moved into AGENTS.md and agent-prompt-sync now retires deployed copies; surface still equals IN_SCOPE_FILENAMES)",
+  "last_updated": "2026-12-02",
+  "updated_by": "#913 office4-scheduled-backup-01M8WD9P (non_office2_units: new exemption class for the office4 backup units, ADR-0008; read by the unit-coverage guard) + #1072 (systemd-user-units host_paths: where a reported installed file must land for its baselines to be expected) + #1065 (systemd-user-units += scripts/openclaw/*.service, scripts/sync/systemd/*, scripts/deploy/felix-deployer/* units; system_scope_units exemptions; guard test tests/deploy/test_audited_surface_unit_coverage.py) + felix-admin-cron-path-fix-01KWQTY3 (#656) + finalize-inbox-file-01KW8MSQ (#325, #621 correction) + pull-based-deploy-pipeline-01KTYQQS (#136) + #557-rebaseline-workflow + openclaw-skills-sync-01KXW1DQ (#775: scripts/openclaw/deploy/*.{service,timer} + scripts/deploy/*.sh) + #808 (add TOOLS.md to openclaw-agent-prompts patterns — matches deploy_agent_prompts.py IN_SCOPE_FILENAMES) + #818 (expected_baseline_count 14→15 — audit.sh adds the systemd-user-unit-contents.txt content baseline) + #829 (remove GOVERNANCE.md pattern — file retired; surface now equals the synced IN_SCOPE_FILENAMES) + #1135 (remove TOOLS.md pattern — OpenClaw 2026.11.7 no longer loads it; its content moved into AGENTS.md and agent-prompt-sync now retires deployed copies; surface still equals IN_SCOPE_FILENAMES)",
   "description": "Repo-side inputs whose changes alter the office2 security-monitor baselines. When a commit modifies any matching path, the rebaseline procedure in security-baseline-ops.md should be triggered after the change deploys, otherwise the daily audit will alert as drift. Consumed by tooling/scripts/check_audited_surface_drift.py (CI soft-reminder) and referenced by docs/design/architecture/change-control.md + spec-kitty charter quality gates.",
   "rebaseline_runbook": "docs/runbooks/security-baseline-ops.md",
   "rebaseline_command": "ssh office2-claude 'rm /data/services/security-monitor/baselines/* && sg docker -c /data/services/security-monitor/scripts/audit.sh'",
@@ -126,6 +126,16 @@
     {
       "path": "services/transcribe/transcribe.service",
       "reason": "System-scope unit (/etc/systemd/system, sudo-installed); same reasoning and the same expected_baselines caveat as vikunja.service (#1065)."
+    }
+  ],
+  "non_office2_units": [
+    {
+      "path": "scripts/office4/backup/office4-backup.service",
+      "reason": "office4 user unit (ADR-0008: office4 is an unmanaged peer, not a felix-deployer target). Installed by hand on office4 by scripts/office4/backup/install-office4-backup.sh into ~/.config/systemd/user/ there; it never runs on office2, so office2's security monitor never sees it and no office2 baseline can drift from it. Not passed to the matcher: listing it here never creates a pending token (#913)."
+    },
+    {
+      "path": "scripts/office4/backup/office4-backup.timer",
+      "reason": "office4 user unit, timer for office4-backup.service; same ADR-0008 reasoning (office4 unmanaged peer; installed by hand on office4; office2's security monitor never sees it) (#913)."
     }
   ],
   "non_repo_baselines": [

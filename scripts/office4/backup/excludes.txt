@@ -1,0 +1,21 @@
+# restic --exclude-file for office4-backup.sh (contract rev 2 §1 P2; FR-003, FR-004).
+# Absolute patterns are anchored under the source root /home/kgale; bare names
+# match at any depth. Never add .claude, .codex as a whole, repos, .ssh,
+# .config/secrets or agent-notes: tests/office4/backup/test_producer_paths.py
+# fails the list if it over-excludes.
+/home/kgale/.cache
+/home/kgale/models
+/home/kgale/.local/state/vikunja-*
+/home/kgale/agent-bus-work
+/home/kgale/agent-bus-cleanup-*
+/home/kgale/go/pkg/mod
+/home/kgale/.npm
+/home/kgale/.config/google-chrome
+/home/kgale/.codex/visualizations
+/home/kgale/.codex-work/visualizations
+/home/kgale/Downloads
+/home/kgale/.local/share/Trash
+.venv
+node_modules
+__pycache__
+*.tmp

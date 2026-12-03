@@ -1,0 +1,47 @@
+{
+  "accept_commit": "089f76195c8b13f550d872722b991462809ebeb0",
+  "acceptance_history": [
+    {
+      "accept_commit": "089f76195c8b13f550d872722b991462809ebeb0",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-03T00:12:10.763629+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "52d1e4ca8a50056add9d9f9148ee8a71872ad1b5"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-03T00:12:10.763629+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "52d1e4ca8a50056add9d9f9148ee8a71872ad1b5",
+  "coordination_branch": "kitty/mission-office4-scheduled-backup-01M8WD9P",
+  "create_return_branch": "feat/office4-scheduled-backup",
+  "created_at": "2026-12-02T22:16:43.025079+00:00",
+  "flattened": false,
+  "friendly_name": "office4 scheduled backup",
+  "mid8": "01M8WD9P",
+  "mission_base_sha": "0361de65a6cf5651f2f0a05c4c75cab93704b4a5",
+  "mission_branch": "kitty/mission-office4-scheduled-backup-01M8WD9P",
+  "mission_id": "01M8WD9P7FHVGF9BDMVF2F9ARN",
+  "mission_number": 135,
+  "mission_slug": "office4-scheduled-backup-01M8WD9P",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "office4 is Kent's primary development machine and holds irreplaceable state (agent memory, credentials, local-only work) that git does not cover. Until 2026-12-02 it had no backup at all; one manual snapshot now exists. This mission makes the backup scheduled, verified by a restore test, health-checked, and alerting, per #913.",
+  "purpose_tldr": "Back up Kent's primary development machine every night to office2's backup drive, and alert when backups stop or go wrong.",
+  "slug": "office4-scheduled-backup-01M8WD9P",
+  "status_phase": "1",
+  "target_branch": "feat/office4-scheduled-backup",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-02T22:39:58.666756+00:00"
+}

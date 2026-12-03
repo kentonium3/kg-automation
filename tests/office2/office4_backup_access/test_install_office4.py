@@ -1,0 +1,223 @@
+"""T015/T016: the office4 installer (kgale, no sudo), against fakes.
+
+HOME is a tmp dir; ssh/ssh-keygen/systemctl are fakes. The WP01 producer files
+are stood in by a tmp source dir (O4B_SRC_DIR), so this lane never depends on
+or edits them.
+"""
+
+from __future__ import annotations
+
+import stat
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from .conftest import INSTALL_FAKES, INSTALL_SCRIPT, FakeEnv, make_fake_env
+
+FP = "SHA256:VwgbKsEy5w6un6WVVVIRZbNkcwHQFkpn8sq7koPzrZE"
+OTHER_FP = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+REMOTE_LINE = f"256 {FP} root@office2 (ED25519)"
+LOCAL_OUT = f"# Host 192.168.1.158 found: line 3 \n192.168.1.158 ED25519 {FP}"
+BEGIN = "# >>> office4-backup >>>"
+END = "# <<< office4-backup <<<"
+SOURCES = ["office4-backup.sh", "excludes.txt", "office4-backup.service", "office4-backup.timer"]
+
+
+@pytest.fixture
+def office4(tmp_path: Path) -> Iterator[FakeEnv]:
+    fe = make_fake_env(tmp_path, INSTALL_FAKES)
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in SOURCES:
+        (src / name).write_text(f"# stand-in for {name}\n")
+    (tmp_path / "home" / ".ssh").mkdir(mode=0o700)
+    (tmp_path / "home" / ".ssh" / "known_hosts").write_text("192.168.1.158 ssh-ed25519 AAAA\n")
+    fe.env.update(O4B_SRC_DIR=str(src), FAKE_REMOTE_FP_LINE=REMOTE_LINE, FAKE_LOCAL_FP_OUT=LOCAL_OUT)
+    (tmp_path / "fakestate" / "remote").mkdir()
+    yield fe
+
+
+def _home(fe: FakeEnv) -> Path:
+    return Path(fe.env["HOME"])
+
+
+def _mode(p: Path) -> int:
+    return stat.S_IMODE(p.stat().st_mode)
+
+
+def _config(fe: FakeEnv) -> Path:
+    return _home(fe) / ".ssh" / "config"
+
+
+# --- refusals and controls --------------------------------------------------
+
+
+def test_refuses_as_root(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT, FAKE_UID="0")
+    assert res.returncode != 0
+    assert "root" in res.stderr
+    assert not _config(office4).exists()
+
+
+def test_control_runs_as_kgale(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT, FAKE_UID="1000")
+    assert res.returncode == 0, res.stderr
+    assert _config(office4).exists()
+
+
+def test_refuses_fingerprint_mismatch(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT, FAKE_REMOTE_FP_LINE=f"256 {OTHER_FP} root@office2 (ED25519)")
+    assert res.returncode != 0
+    assert "mismatch" in res.stderr.lower()
+    assert FP in res.stdout + res.stderr and OTHER_FP in res.stdout + res.stderr
+    assert not _config(office4).exists()
+    assert not (_home(office4) / ".ssh/office4_backup_ed25519").exists()
+
+
+def test_control_fingerprint_match_proceeds(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    assert FP in res.stdout
+    assert ["office2-claude", "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"] == \
+        office4.calls_to("ssh")[0][-2:]
+    assert ["-F", "192.168.1.158", "-l", "-f", str(_home(office4) / ".ssh/known_hosts")] in \
+        office4.calls_to("ssh-keygen")
+
+
+def test_refuses_when_lan_host_key_not_known(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT, FAKE_LOCAL_FP_OUT="")
+    assert res.returncode != 0
+    assert "known_hosts" in res.stderr
+    assert not _config(office4).exists()
+
+
+def test_refuses_when_remote_fingerprint_unreadable(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT, FAKE_REMOTE_FP_LINE="")
+    assert res.returncode != 0
+    assert "fingerprint" in res.stderr.lower()
+    assert not _config(office4).exists()
+
+
+def test_refuses_when_a_source_file_is_missing(office4: FakeEnv) -> None:
+    (Path(office4.env["O4B_SRC_DIR"]) / "excludes.txt").unlink()
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode != 0
+    assert "excludes.txt" in res.stderr
+    assert not (_home(office4) / ".config/systemd/user/office4-backup.service").exists()
+
+
+# --- key --------------------------------------------------------------------
+
+
+def test_generates_key_without_passphrase_when_absent(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    gens = [c for c in office4.calls_to("ssh-keygen") if "-t" in c]
+    assert len(gens) == 1
+    g = gens[0]
+    assert g[g.index("-t") + 1] == "ed25519"
+    assert g[g.index("-N") + 1] == ""
+    assert g[g.index("-f") + 1] == str(_home(office4) / ".ssh/office4_backup_ed25519")
+    assert "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5FAKEFAKEFAKE office4-backup" in res.stdout
+
+
+def test_existing_key_is_not_regenerated(office4: FakeEnv) -> None:
+    key = _home(office4) / ".ssh/office4_backup_ed25519"
+    key.write_text("EXISTING")
+    key.chmod(0o600)
+    Path(str(key) + ".pub").write_text("ssh-ed25519 AAAAexisting office4-backup\n")
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    assert [c for c in office4.calls_to("ssh-keygen") if "-t" in c] == []
+    assert key.read_text() == "EXISTING"
+
+
+# --- client stanza ----------------------------------------------------------
+
+
+EXPECTED_STANZA = [
+    "Host office2-backup",
+    "  HostName 192.168.1.158",
+    "  User office4-backup",
+    "  IdentityFile ~/.ssh/office4_backup_ed25519",
+    "  IdentitiesOnly yes",
+    "  BatchMode yes",
+    "  StrictHostKeyChecking yes",
+    "  ConnectTimeout 20",
+    "  ServerAliveInterval 30",
+    "  ServerAliveCountMax 4",
+]
+
+
+def _stanza(text: str) -> list[str]:
+    lines = text.splitlines()
+    i, j = lines.index(BEGIN), lines.index(END)
+    return [line for line in lines[i + 1 : j] if line.strip()]
+
+
+def test_stanza_matches_data_model(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    assert _stanza(_config(office4).read_text()) == EXPECTED_STANZA
+    assert _mode(_config(office4)) == 0o600
+
+
+def test_stanza_not_duplicated_on_rerun_and_other_config_kept(office4: FakeEnv) -> None:
+    cfg = _config(office4)
+    cfg.write_text("Host office2-claude\n  HostName office2\n  User claude\n")
+    cfg.chmod(0o600)
+    assert office4.run(INSTALL_SCRIPT).returncode == 0
+    assert office4.run(INSTALL_SCRIPT).returncode == 0
+    text = cfg.read_text()
+    assert text.count(BEGIN) == 1 and text.count(END) == 1
+    assert text.count("Host office2-backup") == 1
+    assert text.startswith("Host office2-claude\n  HostName office2\n  User claude\n")
+
+
+def test_stale_stanza_is_replaced(office4: FakeEnv) -> None:
+    cfg = _config(office4)
+    cfg.write_text(f"Host a\n  User x\n{BEGIN}\nHost office2-backup\n  User wrong\n{END}\nHost b\n")
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    text = cfg.read_text()
+    assert "User wrong" not in text
+    assert _stanza(text) == EXPECTED_STANZA
+    assert "Host a\n" in text and "Host b\n" in text
+
+
+# --- files, units, timer ----------------------------------------------------
+
+
+def test_installs_script_excludes_and_units(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    lib = _home(office4) / ".local/lib/office4-backup"
+    units = _home(office4) / ".config/systemd/user"
+    assert _mode(lib / "office4-backup.sh") == 0o755
+    assert _mode(lib / "excludes.txt") == 0o644
+    for unit in ("office4-backup.service", "office4-backup.timer"):
+        assert (units / unit).read_text() == f"# stand-in for {unit}\n"
+    assert ["--user", "daemon-reload"] in office4.calls_to("systemctl")
+
+
+def test_timer_is_never_enabled_or_started(office4: FakeEnv) -> None:
+    assert office4.run(INSTALL_SCRIPT).returncode == 0
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0
+    for call in office4.calls_to("systemctl"):
+        assert not {"enable", "start", "restart", "reenable"} & set(call), call
+    # Control: the activation command is printed for the operator instead.
+    assert "systemctl --user enable --now office4-backup.timer" in res.stdout
+
+
+def test_state_dir_is_0700(office4: FakeEnv) -> None:
+    res = office4.run(INSTALL_SCRIPT)
+    assert res.returncode == 0, res.stderr
+    assert _mode(_home(office4) / ".local/state/office4-backup") == 0o700
+
+
+def test_never_uses_sudo(office4: FakeEnv) -> None:
+    assert "sudo " not in "\n".join(
+        line for line in INSTALL_SCRIPT.read_text().splitlines() if not line.lstrip().startswith("#")
+    )

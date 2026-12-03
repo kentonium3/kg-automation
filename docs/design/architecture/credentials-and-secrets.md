@@ -151,7 +151,7 @@ Historical provisioning/rotation detail: [`docs/runbooks/felix-bot-vikunja-provi
 
 ### 4. System-managed or standalone tool
 
-Used by: `restic-password`, `tailscale-auth`, `vikunja-admin`, `ubuntu-pro-machine-token`
+Used by: `restic-password`, `office4-restic-password`, `tailscale-auth`, `vikunja-admin`, `ubuntu-pro-machine-token`
 
 These credentials are owned and managed by their respective tools (Restic,
 Tailscale daemon, Vikunja's login endpoint, the Ubuntu Pro client). Neither OpenClaw nor agents
@@ -386,6 +386,8 @@ graph TD
 |------|------|-------------------|---------|
 | `vikunja-admin` | username/password | Runtime JWT, not stored | Vikunja web UI, `setup_vikunja.py` |
 | `restic-password` | password file | Standalone — `/etc/restic/password` | `backup.sh` |
+| `office4-restic-password` | password file (**office4**, #913) | Standalone — office4 `/etc/restic/office4-password` (`root:kgale 0640`); copy in 1Password | office4 `office4-backup.sh` |
+| `office4-backup-ssh-key` | ssh key (**office4**, #913; planned) | office4 `~/.ssh/office4_backup_ed25519` (0600, no passphrase); public half in office2 `/home/office4-backup/.ssh/authorized_keys` | office4's backup job, LAN SFTP to the jailed `office4-backup` account |
 | `tailscale-auth` | system-managed | Managed by `tailscaled` | Tailscale daemon |
 | `ubuntu-pro-machine-token` | system-managed (Ubuntu Pro free personal subscription, #1120) | Pro client, root-only: `/var/lib/ubuntu-advantage/private/`; derived ESM apt auth in `/etc/apt/auth.conf.d/90ubuntu-advantage` | apt + unattended-upgrades (`esm.ubuntu.com`), `canonical-livepatch` |
 | `anthropic` | API key | OpenClaw native auth store (`/home/claude/.openclaw/agents/main/agent/auth-profiles.json`) + scoped plaintext (`/data/services/openclaw/secrets/anthropic`, 0600) | `openclaw-gateway` (proxies API calls for all openclaw-launched agents), `felix-doc-auditor-driver` (reads the plaintext file directly each systemd tick and calls `api.anthropic.com` via the `anthropic` Python SDK — bypasses openclaw-gateway; #343), `felix-heartbeat-gate` (same file-read pattern as the doc-auditor driver — reads the key each 30-min systemd tick and calls `api.anthropic.com` directly with `claude-haiku-4-5`; #490) |

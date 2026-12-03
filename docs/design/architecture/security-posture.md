@@ -2,7 +2,7 @@
 title: Security Posture
 doc_type: reference
 status: approved
-tags: [1146, 152, 575]
+tags: [1146, 152, 575, 913]
 ---
 
 # Security Posture
@@ -49,6 +49,10 @@ ambiguous pending-intent limitations and rollback.
     Funnel ingress; restored to zero-ingress 2026-09-08 by #970.
 - Every service is tailnet-only
 - No port forwarding or NAT traversal outside Tailscale
+- **One LAN-only SSH path carries data (#913, 2026-12-02):** office4 (`192.168.1.97`) reaches
+  office2's sshd on `192.168.1.158:22` as the jailed SFTP account `office4-backup` for its
+  nightly restic backup. It is not a new port or listener (sshd on 22 already existed), and it
+  is not on the tailnet. See *Service accounts* under the Agent Access Model.
 - Docker's default networking bypasses iptables/ufw — explicit IP binding is the primary control for non-Serve services
 
 **Tailscale Serve**: Vikunja is fronted by Tailscale Serve, which terminates TLS on port 443 and proxies to the container on localhost:3456. Certs are auto-provisioned from Let's Encrypt and auto-renewed. Access is tailnet-only.
@@ -78,10 +82,31 @@ ambiguous pending-intent limitations and rollback.
 | `codex` | `codex users` | **Deliberately not in `felix` or `secondbrain`**, both removed 2026-12-02. The account was created on 2026-08-27 with `claude`'s groups copied minus `docker`. `felix` grants the OpenClaw secrets. `secondbrain`, despite its name, is `claude`'s general working group on office2: it grants group write on `/data/services` and `/mnt/backups`, plus OpenClaw state and transcripts. No Codex task needs either, so a narrower grant is added only if a need appears. **Deliberately not in `docker`**: Codex deploys through the manifest pipeline (`deploys/queued/` → merge → felix-deployer running as `claude`), which needs git, not office2 write access. |
 | `kgale` | includes `sudo`, `docker`, `felix`, `secondbrain` | Human operator; has sudo |
 
+**Service accounts (not agents)** (#913, office4-scheduled-backup-01M8WD9P):
+
+| Account | Access | Sudo | Groups | Purpose |
+|---|---|---|---|---|
+| `office4-backup` | LAN only: `sftp` to `192.168.1.158:22` with one ed25519 key (`authorized_keys` in `/home/office4-backup/.ssh`, outside the jail). **Not in the Tailscale SSH ACL**, so it has no tailnet path | No | **None** (own group only) | office4's nightly restic backup. System account, `nologin` shell. The sshd drop-in `/etc/ssh/sshd_config.d/20-office4-backup.conf` forces `internal-sftp -u 0027`, chroots it to `/mnt/backups/office4`, and turns off TTYs and every kind of forwarding. Inside the jail it can write only `repo/` and `state/`. Kent creates it with `scripts/office2/office4-backup-access/setup-office4-backup-account.sh` (Tier 0); runbook [office4-backup-ops](<../../runbooks/office4-backup-ops.md>) |
+
+It is not an agent account and no agent logs in as it: only office4's backup job uses it.
+It must stay out of the tailnet ACL, because over the tailnet tailscaled would end the session
+itself and sshd's jail would not apply.
+
+**Backup drive ownership** (#913): the chroot requires root-owned, non-group-writable parents,
+so the setup script changes `/mnt/backups` to `root:secondbrain 0750` (it is
+`claude:secondbrain 0770` until Kent runs it; after that, `secondbrain` no longer grants group
+write on `/mnt/backups` itself). `claude` keeps
+traversal and read, and full write inside its own `/mnt/backups/restic-repo`, which is the only
+place office2's backup writes. The jail is `/mnt/backups/office4` (`root:root 0755`), with
+`repo/` (`office4-backup:office4-backup 0700`) and `state/` (`office4-backup:claude 2750`) so
+the canary, running as `claude`, can read the uploaded record.
+
 **Scope: this access model is office2's.** It is the only managed host, and the only
 machine with a split human/agent user model. The tailnet has four devices — office2, office4,
 the MacBook Pro and the iPhone — and the other three are unmanaged peers that run **no
-registered service** (none appears in `data/service-inventory.json`). office4 in particular is
+office2-deployed service**. One office4 job is registered in `data/service-inventory.json`
+(`office4-restic-backup`, #913): it is installed on office4 by hand and only *observed* from
+office2 by the canary, so office4 stays an unmanaged peer. office4 in particular is
 deliberately **kgale-only**: no `claude` or `codex` Unix user exists there, because the
 office2 `claude` user earns its keep by being a remote actor on a host it does not live on,
 and office4 inverts that premise. See [ADR-0008](<./adr/0008-three-machine-model.md>).
@@ -229,6 +254,13 @@ Change control is governed by a five-tier risk taxonomy (`docs/design/architectu
 | Pip packages | 3AM daily | `audit.sh` | `pip-packages.txt` |
 | Hosts file | 3AM daily | `audit.sh` | `hosts-hash.txt` |
 | Python pth files | 3AM daily | `audit.sh` | `pth-files.txt` |
+
+**Monitoring gap (#913):** `audit.sh` fingerprints none of `/etc/ssh/sshd_config.d/`,
+`/etc/passwd` or group membership, and its `ssh-keys` check cannot read
+`/home/office4-backup/.ssh` (home is `0750`). So nothing detects a change to the
+`office4-backup` sshd drop-in, the account, or its authorized key. Creating them raises no drift
+and needs no baseline reset (the mission merge records `Rebaseline: not required`). Closing
+this gap would mean adding those paths to the audit, which is a separate change.
 
 After deploying a new service, baselines must be reset. See [Security Baseline Operations](<../../runbooks/security-baseline-ops.md>) for the canonical procedure.
 

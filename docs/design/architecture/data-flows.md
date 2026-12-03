@@ -68,6 +68,26 @@ office2 (/data/services, /data/transcripts, /home/*) → Restic → /mnt/backups
 
 Runs at 4AM daily via claude's crontab. GFS retention policy. Excludes transcribe models, temp files, and caches.
 
+### office4 Nightly Backup (#913, planned)
+
+```
+office4 /home/kgale (minus excludes.txt)
+  → office4-backup.timer (systemd --user, 03:30 ±10 min, Persistent) → office4-backup.sh (kgale)
+  → restic over SFTP, LAN only: 192.168.1.158:22 as office4-backup (chroot /mnt/backups/office4)
+  → office2 /mnt/backups/office4/repo                      (encrypted restic repository)
+office4-backup.sh EXIT trap (every exit)
+  → office4 ~/.local/state/office4-backup/last-backup.json  (local atomic write)
+  → office2 /mnt/backups/office4/state/last-backup.json     (sftp put .tmp → chmod 640 → atomic rename)
+  → felix-canary (as claude, every 15 min; entry office4-restic-backup) → alert bus (#701) → ntfy
+```
+
+office4 is an unmanaged peer (ADR-0008), so it never calls the alert bus; office2's canary
+judges the record it uploads, and a dead office4 shows up as a stale record (28 h). The SFTP
+account is jailed and is not in the Tailscale SSH ACL. Both flows are `planned` in
+`data/data-flows.json` (`office4-nightly-backup`, `office4-backup-record-observation`) until
+the inventory entry is flipped to `active`. Runbook:
+[office4-backup-ops](<../../runbooks/office4-backup-ops.md>).
+
 ### Crontab Capture (#895)
 
 ```

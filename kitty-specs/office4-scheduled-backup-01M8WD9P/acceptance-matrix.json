@@ -1,0 +1,159 @@
+{
+  "mission_slug": "office4-scheduled-backup-01M8WD9P",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "scripts/office4/backup/office4-backup.{sh,service,timer}; live: quickstart steps 4-7, three nights (SC-001)",
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:39.760034+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Code and units are done and tested (WP01); the timer is enabled only at rollout after Kent's office2 setup.",
+      "deferral_follow_up": "kentonium3/kg-automation#913"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "setup-office4-backup-account.sh (WP03); live: quickstart step 3",
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:42.980663+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "The repository moves under the jailed account when Kent runs the setup script at rollout.",
+      "deferral_follow_up": "kentonium3/kg-automation#913"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "test",
+      "evidence": "tests/office4/backup/test_producer_paths.py (exclude list keeps irreplaceable dirs, excludes bulk; over-broad control fails) \u2014 WP01 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:09.822582+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "test",
+      "evidence": "tests/office4/backup/test_producer_paths.py (password and repository outside source root) \u2014 WP01 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:13.091644+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "test",
+      "evidence": "tests/office4/backup/test_producer_record.py (forget --host Office4 --group-by host 7/4/6/1 --prune) \u2014 WP01 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:16.476726+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "test",
+      "evidence": "test_producer_record.py (rotating --read-data-subset, sticky failure, retry) + test_observer_rules.py (integrity false unhealthy) \u2014 WP01/WP02 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:19.920380+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "test",
+      "evidence": "tests/office4/backup/test_ledger_reconciliation.py runs the real producer and reconciles 17 keys against the inventory key_ledger \u2014 WP02 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:23.218191+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "test",
+      "evidence": "tests/office4/backup/test_observer_rules.py: every unhealthy rule paired with a healthy control through the real canary path \u2014 WP02 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:26.605016+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "test",
+      "evidence": "test_observer_rules.py + test_observer_targets.py: unhealthy results flow through the unchanged canary (alert path existing); planned entry suppressed \u2014 WP02 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:29.920633+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/office2/office4_backup_access (66 tests incl. real sshd -t/-T); live: verifier SC-004",
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:46.457302+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Account scripts are done and tested against fakes (WP03); the account exists only after Kent runs the Tier 0 setup.",
+      "deferral_follow_up": "kentonium3/kg-automation#913"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "docs/runbooks/office4-backup-ops.md restore section; live: quickstart step 8",
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:49.900576+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Restore procedure documented (WP04); the exercise needs a scheduled snapshot, which exists only after rollout.",
+      "deferral_follow_up": "kentonium3/kg-automation#913"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "setup-office4-backup-account.sh repo move (never overwrites); live: quickstart step 3",
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:53.239829+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "The interim repository is moved and re-owned by the setup script at rollout.",
+      "deferral_follow_up": "kentonium3/kg-automation#913"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "test",
+      "evidence": "no suppress window by design (contract rev 2 \u00a73); snapshot_count min 2 with unknown-on-null tested in test_observer_rules.py; activation gated on count>=2 in the runbook \u2014 WP02/WP04 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:33.278091+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "test",
+      "evidence": "docs/runbooks/office4-backup-ops.md \u2014 WP04 approved (cycle 2)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:lead",
+      "verified_at": "2026-12-03T00:11:36.452712+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

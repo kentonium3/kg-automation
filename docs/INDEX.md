@@ -157,6 +157,7 @@ All three runbooks are also listed under *Agent-executable* below.
 
 ### Human and mixed-audience runbooks
 
+- [office4 Backup Operations](<./runbooks/office4-backup-ops.md>) — office4's nightly restic backup to office2 over a LAN-only, chroot-jailed SFTP account (`office4-backup`), observed by office2's felix-canary: setup order (who runs what, including Kent's Tier 0 account step), restore (including when office4 is lost), alert and cause-code meanings, password and key rotation, exclude-list changes, known limits, and what never to do (#913).
 - [Restic Backup Operations](<./runbooks/restic-backup-ops.md>) — office2 nightly GFS backup: pointer schema (`schema_version: 2`, fourteen keys) and the `health_check.key_ledger` that adjudicates it (pointer-key-ledger-01M189P6, #934), the drift caveat binding the ledger to the repo copy rather than the deployed producer, operator handoff for installing the schema-v2 producer, manual restore/verification procedures, and retention policy.
 - [Agent Workspace Reconciliation](<./runbooks/agent-workspace-reconciliation.md>) — drift enforcement, factory-default lifecycle, last-author-wins strategy
 - [office2 Deploy Paths — Surface Partition](<./runbooks/deploy/office2-deploy-paths.md>) — *Reference* — which of office2's deploy mechanisms delivers which change: the felix-deployer manifest pipeline (crons/units/config/lib), agent-prompt-sync + agent-skill-sync (prompt/skill content), and self-pull (helper scripts). Helper/doc skew note and the #1111 rollout window (helpers go live before agent docs). Surface-partition table, slug→deploy-dir map, the drift-check-is-not-a-deploy-path clarification (#766), and the open audit-parity recommendation. Reconciles the two paths (#636)
@@ -203,6 +204,7 @@ All three runbooks are also listed under *Agent-executable* below.
 - [Strategic Acceleration Charter](https://github.com/kentonium3/kg-auto-aux/blob/main/archive/strategic-acceleration-charter.md) *(archived — pre-Felix era, superseded by capability roadmap)*
 - [Adversarial Analysis](https://github.com/kentonium3/kg-auto-aux/blob/main/archive/adversarial-analysis.md) *(archived — items extracted to #126, #119)*
 - [office2 Backup & Security](<./design/office2-backup-and-security.md>)
+- [office4 Backup Design](<./design/office4-backup.md>) — v0.3 (2026-12-02): restic backup of office4 to a jailed SFTP repository on office2, health judged by office2's canary; v0.2's local-repository, office4-alert-bus and `/data` decisions are marked superseded, not rewritten (#913)
 - [Vikunja Integration Notes](https://github.com/kentonium3/kg-auto-aux/blob/main/archive/Vikunja.md) *(archived — items covered by #103)*
 - [Risk Register](https://github.com/kentonium3/kg-auto-aux/blob/main/archive/risk-register.md) *(archived — items transcribed to GitHub issues #114, #115, #116)*
 - [Decision Log](https://github.com/kentonium3/kg-auto-aux/blob/main/archive/decision-log.md) *(archived — decisions tracked as GitHub issues with RFC labels)*
