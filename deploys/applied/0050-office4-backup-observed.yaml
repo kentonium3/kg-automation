@@ -29,3 +29,6 @@ notes: 'Activates office2 observation of the office4 backup (#913, runbook offic
   Rollback: flip the entry back to planned (the canary stops probing it).'
 apply_mode: manifest
 applied_at: '2026-12-03T15:27:14Z'
+rebaseline:
+  outcome: cleared_clean
+  at_utc: '2026-12-03T15:33:17Z'
