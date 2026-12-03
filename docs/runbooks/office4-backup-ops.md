@@ -103,9 +103,12 @@ exist in the user manager: a run that starts before the network is up exits 2
    `unreadable_count` says how many items restic could not read.
 3. `restic forget --host Office4 --group-by host --keep-daily 7 --keep-weekly 4
    --keep-monthly 6 --keep-yearly 1 --prune`.
-4. `restic check --read-data-subset=n/8` on Sundays, after a failed check, or
-   when the last passing check is missing or older than 7 days. The subset
-   rotates by ISO week, so every data pack is read once every 8 weeks.
+4. `restic check --read-data-subset=n/8` on Sundays, or when the last passing
+   check is missing or older than 7 days. The subset rotates by ISO week, so
+   every data pack is read once every 8 weeks. After a failed check, the next
+   run reads **all** data (`restic check --read-data`), because a different
+   subset could pass while the damaged pack is still there. Only that full
+   check can set `integrity_check_passed` back to `true`.
 5. Measure the snapshot count, the repository size and the free space on
    office2's drive.
 6. On **every** exit, write the local record and upload it: `put` to

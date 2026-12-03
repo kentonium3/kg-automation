@@ -20,8 +20,9 @@
 #               rc 3 (some source files unreadable) keeps the snapshot and
 #               still prunes, but ends backup_incomplete, exit 1 (fix F1).
 #   forget      --host Office4 --group-by host, keep 7/4/6/1, --prune.
-#   check       --read-data-subset=n/8 on Sunday, after a failed check, or
-#               when the last passing check is absent/invalid/older than 7 days.
+#   check       --read-data-subset=n/8 on Sunday, or when the last passing
+#               check is absent/invalid/older than 7 days; a full --read-data
+#               after a failed check, so only all data can clear it (fix F3).
 #   measure     snapshot_count, repo_size_bytes, repo_fs_free_bytes.
 #   record      written and uploaded by the EXIT trap on EVERY exit.
 #
@@ -298,12 +299,16 @@ PRUNE_RC=$?
 # --- integrity (P7) ---------------------------------------------------------------
 run_check=false
 reason=""
-if [ "$(date +%u)" = "7" ]; then
+check_args=()
+if [ "$PREV_CHECK_PASSED" = "false" ]; then
+    # F3: a known failure is cleared only by reading ALL data. A different
+    # rotating subset could pass while the damaged pack is still there.
+    run_check=true; reason="retry after failure"
+    check_args=(--read-data)
+elif [ "$(date +%u)" = "7" ]; then
     run_check=true; reason="weekly"
 elif [ -z "$LAST_INTEGRITY_CHECK_UTC" ]; then
     run_check=true; reason="no valid last check"
-elif [ "$PREV_CHECK_PASSED" = "false" ]; then
-    run_check=true; reason="retry after failure"
 else
     last_epoch=$(date -u -d "$LAST_INTEGRITY_CHECK_UTC" +%s 2>/dev/null) || last_epoch=0
     if [ $(( $(date -u +%s) - last_epoch )) -gt 604800 ]; then
@@ -311,11 +316,13 @@ else
     fi
 fi
 if [ "$run_check" = true ]; then
-    # (ISO week mod 8) + 1: every data pack is read once every 8 weeks.
-    subset=$(( (10#$(date +%V) % 8) + 1 ))
-    log "running restic check --read-data-subset=$subset/8 ($reason)"
+    if [ "${#check_args[@]}" -eq 0 ]; then
+        # (ISO week mod 8) + 1: every data pack is read once every 8 weeks.
+        check_args=(--read-data-subset="$(( (10#$(date +%V) % 8) + 1 ))/8")
+    fi
+    log "running restic check ${check_args[*]} ($reason)"
     INTEGRITY_RUN=true
-    if restic check --read-data-subset="$subset/8" >/dev/null 2>&1; then
+    if restic check "${check_args[@]}" >/dev/null 2>&1; then
         INTEGRITY_PASSED=true
         LAST_INTEGRITY_CHECK_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     else

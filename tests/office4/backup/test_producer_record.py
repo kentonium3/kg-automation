@@ -155,6 +155,30 @@ def test_previous_failure_stays_false_when_the_retry_fails(producer: ProducerHar
     assert r.returncode == 0, "integrity pages under its own key, not the exit code"
 
 
+@pytest.mark.parametrize(("retry_rc", "passed"), [("1", False), ("0", True)])
+def test_a_retry_after_a_subset_failure_reads_all_data(producer: ProducerHarness,
+                                                       retry_rc: str, passed: bool) -> None:
+    """F3 (post-merge): Sunday's rotating subset finds damage; Monday's retry must
+    read ALL data, not a different eighth, before it may clear the failure."""
+    producer.write_previous_record(integrity_check_passed=True, last_integrity_check_utc=_recent())
+    sunday = producer.run(FAKE_DOW="7", FAKE_ISO_WEEK="49", FAKE_RESTIC_CHECK_RC="1")
+    (sun_call,) = sunday.restic("check")
+    assert "--read-data-subset=2/8" in sun_call, "Sunday's subset is unchanged"
+    assert sunday.record is not None and sunday.record["integrity_check_passed"] is False
+    last = sunday.record["last_integrity_check_utc"]
+
+    monday = producer.run(FAKE_DOW="1", FAKE_ISO_WEEK="50", FAKE_RESTIC_CHECK_RC=retry_rc)
+    (mon_call,) = monday.restic("check")
+    assert "--read-data" in mon_call
+    assert not any(a.startswith("--read-data-subset") for a in mon_call), mon_call
+    assert monday.record is not None
+    assert monday.record["integrity_check_passed"] is passed
+    if passed:
+        assert monday.record["last_integrity_check_utc"] != last
+    else:
+        assert monday.record["last_integrity_check_utc"] == last
+
+
 def test_recent_pass_on_a_weekday_skips_the_check_and_carries(producer: ProducerHarness) -> None:
     """Control for the forced run: same fixture with a previous pass is NOT run."""
     last = _recent()
