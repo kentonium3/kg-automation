@@ -9,7 +9,7 @@ last_updated: '2026-12-04'
 # Felix credential-management design spike
 
 Tracking: [#1132](https://github.com/kentonium3/kg-automation/issues/1132).
-**Proposal for operator review; implementation remains on hold.**
+**Production activation remains on hold; bounded preparation is approved.**
 
 **December 4 revision:** the operator does not authorize agent access to 1Password.
 This supersedes the original CLI and machine-access recommendations. The completed
@@ -219,6 +219,14 @@ and [bounded pilot design](credential-pilot-design.md). The first proof exercise
 native crypto and hidden entry in a disposable local namespace; it does not claim
 to satisfy the later production identity, real reboot, or service-delivery gates.
 
+The operator subsequently approved Anthropic as the first production credential
+class, retention of the current runtime identity for the initial release, manual
+recovery from human-held 1Password custody, and a short maintenance window. This
+authorizes the metadata collector and further implementation preparation, stopping
+at necessary operator actions. It does not grant agents 1Password access or
+authority to execute privileged host setup. Current runtime/Docker authority over
+application credentials is an explicitly accepted first-release limitation.
+
 
 1. **Metadata-only reconciliation:** verify deployed consumers/UIDs, actual tool
    provenance, reference support, writers, reload semantics and stale inventory
@@ -244,8 +252,10 @@ have no 1Password retrieval path; old writers cannot resurrect plaintext; every 
 new version; revoked credentials fail; recovery works independently; and upgrades
 preserve references and audit cleanliness. A referenced config alone is insufficient.
 
-The operator decisions are the acceptable host/agent trust boundary for application
-credentials, the protected manual delivery procedure, which first consumer to pilot,
-and local credential recovery/outage requirements. Agent access to 1Password is
-already excluded and is not an open decision. Broader vault cleanup remains separate.
-No production migration or credential-value test was performed in this spike.
+The operator accepted the initial runtime trust boundary, Anthropic-first scope,
+hidden manual entry, human-only 1Password recovery and a short maintenance window.
+The exact supported delivery/reload recipe still depends on the owner-run metadata
+collection; privileged host setup and real credential entry remain operator actions.
+Agent access to 1Password is excluded and is not an open decision. Broader vault
+cleanup remains separate. No production migration or real credential-value test
+was performed in this spike.
