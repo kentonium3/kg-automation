@@ -3,13 +3,17 @@ title: Felix credential-management design spike
 doc_type: design
 status: draft
 audience: agents_and_humans
-last_updated: '2026-12-03'
+last_updated: '2026-12-04'
 ---
 
 # Felix credential-management design spike
 
 Tracking: [#1132](https://github.com/kentonium3/kg-automation/issues/1132).
 **Proposal for operator review; implementation remains on hold.**
+
+**December 4 revision:** the operator does not authorize agent access to 1Password.
+This supersedes the original CLI and machine-access recommendations. The completed
+December 3 Op evidence is a historical snapshot; this document is the current proposal.
 
 The operator requested a consistent, manageable credential approach for Felix and
 companion apps, taking existing 1Password use into account. This spike inspected
@@ -22,10 +26,11 @@ below are documented upstream capabilities, not certification of the installed b
 
 Use **one credential lifecycle standard**, with a small set of delivery adapters:
 
-- Retain 1Password as operator custody and recovery for static credentials.
-- Accept the 1Password CLI for bounded attended use. Conditionally accept narrowly
-  scoped machine retrieval, starting with isolated provisioning rather than giving
-  general agent shells a personal vault session or broad service-account token.
+- Retain 1Password exclusively for human-operated custody and recovery of static
+  credentials. Agents and automated services receive no 1Password account access.
+- Have the operator provision application-specific credentials through a protected
+  transfer outside agent-controlled sessions. Agents can prepare instructions and
+  verify redacted outcomes; they do not retrieve values from 1Password.
 - Prefer short-lived workload identity where already supported, including the
   working GitHub-to-Anthropic federation. Keep native OAuth/session lifecycle owners.
 - Deliver only each workload's required credentials through its approved native
@@ -81,7 +86,7 @@ documents this distinction for SecretRefs and its runtime sentinels.
 
 ```mermaid
 flowchart LR
-  O[Operator: 1Password custody] --> P[Controlled provisioning and rotation]
+  O[Human-only 1Password custody] --> P[Operator-performed protected transfer]
   P --> D[Per-service delivery adapter]
   D --> S[Authorized service identity]
   A[Agent tool identity] --> T[Permitted operations]
@@ -94,58 +99,41 @@ The arrows describe intended authority. Agent tools receive an operation interfa
 not a general credential-export interface. Direct provider API requirements remain
 in force; this proposal does not introduce a third-party model proxy.
 
-## 1Password CLI: accept or reject by use case
+## 1Password boundary: human use only
 
 | Use | Proposed decision | Merits and conditions |
 |---|---|---|
-| Attended development and operator provisioning | **Accept** desktop-integrated CLI | Fits existing custody with explicit human authentication/account selection. Limit the launched operation; avoid a general agent shell with broad signed-in account authority. |
-| Isolated unattended provisioning on office2 | **Conditional acceptance; first machine pilot** | Read-only service identity, minimum vault/Environment access, protected bootstrap and tested reboot/recovery. The application receives its required key, not the provisioner's vault token. |
-| Native OpenClaw runtime resolver using CLI | **Conditional alternative, not the first default** | Prefer the official integration if the installed build supports it and the service is entitled to the entire grant. Unlike provisioning-only delivery, this puts vault retrieval authority in the runtime; that blast radius must be explicit. |
-| Broad personal-session or shared-agent-UID vault access | **Reject** | Expands a compromised shell's reach across unrelated secrets and undermines least privilege. |
-| Connect as a standard new service | **Defer** | Adds API/sync containers, cache, credentials, patching and recovery. Revisit only for demonstrated retrieval volume or availability requirements. |
+| Human storage, recovery and manual provisioning | **Retain** | The operator uses 1Password independently and transfers only the required application credential through an approved protected path. No CLI is required by this plan. |
+| Agent CLI access, including an attended or desktop-authenticated session | **Excluded** | Human authentication or approval does not grant an agent permission to use the signed-in account. |
+| Unattended retrieval, scoped service accounts and native OpenClaw 1Password providers | **Excluded** | The application and provisioner receive no vault tokens, signed-in sessions or 1Password retrieval authority. |
+| Connect and Credential Broker | **Excluded from this plan** | They would still provide automated access to 1Password. No integration pilot is planned. |
 | Existing direct-provider CI federation | **Keep current approach** | Avoid introducing a static provider key and another dependency where federation already works. |
-| Credential Broker | **Defer as baseline** | Current public preview has Business and organization-oriented integration constraints; it is not established as a fit for the existing personal-repository setup. |
 
-The CLI's desktop integration supports attended authentication. `op run` supplies
-resolved secrets through child-process environment variables; same-user processes
-remain a threat. `op inject` produces a secret-bearing output file, and `op read`
-can output a value. None is an agent-visible diagnostic or a general isolation
-mechanism. Avoid secret-bearing command arguments and resolved files in repositories.
-[Desktop integration](https://www.1password.dev/cli/app-integration),
-[environment delivery](https://www.1password.dev/cli/secrets-environment-variables),
-[configuration injection](https://www.1password.dev/cli/secrets-config-files).
+Do not install, authenticate or invoke a 1Password integration on an agent's behalf,
+expose an operator's unlocked session to agent tools, or grant access indirectly
+through a browser, mounted vault, helper, proxy or token. A future proposal to change
+this boundary requires a new explicit operator decision; it is not an implementation
+option delegated to the agent.
 
-Machine grants are scoped to supported vaults/Environments rather than arbitrary
-fields in a broad personal vault. Some built-in vaults are ineligible; scope changes
-require replacement accounts. Confirm plan, permissions and current quotas before
-relying on them. A narrow runtime access boundary may need a small dedicated vault
-or Environment; approving that boundary is separate from reorganizing existing
-accounts. If unavailable, use attended provisioning rather than widening access.
-[Service-account constraints](https://www.1password.dev/service-accounts/get-started),
-[rate limits](https://www.1password.dev/service-accounts/rate-limits).
-
-Bootstrap is itself a credential. Record its owner, reachable secrets, storage,
-rotation and recovery. Exclude it from application/tool environments unless the
-application is deliberately the scoped resolver. A replacement route must work
-without using the revoked bootstrap token to fetch its own replacement.
-[Service-account management](https://www.1password.dev/service-accounts/manage-service-accounts).
-Connect and Broker add their own bootstrap dependencies; Broker's current GitHub
-setup includes an integration key, so describe its actual contract rather than
-calling it universally secretless.
-[Connect](https://www.1password.dev/connect/concepts),
-[Broker setup](https://www.1password.dev/brokered-access).
+The operator may choose their own personal 1Password tools, outside agent-controlled
+sessions. Implementation instructions must provide a protected local entry path
+that does not put values in chat, command arguments, logs or repository files.
+Credentials needed by an application still reach that application's runtime. Its
+same-identity and host-access risks remain subject to the trust model above;
+removing vault access does not by itself isolate the application's own key.
 
 ## Shared lifecycle and runtime adapters
 
 Extend the existing manifest when implementing; keep it metadata-only. Each logical
 credential needs an owner, issuer, authorized consumers/operations, intended authority,
 single lifecycle writer, delivery adapter, expiry/revocation policy, verification
-probe, recovery route and last verified date. Distinguish machine bootstrap grants
-from delivered app keys. Keep private vault coordinates in restricted configuration;
-publish logical identifiers and operating contracts, never secret values.
+probe, recovery route and last verified date. Record operator delivery separately
+from application consumption. Agent-visible configuration contains logical
+credential identifiers, without vault coordinates or retrieval authority; never
+publish secret values.
 
-For static keys, the proposed desired-value authority is one named 1Password record;
-the issuing provider determines whether that key is valid. Runtime files/stores are
+For static keys, the operator maintains one authoritative 1Password record. The
+issuing provider determines whether that key is valid. Runtime files/stores are
 declared derived materializations, with one writer and version-aware verification.
 Never independently edit multiple supposedly authoritative copies. Establish the
 actual active value before promoting a stale recovery copy into authority.
@@ -158,7 +146,7 @@ retired bot-account visibility problem.
 
 | Credential class | Standard adapter |
 |---|---|
-| OpenClaw supported static inputs | Native SecretRefs and supported provider integration; verify exact installed surfaces, precedence and reload behavior first. No manual SQLite edits. |
+| OpenClaw supported static inputs | Native local SecretRefs backed by operator-provisioned application credentials; verify exact installed surfaces, precedence and reload behavior first. No 1Password provider or manual SQLite edits. |
 | Other office2 service static keys | Per-service credential files delivered by the service manager; prefer supported `LoadCredential`/encrypted-credential facilities. A root/system-managed boundary is distinct from the existing same-UID user service. |
 | Environment-only clients | Narrow launch adapter as a documented compatibility exception; remove unrelated/bootstrap values from child environments and limit persistence and subprocess inheritance. |
 | Google OAuth and other refreshing tokens | Native owner-managed mutable state, serialized/atomic refresh and attended re-consent. Do not repeatedly overwrite refreshed state with a static vault snapshot. |
@@ -171,12 +159,12 @@ service identity/root remain trusted; encrypted delivery does not protect agains
 arbitrary host control. Validate support on office2 before choosing directives.
 [systemd credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials).
 
-Current upstream OpenClaw documents an official CLI-backed 1Password integration.
-Its reference resolution and auth operations must be verified against the installed
-artifact. Preserve its supported owner-specific failure behavior; do not add a
-silent fallback to older plaintext when a reference fails. Refreshing OAuth state
-is outside read-only SecretRef resolution.
-[Integration](https://docs.openclaw.ai/gateway/secrets/integration-examples),
+Use only supported local SecretRef providers backed by operator-provisioned
+application credentials; the OpenClaw 1Password integration is excluded. Verify
+reference resolution and auth operations against the installed artifact. Preserve
+supported owner-specific failure behavior; do not add a silent fallback to older
+plaintext when a reference fails. Refreshing OAuth state is outside read-only
+SecretRef resolution.
 [operations](https://docs.openclaw.ai/gateway/secrets/operations).
 
 Keep native application account constraints explicit. In particular, the accepted
@@ -188,8 +176,9 @@ object permissions or create per-agent API attribution.
 
 Use one recorded sequence: **issue → stage → deliver → activate → verify → revoke
 old → retire residue**. Start with operator-controlled provider issuance and
-custody updates; a read-only delivery account does not need write access merely
-to automate distribution. Future automation needs a separately authorized writer.
+custody updates, followed by operator-performed protected delivery. Local activation
+and redacted verification can be automated without 1Password access. Do not design
+an automated vault writer or retrieval identity into this sequence.
 Where providers support overlapping keys, retain a bounded overlap until every
 registered consumer acknowledges the new version. Otherwise plan the outage or
 separate identities explicitly. Verification checks the actual consuming adapter,
@@ -204,11 +193,11 @@ vendor reporting/retention depends on plan and deployment.
 Make outages explicit per consumer: running in-memory credentials can continue
 while valid; cold-start/refetch and reload failures need a known outcome. Persisted
 last-known-good material is an explicitly authorized derived copy, subject to expiry,
-revocation and restore rules. Do not assume a Connect cache guarantees offline
-reboot or that an old key is safe after revocation. Avoid vault calls on hot request
-paths when the supported consumer already caches an activated version.
+revocation and restore rules. Application startup and operation have no dependency
+on 1Password availability. New provisioning or rotation may wait for the operator
+to regain access. Do not treat an old credential as safe after revocation.
 
-Recovery must be available independently of the failed host/bootstrap grant.
+Recovery must be available independently of the failed host/application credential.
 Prefer roll-forward; rollback may reuse an older credential only if still valid
 and authorized. Suspected compromise forbids restoring that key. Encrypt backups,
 restrict credential-bearing archives, assign a retention owner/deadline, and rotate
@@ -225,11 +214,11 @@ cleanup. [OWASP secrets-management guidance](https://cheatsheetseries.owasp.org/
 
 1. **Metadata-only reconciliation:** verify deployed consumers/UIDs, actual tool
    provenance, reference support, writers, reload semantics and stale inventory
-   entries. Confirm 1Password plan/access options without exporting vault contents.
-2. **Disposable-credential pilot:** one low-impact consumer, attended CLI first;
-   then test an isolated read-only service identity if the access boundary exists.
-   Exercise wrong-identity refusal, same-user exposure, bootstrap replacement,
-   reboot/source outage and a failed rotation. No real values enter agent context.
+   entries. No 1Password account inspection or machine-access entitlement is needed.
+2. **Disposable-credential pilot:** one low-impact consumer with a synthetic value
+   entered by the operator through the proposed protected local path. Exercise
+   wrong-identity refusal, same-user exposure, reboot, missing local credentials
+   and a failed rotation. No 1Password integration or real value enters agent context.
 3. **Choose the isolation boundary and approve the delivery recipe:** distinguish
    hygiene improvements possible under current authority from actual isolation
    requiring host/deployment changes. Tier 0 steps remain operator-executed.
@@ -242,12 +231,13 @@ cleanup. [OWASP secrets-management guidance](https://cheatsheetseries.owasp.org/
    root-level recovery controls separate from general agents.
 
 Before any live cutover, demonstrate with synthetic values that: the wrong runtime
-cannot fetch credentials or replace its loader; child tools do not inherit vault
-bootstrap access; old writers cannot resurrect plaintext; every consumer uses the
+cannot fetch application credentials or replace its loader; agents and runtimes
+have no 1Password retrieval path; old writers cannot resurrect plaintext; every consumer uses the
 new version; revoked credentials fail; recovery works independently; and upgrades
 preserve references and audit cleanliness. A referenced config alone is insufficient.
 
-The operator decisions are the acceptable host/agent trust boundary, which first
-consumer to pilot, whether a sufficiently narrow 1Password machine grant is available,
-and cold-start/outage requirements. Broader vault cleanup remains a separate issue.
+The operator decisions are the acceptable host/agent trust boundary for application
+credentials, the protected manual delivery procedure, which first consumer to pilot,
+and local credential recovery/outage requirements. Agent access to 1Password is
+already excluded and is not an open decision. Broader vault cleanup remains separate.
 No production migration or credential-value test was performed in this spike.
