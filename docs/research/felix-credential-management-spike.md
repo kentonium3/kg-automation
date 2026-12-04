@@ -212,6 +212,14 @@ cleanup. [OWASP secrets-management guidance](https://cheatsheetseries.owasp.org/
 
 ## Bounded next work and decision gates
 
+On December 4, the operator approved hidden terminal entry and protected encrypted
+local storage, and authorized metadata inventory plus a disposable-credential
+pilot. 1Password remains human-only. See the [measured inventory and its access gaps](felix-credential-metadata-inventory.md)
+and [bounded pilot design](credential-pilot-design.md). The first proof exercises
+native crypto and hidden entry in a disposable local namespace; it does not claim
+to satisfy the later production identity, real reboot, or service-delivery gates.
+
+
 1. **Metadata-only reconciliation:** verify deployed consumers/UIDs, actual tool
    provenance, reference support, writers, reload semantics and stale inventory
    entries. No 1Password account inspection or machine-access entitlement is needed.
