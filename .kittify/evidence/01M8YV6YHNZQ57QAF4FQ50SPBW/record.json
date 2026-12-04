@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01M8YV6YHNZQ57QAF4FQ50SPBW",
+  "completed_at": "2026-12-03T21:11:49.775673+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "docs/research/felix-credential-management-spike.md"
+}
