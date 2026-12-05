@@ -20,7 +20,51 @@ The operator completed this step and returned the UID-1001 report on December 5.
 See the [owner-run findings](felix-credential-metadata-inventory.md#owner-run-follow-up--december-5).
 The instructions below remain for reproducibility; no repeat collection is requested.
 
-## Operator action
+## Targeted auth-location check — December 5
+
+The returned report confirms both auth stores exist. The release selects the
+authority through the nonsecret `auth.sharedStore` machine-state marker; file
+presence cannot establish it. This follow-up checks only that marker and two
+public installed-file hashes. It does not query credential rows, invoke OpenClaw,
+resolve providers, access 1Password, start services or change credential/config rows.
+
+Unlike the completed stat-only check, this opens SQLite to select one metadata
+row. Read-only SQLite can use WAL/shared-memory sidecars; this is not a promise
+of zero filesystem effects. It deliberately avoids `immutable=1`, which could
+ignore current WAL data. Errors and unexpected markers remain `unverified` and
+block migration. The gateway caches its selection until restart; this result
+describes disk state rather than its current process cache.
+
+From your own terminal, connect with `ssh office2-kgale`, then run:
+
+```sh
+bash <<'SCRIPT'
+set -euo pipefail
+umask 077
+metadata_dir="$(mktemp -d /tmp/felix-anthropic-auth.XXXXXX)"
+curl --fail --silent --show-error --location --proto '=https' \
+  'https://raw.githubusercontent.com/kentonium3/kg-automation/1be41cd9e18cbd7b2e71edebd617a722fa377cee/scripts/security/anthropic_auth_preflight.py' \
+  --output "$metadata_dir/collector.py"
+printf '%s  %s\n' 'd0dc5bae99d9c461b2bde3a1c70986313759efd582d5d87d1a371eebec6f64c0' "$metadata_dir/collector.py" \
+  | sha256sum --check --status
+sudo -u claude /usr/bin/env -i PATH=/usr/bin:/bin \
+  /usr/bin/python3 -I - --collect \
+  < "$metadata_dir/collector.py" > "$metadata_dir/report.json"
+cat "$metadata_dir/report.json"
+SCRIPT
+```
+
+Return the JSON, or the error if the block fails. If you know, also confirm whether
+the gateway uses the standard local OpenClaw install and `.openclaw` state directory,
+and whether the habits judgment helper is enabled. Say unknown rather than guessing;
+do not paste unit files, command lines, environment values or config contents.
+
+Six fixture tests passed and independent review approved the exact script and
+tests. It has not been run by an agent against a live database or as the service
+owner. Public-file hash matches establish only limited installed-file equivalence,
+not live-process binding or a complete-package integrity audit. No API key is needed.
+
+## Completed metadata-only check
 
 From your own terminal, connect with `ssh office2-kgale`, then run the block below.
 Your standing policy reserves the human account and privileged identity changes
