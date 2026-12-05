@@ -3,7 +3,7 @@ title: Anthropic production metadata preflight
 doc_type: runbook
 status: draft
 audience: agents_and_humans
-last_updated: '2026-12-04'
+last_updated: '2026-12-05'
 ---
 
 # Anthropic production metadata preflight
@@ -15,6 +15,10 @@ The operator approved Anthropic first, the current runtime identity for the init
 release, hidden input, encrypted local storage, manual recovery from human-only
 1Password custody, and a short maintenance window. This step collects metadata
 needed to prepare the production implementation. It does not activate it.
+
+The operator completed this step and returned the UID-1001 report on December 5.
+See the [owner-run findings](felix-credential-metadata-inventory.md#owner-run-follow-up--december-5).
+The instructions below remain for reproducibility; no repeat collection is requested.
 
 ## Operator action
 
@@ -69,7 +73,8 @@ network request, service action, credential-encryption command or host setup.
 Eight focused tests passed, including wrong-identity refusal, credential-file
 content avoidance, denied-versus-absent distinction, package read/output limits,
 and service-property filtering. Independent review approved the final script and
-tests and the operator recipe. No execution as the service owner has occurred.
+tests and the operator recipe. The operator performed the service-owner collection;
+no agent execution as the service owner has occurred.
 
 Review the report before selecting the exact production delivery/reload mechanism.
 Presence alone does not prove active consumption; the complete consumer set,

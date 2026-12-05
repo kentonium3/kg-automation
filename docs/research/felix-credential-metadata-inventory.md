@@ -3,10 +3,45 @@ title: Felix credential metadata inventory
 doc_type: research
 status: draft
 audience: agents_and_humans
-last_updated: '2026-12-04'
+last_updated: '2026-12-05'
 ---
 
 # Felix credential metadata inventory — December 4, 2026
+
+## Owner-run follow-up — December 5
+
+The operator returned the pinned collector's `felix-anthropic-metadata-v1` report
+with collector UID 1001. These are operator-supplied observations, distinct from
+the earlier Codex read-only inventory below. No credential values were supplied.
+
+| Observation | Interpretation |
+|---|---|
+| Candidate 1 (`/home/claude/.local/bin/openclaw`) is a UID-1001 symlink; its discovered package declares `2026.11.7`, with no reported gitHead. Other four fixed candidates are absent. | A package is accessible through the expected local entry. This does not bind the running gateway to that artifact or establish a verified source commit. Symlink mode 0777 is not an ordinary credential-file mode finding. |
+| Consolidated `.openclaw/state/openclaw.sqlite` and main-agent `.openclaw/agents/main/agent/openclaw-agent.sqlite` both exist, UID 1001/GID 1002, mode 0600. | Both candidate stores remain present; metadata cannot determine which supplies active Anthropic auth or establish schema/precedence. Do not delete either based on this report. |
+| Shared Anthropic file and OpenClaw config exist, UID 1001/GID 1002, mode 0600. Main legacy `auth-profiles.json` is absent. | The shared-file delivery path still exists. Contents and effective configuration remain uninspected. |
+| Gateway user unit is loaded, active/running, `CanReload=no`; its file is UID 1001/GID 1002, mode 0664. | The gateway is live and exposes no systemd reload action. This does not rule out a separate supported application reload interface. |
+| Heartbeat timer is loaded, active/waiting; heartbeat service is loaded, inactive/dead. | This is consistent with a scheduled oneshot between runs; it is not evidence of a failed consumer. |
+| Doc-auditor service and timer are loaded, inactive/dead. | Do not assume current consumption or retirement. Another scheduler may invoke the driver. |
+| Rotation/verifier, doc-auditor driver/config and habits judgment paths exist under the service owner's checkout. | Candidate code is present; actual deployment, scheduling and consumer use are not established by presence. |
+
+Next, reconcile the declared package's supported auth/reference interfaces using
+public source without executing it. Request only the smallest remaining owner
+confirmations needed to bind that analysis to the live runtime and active consumers.
+The production migration hold remains until the supported lifecycle and service-level
+synthetic tests are ready. 1Password stays human-only; there is no request for an
+actual API key at this stage.
+
+Tracked-source reconciliation adds two qualifications to the historical consumer
+list. The service inventory already marks doc-auditor `suspended`, consistent with
+the returned inactive timer; its drift-event entry points and future resumption
+still need compatible delivery. Heartbeat's current tracked `gate.py` and `run.py`
+use deterministic routing without a direct Anthropic call; escalations go through
+the gateway. An active heartbeat timer therefore does not establish a separate
+direct key consumer. Keep habits' judgment helper as a candidate until its enabled
+path is confirmed. Do not carry the rotation script's historical "three consumers"
+wording into the new lifecycle as a measured current topology.
+
+## Earlier Codex inventory
 
 This is a bounded, read-only deployed metadata inventory for #1132. It is not a
 credential-value audit, proof of current SecretRef migration status, or a complete

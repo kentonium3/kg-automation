@@ -3,7 +3,7 @@ title: Felix credential-management design spike
 doc_type: design
 status: draft
 audience: agents_and_humans
-last_updated: '2026-12-04'
+last_updated: '2026-12-05'
 ---
 
 # Felix credential-management design spike
@@ -211,6 +211,46 @@ These choices follow a lifecycle/least-privilege approach rather than a storage-
 cleanup. [OWASP secrets-management guidance](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
 
 ## Bounded next work and decision gates
+
+### December 5 reconciliation
+
+The operator returned the owner-run metadata report. Both auth databases remain
+present, so their presence cannot select the active authority. Public research
+downloaded, but did not install or execute, `openclaw@2026.11.7`, and verified the
+tarball against npm's SHA-512 integrity metadata. Its bundled build record names
+`e31bbf056de321127988ec5c1a36ff1b59297de0`; the publishing workflow's different
+source SHA is not the bundled application's build identity. Installed equivalence
+and the gateway's runtime binding remain unverified.
+
+That build supports native file SecretRefs and `secrets apply` API-key targets;
+the supported apply interface must handle auth storage and residue, rather than
+manual SQL edits. Existing auth records can override a config-only reference.
+See the [build-pinned apply contract](https://github.com/openclaw/openclaw/blob/e31bbf056de321127988ec5c1a36ff1b59297de0/docs/gateway/secrets-plan-contract.md).
+Its native shared `store` is not encrypted at rest, so it does not satisfy the
+approved encrypted-storage requirement. See the [build-pinned storage guide](https://github.com/openclaw/openclaw/blob/e31bbf056de321127988ec5c1a36ff1b59297de0/docs/gateway/secrets/secret-store-and-egress.md).
+
+The [auth-path resolver](https://github.com/openclaw/openclaw/blob/e31bbf056de321127988ec5c1a36ff1b59297de0/src/agents/auth-profiles/path-resolve.ts)
+selects the shared auth database using a nonsecret machine-state marker, not file
+presence. A targeted operator check must return only its validated location enum
+and compare two public installed-file hashes. Database errors are unknown, never
+evidence of the legacy default. This check does not read credential rows, invoke
+OpenClaw or resolve providers. Gateway selection is cached until restart, so the
+on-disk marker cannot certify the live process's cache.
+
+A candidate compatible delivery route is a system-managed credential holder with
+`LoadCredentialEncrypted`, `User=claude`, `Type=oneshot`, `RemainAfterExit=yes`, and
+a minimal `/usr/bin/true` command, exposing a native owner-readable runtime file
+to the existing user gateway and helpers. This avoids granting them the root host
+encryption key. It is a candidate, not an installed service or an approved unit.
+Independent review requires a synthetic service test before adopting it: verify
+cross-service visibility, replacement after holder restart, failure handling,
+removal after stop and boot ordering. Filesystem namespace hardening can hide its
+credential directory from other services; user/system service dependencies cannot
+be assumed to cross managers. Coordinate readiness explicitly. The gateway has no
+systemd reload action; use a verified native refresh or the approved restart window.
+See [systemd 255 credential semantics](https://github.com/systemd/systemd/blob/v255/docs/CREDENTIALS.md).
+
+### Approved scope and remaining gates
 
 On December 4, the operator approved hidden terminal entry and protected encrypted
 local storage, and authorized metadata inventory plus a disposable-credential
