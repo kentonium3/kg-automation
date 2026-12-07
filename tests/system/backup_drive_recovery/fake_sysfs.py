@@ -1,0 +1,142 @@
+"""Builds an office2-shaped fake sysfs/dev/proc tree for the #1181 recovery script.
+
+Used two ways: imported by conftest.py to lay out a test root, and run as a
+script by the fake ``sleep`` hook to simulate the kernel's reaction to a reset
+(``python3 fake_sysfs.py cure <root> <A|A_usbreset|B|B_usb2>``).
+
+The layout mirrors the real topology on office2: the WD easystore 2625
+(1058:2625) enumerates as USB device ``4-3`` on the Intel xHCI at 00:14.0,
+on SuperSpeed root-hub port ``usb4-port3`` whose USB2 peer is
+``usb3-port10``. Paths are the ones the kernel exposes; only the values are
+invented.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+PCI = "sys/devices/pci0000:00/0000:00:14.0"
+CURED_SIZE = "1953458176"  # 512-byte sectors: the 931.5 GiB raw disk
+INFLIGHT_IDLE = "       0        0"
+
+
+def _w(path: Path, value: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value + "\n")
+
+
+def _link(link: Path, target: str | Path) -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(target)
+
+
+def build_base(root: Path) -> None:
+    """Root hubs, the two peered ports, /proc and /dev skeletons."""
+    pci = root / PCI
+    for bus, port, nports in ((4, 3, 10), (3, 10, 16)):
+        hub = pci / f"usb{bus}"
+        _w(hub / "idVendor", "1d6b")
+        _w(hub / "idProduct", "0003" if bus == 4 else "0002")
+        _w(hub / "busnum", str(bus))
+        _w(hub / "devnum", "1")
+        _w(hub / "devpath", "0")
+        _w(hub / "speed", "10000" if bus == 4 else "480")
+        intf = hub / f"{bus}-0:1.0"
+        intf.mkdir(parents=True, exist_ok=True)
+        _link(root / "sys/bus/usb/devices" / f"usb{bus}", hub)
+        _link(root / "sys/bus/usb/devices" / f"{bus}-0:1.0", intf)
+        for n in range(1, nports + 1):
+            _w(intf / f"usb{bus}-port{n}" / "disable", "0")
+    p4 = pci / "usb4/4-0:1.0/usb4-port3"
+    p3 = pci / "usb3/3-0:1.0/usb3-port10"
+    _link(p4 / "peer", "../../../usb3/3-0:1.0/usb3-port10")
+    _link(p3 / "peer", "../../../usb4/4-0:1.0/usb4-port3")
+    # An unrelated device, so the vendor/product filter is exercised.
+    other = pci / "usb3/3-5"
+    _w(other / "idVendor", "046d")
+    _w(other / "idProduct", "c52b")
+    _w(other / "busnum", "3")
+    _w(other / "devnum", "3")
+    _w(other / "devpath", "5")
+    _w(other / "speed", "12")
+    _link(root / "sys/bus/usb/devices/3-5", other)
+    (root / "sys/block").mkdir(parents=True, exist_ok=True)
+    _w(root / "proc/mounts", "/dev/nvme0n1p2 / ext4 rw,relatime 0 0")
+    _w(root / "proc/sys/kernel/random/boot_id", "0f0e0d0c-0b0a-4908-8706-050403020100")
+    (root / "dev/disk/by-label").mkdir(parents=True, exist_ok=True)
+    (root / "var/lib/backup-drive-recover").mkdir(parents=True, exist_ok=True)
+
+
+def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
+              speed: str = "5000", blk: str | None = "sdc", size: str = "0",
+              state: str = "running", inflight: str = INFLIGHT_IDLE, host: int = 6,
+              vid: str = "1058", pid: str = "2625", partition: bool = False,
+              label: bool = False, port_link: str | None = None) -> Path:
+    """Add a USB mass-storage device on a root-hub port; return its sysfs dir."""
+    name = f"{bus}-{port}"
+    dev = root / PCI / f"usb{bus}" / name
+    _w(dev / "idVendor", vid)
+    _w(dev / "idProduct", pid)
+    _w(dev / "busnum", str(bus))
+    _w(dev / "devnum", str(devnum))
+    _w(dev / "devpath", str(port))
+    _w(dev / "speed", speed)
+    _w(dev / "authorized", "1")
+    _link(dev / "port", port_link or f"../{bus}-0:1.0/usb{bus}-port{port}")
+    _link(root / "sys/bus/usb/devices" / name, dev)
+    (dev / f"{name}:1.0").mkdir(parents=True, exist_ok=True)
+    _link(root / "sys/bus/usb/devices" / f"{name}:1.0", dev / f"{name}:1.0")
+    (root / f"dev/bus/usb/{bus:03d}").mkdir(parents=True, exist_ok=True)
+    (root / f"dev/bus/usb/{bus:03d}/{devnum:03d}").write_text("")
+    if blk:
+        sdev = dev / f"{name}:1.0/host{host}/target{host}:0:0/{host}:0:0:0"
+        _w(sdev / "state", state)
+        _w(sdev / "ioerr_cnt", "0x5")
+        _w(sdev / "iotmo_cnt", "0x3")
+        bdir = sdev / "block" / blk
+        _w(bdir / "size", size)
+        _w(bdir / "inflight", inflight)
+        _link(bdir / "device", "../../../" + f"{host}:0:0:0")
+        _link(root / "sys/block" / blk, bdir)
+        (root / "dev" / blk).write_text("")
+        if partition:
+            _w(bdir / f"{blk}1" / "partition", "1")
+            _w(bdir / f"{blk}1" / "size", size)
+            (root / "dev" / f"{blk}1").write_text("")
+        if label:
+            make_label(root, blk)
+    return dev
+
+
+def make_label(root: Path, blk: str) -> None:
+    (root / "dev" / f"{blk}1").write_text("")
+    _link(root / "dev/disk/by-label/backups", f"../../{blk}1")
+
+
+def cure(root: Path, mode: str) -> None:
+    """What the kernel does when the bridge comes back: capacity, then a label."""
+    if mode == "B_usb2":
+        # The drive re-enumerates on the USB2 peer port as 3-10, with a new sdd.
+        old = root / "sys/bus/usb/devices/4-3"
+        for p in (old, root / "sys/bus/usb/devices/4-3:1.0", root / "sys/block/sdc"):
+            if p.is_symlink():
+                p.unlink()
+        add_drive(root, bus=3, port=10, devnum=4, speed="480", blk="sdd",
+                  size=CURED_SIZE, host=7, partition=True, label=True)
+        return
+    # A, A_usbreset, B: the same device, now with its capacity and label.
+    bdir = Path(os.path.realpath(root / "sys/block/sdc"))
+    _w(bdir / "size", CURED_SIZE)
+    _w(bdir / "sdc1" / "partition", "1")
+    make_label(root, "sdc")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "cure":
+        cure(Path(sys.argv[2]), sys.argv[3])
+    else:
+        sys.exit("usage: fake_sysfs.py cure <root> <A|A_usbreset|B|B_usb2>")

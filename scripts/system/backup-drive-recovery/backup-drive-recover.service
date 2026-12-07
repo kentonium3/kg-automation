@@ -1,0 +1,15 @@
+# kentonium3/kg-automation#1181: recover the backup drive when it attaches at
+# 0 bytes after a boot. System scope (/etc/systemd/system), installed by
+# setup-backup-drive-recovery.sh; started only by backup-drive-recover.timer.
+# A best-effort mitigation: office2's xHCI cannot cut VBUS, so the cure is not
+# guaranteed. Result: /var/lib/backup-drive-recover/last.json.
+[Unit]
+Description=Recover the backup drive if it attached at 0 bytes (kg-automation#1181)
+Documentation=https://github.com/kentonium3/kg-automation/issues/1181
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backup-drive-recover
+# Two quiesce gates (5 min each) plus two outcome waits (4 min each) fit.
+TimeoutStartSec=20min
