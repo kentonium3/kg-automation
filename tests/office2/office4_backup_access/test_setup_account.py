@@ -54,7 +54,21 @@ def test_refuses_without_mountpoint(office2: FakeEnv) -> None:
 def test_control_proceeds_with_mountpoint(office2: FakeEnv) -> None:
     res = office2.run(SETUP_SCRIPT, VALID_KEY, FAKE_MOUNT_RC="0")
     assert res.returncode == 0, res.stderr
-    assert office2.calls_to("mountpoint") == [["-q", str(_root(office2) / "mnt/backups")]]
+    backups = str(_root(office2) / "mnt/backups")
+    assert office2.calls_to("findmnt") == [["-n", "-t", "ext4", "--mountpoint", backups]]
+    # The path is touched first, so an automount fires before the check (#1181).
+    assert office2.calls_to("stat")[0] == [backups + "/."]
+
+
+def test_refuses_an_autofs_trigger_alone(office2: FakeEnv) -> None:
+    """#1181: with x-systemd.automount an autofs trigger sits on /mnt/backups
+    even when the drive is absent; building the jail there would land on the
+    root filesystem."""
+    res = office2.run(SETUP_SCRIPT, VALID_KEY, FAKE_MOUNT_FSTYPE="autofs")
+    assert res.returncode != 0
+    assert "mountpoint" in res.stderr
+    assert mutations(office2) == []
+    assert not _dropin_installed(office2)
 
 
 @pytest.mark.parametrize(

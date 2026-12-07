@@ -5,7 +5,7 @@ The prune outcome is only useful if `prune_exit_code` survives the paths that
 exactly where a shell-variable mistake hides and exactly what reading the code
 tends to miss — the sibling #906 defect survived review the same way.
 
-So these tests actually run the script, with `mountpoint`/`restic`/`du` stubbed
+So these tests actually run the script, with `findmnt`/`restic`/`du` stubbed
 on PATH and the output directories redirected, and assert the emitted JSON.
 """
 
@@ -76,7 +76,15 @@ def env(tmp_path):
     state = tmp_path / "state"
     logs = tmp_path / "logs"
 
-    _stub(bin_dir, "mountpoint", 'exit "${STUB_MOUNT_RC:-0}"')
+    # #1181: the mount check is `findmnt -n -t ext4 --mountpoint`, so a bare
+    # autofs trigger (x-systemd.automount, drive absent) does not count.
+    # STUB_MOUNT_RC != 0: nothing mounted. STUB_MOUNT_FSTYPE: what is mounted.
+    _stub(bin_dir, "findmnt", '''
+[ "${STUB_MOUNT_RC:-0}" = 0 ] || exit 1
+want=""; while [ $# -gt 0 ]; do [ "$1" = -t ] && { want=$2; shift; }; shift; done
+have=${STUB_MOUNT_FSTYPE:-ext4}
+[ -z "$want" ] || [ "$want" = "$have" ] || exit 1
+echo "/mnt/backups /dev/sdc1 $have rw"''')
     # `stat -c%s` (GNU) and `timeout` (GNU coreutils) are used by the state-pointer
     # block the tests below assert on. Neither exists in BSD/macOS userland, and
     # the failure is silent in the worst way: `stat -c%s` errors, the script's
@@ -85,7 +93,7 @@ def env(tmp_path):
     # passes for the wrong reason (#960).
     #
     # Stubbed here rather than made portable in the script, for the same reason
-    # `du`, `df`, `restic` and `mountpoint` are stubbed: this harness is already
+    # `du`, `df`, `restic` and `findmnt` are stubbed: this harness is already
     # the platform simulator, and restic-backup.sh is a root-privileged nightly
     # backup that should not grow branches to suit a developer laptop. Note the
     # script has two further GNU-isms (`du -sb`, `df -B1 --output=avail`) that
@@ -225,6 +233,23 @@ def test_mount_failure_records_prune_never_attempted(env):
     assert proc.returncode == 1
     assert ptr["restic_exit_code"] == 127
     assert ptr["prune_exit_code"] == 127, "an aborted run must not report a clean prune"
+
+
+def test_autofs_trigger_alone_is_backup_mount_missing(env):
+    """#1181: under x-systemd.automount an autofs trigger is mounted at
+    /mnt/backups even with the drive absent. `mountpoint -q` passes on it; the
+    run must still stop with backup_mount_missing, not fall through to
+    repo_inaccessible."""
+    proc, ptr = run(env, STUB_MOUNT_FSTYPE="autofs")
+    assert proc.returncode == 1
+    assert ptr["failure_reason"] == "backup_mount_missing"
+    assert ptr["restic_exit_code"] == 127
+
+
+def test_real_ext4_mount_control_proceeds(env):
+    proc, ptr = run(env, STUB_MOUNT_FSTYPE="ext4")
+    assert proc.returncode == 0
+    assert ptr["failure_reason"] is None
 
 
 def test_repo_inaccessible_records_prune_never_attempted(env):
