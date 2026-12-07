@@ -1,0 +1,16 @@
+# kentonium3/kg-automation#1181. OnStartupSec counts from systemd's start, not
+# from the kernel's: the failing boot spent 18 min 35 s in the kernel/initrd
+# phase, and OnBootSec would have fired as soon as userspace came up. The
+# 03:45 run is a second chance for a mid-uptime drop, ahead of the 04:00
+# restic cron run; on a healthy day it finds the drive mounted and does nothing.
+[Unit]
+Description=Check the backup drive after startup and before the nightly backup (kg-automation#1181)
+Documentation=https://github.com/kentonium3/kg-automation/issues/1181
+
+[Timer]
+OnStartupSec=5min
+OnCalendar=*-*-* 03:45:00
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -233,7 +233,15 @@ def env(tmp_path):
     state = tmp_path / "state"
     logs = tmp_path / "logs"
 
-    _stub(bin_dir, "mountpoint", 'exit "${STUB_MOUNT_RC:-0}"')
+    # #1181: the mount check is `findmnt -n -t ext4 --mountpoint`, so a bare
+    # autofs trigger (x-systemd.automount, drive absent) does not count.
+    # STUB_MOUNT_RC != 0: nothing mounted. STUB_MOUNT_FSTYPE: what is mounted.
+    _stub(bin_dir, "findmnt", '''
+[ "${STUB_MOUNT_RC:-0}" = 0 ] || exit 1
+want=""; while [ $# -gt 0 ]; do [ "$1" = -t ] && { want=$2; shift; }; shift; done
+have=${STUB_MOUNT_FSTYPE:-ext4}
+[ -z "$want" ] || [ "$want" = "$have" ] || exit 1
+echo "/mnt/backups /dev/sdc1 $have rw"''')
     # `stat -c%s` (GNU) and `timeout` (GNU coreutils) are used by the state-pointer
     # block the tests below assert on. Neither exists in BSD/macOS userland, and
     # the failure is silent in the worst way: `stat -c%s` errors, the script's
@@ -242,7 +250,7 @@ def env(tmp_path):
     # passes for the wrong reason (#960).
     #
     # Stubbed here rather than made portable in the script, for the same reason
-    # `du`, `df`, `restic` and `mountpoint` are stubbed: this harness is already
+    # `du`, `df`, `restic` and `findmnt` are stubbed: this harness is already
     # the platform simulator, and restic-backup.sh is a root-privileged nightly
     # backup that should not grow branches to suit a developer laptop. Note the
     # script has two further GNU-isms (`du -sb`, `df -B1 --output=avail`) that

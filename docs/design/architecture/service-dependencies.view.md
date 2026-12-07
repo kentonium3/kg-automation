@@ -7,7 +7,7 @@ owners: [kgale]
 last_validated: 2026-11-23
 revision: v1.7
 audience: agents_and_humans
-updated_by: 'crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
+updated_by: '#1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
 tags: [309, 408, 518, 519, 520, 579, 679, 699, 1120, 1133]
 ---
 
@@ -83,6 +83,7 @@ graph LR
         crontabcap["crontab-capture<br/>Tier 3<br/>(hourly, Persistent)"]
         scriptdrift["backup-script-drift<br/>Tier 3<br/>(daily, observe-only)"]
         driftcheck["agent-drift-check<br/>Tier 3<br/>(daily 06:00)<br/>monitors agent-prompt-sync,<br/>not modelled in this view"]
+        drivercv["backup-drive-recover<br/>Tier 2, root system timer<br/>(startup + 03:45, planned #1181)"]
     end
 
     subgraph Observability["Observability (Tier 3)"]
@@ -144,6 +145,7 @@ graph LR
     taskdet -->|"reads base URL<br/>(TP-12, #519)"| url_config
     crontabcap -->|"produces-for<br/>(writes into an existing<br/>Restic source path, #895)"| restic
     scriptdrift -->|"monitors<br/>(repo vs deployed script;<br/>never writes, #903)"| restic
+    restic -.->|"requires<br/>(/mnt/backups really mounted;<br/>best-effort recovery, #1181)"| drivercv
 
     canary -.->|"monitors<br/>(NRestarts, unprivileged;<br/>planned #1133)"| systemd_sys
     canary -.->|"monitors<br/>(NRestarts, own manager;<br/>planned #1133)"| systemd_user

@@ -1,0 +1,21 @@
+# kentonium3/kg-automation#1181: recover the backup drive when it attaches at
+# 0 bytes after a boot. System scope (/etc/systemd/system), installed by
+# setup-backup-drive-recovery.sh; started only by backup-drive-recover.timer.
+# A best-effort mitigation: office2's xHCI cannot cut VBUS, so the cure is not
+# guaranteed. Result: /var/lib/backup-drive-recover/last.json.
+[Unit]
+Description=Recover the backup drive if it attached at 0 bytes (kg-automation#1181)
+Documentation=https://github.com/kentonium3/kg-automation/issues/1181
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backup-drive-recover
+# The script keeps to its own 25 min budget: no rung starts with less than
+# 8 min of it left (rung B, mount and SMART take up to 470 s), SMART is skipped
+# when time is short, and every blocking command runs under `timeout`, so a
+# command running when the budget ends overruns it by at most 2 min. The line
+# below is the hard stop: on it systemd sends SIGTERM (the script puts changed USB
+# attributes back and writes its status) and waits TimeoutStopSec (default
+# 90 s) before SIGKILL, so a run ends within 31.5 min.
+TimeoutStartSec=30min

@@ -336,8 +336,12 @@ fi
 
 echo "=== Backup: $DATE ===" > "$LOGFILE"
 
-# Check if backup drive is mounted
-if ! mountpoint -q "$BACKUP_MOUNT"; then
+# Check if backup drive is mounted.
+# #1181: /mnt/backups is an x-systemd.automount point, so an autofs trigger is
+# mounted there even when the drive is absent and `mountpoint -q` would pass.
+# Touch the path to fire the automount, then require a real ext4 mount.
+stat "$BACKUP_MOUNT/." >/dev/null 2>&1 || true
+if ! findmnt -n -t ext4 --mountpoint "$BACKUP_MOUNT" >/dev/null 2>&1; then
     log "ERROR: $BACKUP_MOUNT not mounted. Backup drive missing?"
     FAILURE_REASON='"backup_mount_missing"'
     exit 1

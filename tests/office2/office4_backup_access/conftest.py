@@ -68,7 +68,16 @@ touch "$FAKE_STATE/user-$user"
 if [[ -n $home ]]; then mkdir -p "$home"; _meta_set "$home" "$user" "$user" 750; fi
 exit 0
 """,
-    "mountpoint": r"""exit "${FAKE_MOUNT_RC:-0}" """,
+    # #1181: the mount check is `findmnt -n -t ext4 --mountpoint PATH`.
+    # FAKE_MOUNT_RC != 0: nothing mounted. FAKE_MOUNT_FSTYPE: what is mounted
+    # ("autofs" models a bare x-systemd.automount trigger).
+    "findmnt": r"""
+[[ ${FAKE_MOUNT_RC:-0} == 0 ]] || exit 1
+want=""; while [[ $# -gt 0 ]]; do [[ $1 == -t ]] && { want=$2; shift; }; shift; done
+have=${FAKE_MOUNT_FSTYPE:-ext4}
+[[ -z $want || $want == "$have" ]] || exit 1
+echo "/mnt/backups /dev/sdc1 $have rw"
+""",
     "chown": r"""
 rec=0; [[ $1 == -R ]] && { rec=1; shift; }
 spec=$1; shift; o=${spec%%:*}; g=-; [[ $spec == *:* ]] && g=${spec#*:}

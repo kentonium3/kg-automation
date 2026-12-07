@@ -128,8 +128,13 @@ say "step 1: require root"
 [[ $(id -u) == 0 ]] || die "must run as root: sudo bash $(basename "$0") \"<key line>\""
 
 # --- 2. backup mount ------------------------------------------------------
-say "step 2: require $BACKUPS to be a mountpoint"
-mountpoint -q "$BACKUPS" || die "$BACKUPS is not a mountpoint; refusing to build the jail on the root filesystem"
+say "step 2: require $BACKUPS to be a real ext4 mount"
+# #1181: /mnt/backups is an x-systemd.automount point; an autofs trigger sits
+# there even when the drive is absent, and `mountpoint -q` passes on it. Touch
+# the path to fire the automount, then require the ext4 filesystem itself.
+stat "$BACKUPS/." >/dev/null 2>&1 || true
+findmnt -n -t ext4 --mountpoint "$BACKUPS" >/dev/null 2>&1 \
+  || die "$BACKUPS is not a mountpoint with the ext4 backup drive on it (an automount trigger alone does not count); refusing to build the jail on the root filesystem"
 
 # --- 3. key ---------------------------------------------------------------
 say "step 3: validate the public key line"
