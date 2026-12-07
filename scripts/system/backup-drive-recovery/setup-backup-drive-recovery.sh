@@ -274,7 +274,7 @@ if [[ $UNINSTALL == 0 ]]; then
   n_old=$(count_line "$FSTAB" "$OLD_LINE")
   n_new=$(count_line "$FSTAB" "$NEW_LINE")
   if [[ $n_new == 1 && $n_old == 0 ]]; then
-    FSTAB_STATE=done
+    FSTAB_STATE="done"
     say "fstab already carries the automount line"
   elif [[ $n_old == 1 && $n_new == 0 ]]; then
     FSTAB_STATE=todo
@@ -288,7 +288,7 @@ if [[ $UNINSTALL == 0 ]]; then
 
   [[ -f $LIVE_BACKUP ]] || die "live backup.sh missing: $LIVE_BACKUP"
   if cmp -s "$BACKUP_SRC" "$LIVE_BACKUP"; then
-    BACKUP_STATE=done
+    BACKUP_STATE="done"
     say "live backup.sh already matches the repo version"
   else
     live_hash=$(sha256sum "$LIVE_BACKUP" | awk '{print $1}')
@@ -329,7 +329,7 @@ if [[ $UNINSTALL == 0 ]]; then
 
   # --- 6. backup.sh ----------------------------------------------------------------
   say "step 6: $LIVE_BACKUP"
-  if [[ $BACKUP_STATE == done ]]; then
+  if [[ $BACKUP_STATE == "done" ]]; then
     say "already current"
   else
     run cp -p -- "$LIVE_BACKUP" "$LIVE_BACKUP_PREV"
@@ -338,7 +338,7 @@ if [[ $UNINSTALL == 0 ]]; then
 
   # --- 7. fstab --------------------------------------------------------------------
   say "step 7: $FSTAB (takes effect at the next boot; the live mount is left alone)"
-  if [[ $FSTAB_STATE == done ]]; then
+  if [[ $FSTAB_STATE == "done" ]]; then
     say "already current"
   else
     [[ -e $FSTAB_SNAPSHOT ]] || run cp -p -- "$FSTAB" "$FSTAB_SNAPSHOT"
@@ -392,7 +392,7 @@ n_new=$(count_line "$FSTAB" "$NEW_LINE")
 if [[ $n_new == 1 && $n_old == 0 ]]; then
   FSTAB_STATE=todo
 elif [[ $n_old == 1 && $n_new == 0 ]]; then
-  FSTAB_STATE=done
+  FSTAB_STATE="done"
   say "fstab already has the pre-#1181 line"
 else
   die "fstab: expected exactly one line '$NEW_LINE' (found $n_new) or '$OLD_LINE' (found $n_old); refusing to edit $FSTAB. The snapshot $FSTAB_SNAPSHOT is a fallback for a manual restore"
