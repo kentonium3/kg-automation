@@ -406,12 +406,57 @@ def test_delayed_sdx_registration_is_waited_for(office2: FakeEnv) -> None:
     assert not (office2.state / "violation-auth-while-unregistered").exists()
 
 
-def test_sdx_disappearing_stops_escalation(office2: FakeEnv) -> None:
+def test_sdx_gone_after_usbreset_skips_authorized_and_escalates_to_rung_b(office2: FakeEnv) -> None:
+    """No block device for the whole bounded wait and no SCSI host in
+    recovery: nothing can be mounted, so the port cycle may run, but the
+    authorized write may not."""
     res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_VANISH="100000")
+    assert status(office2)["outcome"] == "needs_physical_replug", res.stdout
+    assert len(office2.calls_to("usbreset")) == 1
+    writes = _writes(res.stdout)
+    assert not any(p.endswith("/authorized") for _, p in writes)
+    assert [v for v, p in writes if p.endswith("/disable")] == ["1", "1", "0", "0"]
+
+
+def test_sdx_gone_with_host_in_recovery_refuses(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_VANISH="100000",
+                      FAKE_HOST_RECOVERY_AFTER_RESET="1")
     assert res.returncode == 1
     assert status(office2)["outcome"] == "quiesce_timeout"
     assert len(office2.calls_to("usbreset")) == 1
-    assert _writes(res.stdout) == []  # no authorized cycle, no port cycle
+    assert _writes(res.stdout) == []
+
+
+def test_settle_needs_iorequest_cnt_unchanged(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="A", FAKE_IOREQ_TICK="1")
+    assert res.returncode == 1
+    assert status(office2)["outcome"] == "quiesce_timeout"
+    _no_resets(office2, res.stdout)
+
+
+def test_settle_is_held_not_sampled_once(office2: FakeEnv) -> None:
+    office2.run(RECOVER_SCRIPT, FAKE_CURE="A")
+    calls = office2.calls()
+    first_reset = next(i for i, c in enumerate(calls) if c[0] == "usbreset")
+    slept = sum(int(c[1]) for c in calls[:first_reset] if c[0] == "sleep")
+    assert slept >= 15, calls[:first_reset]
+
+
+def test_restore_failure_after_recovery_exits_non_zero(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="B", FAKE_PEER_STUCK="1")
+    assert res.returncode != 0, res.stdout
+    st = status(office2)
+    assert st["outcome"] == "restore_failed"
+    assert any("restore failed" in e for e in st["evidence"])
+
+
+def test_smart_skipped_when_budget_is_short(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="A", BDR_SMART_MIN_SECONDS="100000")
+    assert res.returncode == 0, res.stdout
+    st = status(office2)
+    assert st["outcome"] == "recovered_rung_A"
+    assert st["smart_health"] == "skipped"
+    assert office2.calls_to("smartctl") == []
 
 
 def test_definite_failure_needs_60_s_of_continuous_idle(office2: FakeEnv) -> None:
@@ -495,10 +540,17 @@ def test_no_rung_starts_without_budget(office2: FakeEnv) -> None:
 
 
 def test_rung_b_not_started_past_budget(office2: FakeEnv) -> None:
-    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", BDR_BUDGET_SECONDS="400")
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", BDR_BUDGET_SECONDS="550")
     assert status(office2)["outcome"] == "deadline", res.stdout
     assert len(office2.calls_to("usbreset")) == 1
     assert not any(p.endswith("/disable") for _, p in _writes(res.stdout))
+
+
+def test_rung_reserve_covers_rung_b_mount_and_smart() -> None:
+    src = RECOVER_SCRIPT.read_text()
+    reserve = int(re.search(r"^RUNG_RESERVE=(\d+)", src, re.M).group(1))
+    # port-off 5 + outcome wait 240 + mount 90 + verify 15 + SMART 120
+    assert reserve >= 480
 
 
 def test_blocking_commands_are_bounded() -> None:

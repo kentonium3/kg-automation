@@ -11,8 +11,11 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/backup-drive-recover
-# The script keeps to its own 25 min budget (three quiescence waits of up
-# to 5 min, two outcome waits of up to 4 min, bounded commands), and starts
-# no rung it cannot finish inside it; the last 5 min are for putting changed
-# USB attributes back and writing the status file after a stop.
+# The script keeps to its own 25 min budget: no rung starts with less than
+# 8 min of it left (rung B, mount and SMART take up to 470 s), SMART is skipped
+# when time is short, and every blocking command runs under `timeout`, so a
+# command running when the budget ends overruns it by at most 2 min. The line
+# below is the hard stop: on it systemd sends SIGTERM (the script puts changed USB
+# attributes back and writes its status) and waits TimeoutStopSec (default
+# 90 s) before SIGKILL, so a run ends within 31.5 min.
 TimeoutStartSec=30min

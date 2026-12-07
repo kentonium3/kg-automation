@@ -24,10 +24,16 @@
 #      capacity (not_wedged: not the 0-byte signature), or if its ports cannot
 #      be derived consistently from sysfs (port_mismatch).
 #   3. Wait (<= 5 min) for positive evidence of quiescence: a registered sdX,
-#      SCSI device running/offline, no command in flight, SCSI host running
-#      (quiesce_timeout otherwise), so no write queues behind a pending probe.
-#      The step-2 checks are repeated immediately before EVERY disruptive
-#      write: a drive that recovered meanwhile takes the normal mount path.
+#      SCSI device running/offline, no command in flight, SCSI host running,
+#      and iorequest_cnt unchanged for 15 s (quiesce_timeout otherwise), so no
+#      write queues behind a pending probe. The step-2 checks are repeated
+#      immediately before EVERY disruptive write: a drive that recovered
+#      meanwhile takes the normal mount path; one whose sdX vanished goes back
+#      to the bounded wait.
+#      One exception, for rung B only: if after our usbreset no block device
+#      exists for the whole wait and no SCSI host of the drive is anything but
+#      running, nothing can be mounted from it, so the authorized write is
+#      skipped and the port cycle (rung B) runs.
 #   4. Rung A: USBDEVFS_RESET (usbreset BBB/DDD), then authorized 0 -> 1 for a
 #      fresh SCSI probe; wait (<= 4 min) for the label, or for a definite
 #      failure: the new sdX at 0 bytes and idle for 60 s without a break.
@@ -49,20 +55,29 @@
 # tracked, and the EXIT/TERM/INT handler puts it back (reauthorize; enable the
 # SuperSpeed port, then its USB2 peer) before writing the status file. A run
 # stopped that way records `interrupted`; a put-back that fails records
-# `restore_failed` with an evidence line naming the attribute.
+# `restore_failed` with an evidence line naming the attribute, and the exit
+# status is 1 even if the drive had been recovered.
 #
-# Time: one overall budget (BUDGET, below the unit's TimeoutStartSec=30min,
-# leaving time for cleanup). Every wait stops at it, and no rung starts unless
-# RUNG_RESERVE seconds remain (`deadline`). usbreset, smartctl, systemctl
-# start and udevadm settle run under `timeout`. A sysfs write the kernel does
-# not return from cannot be bounded from userspace; systemd's timeout is the
-# backstop for that.
+# Time: one overall budget (BUDGET=1500 s). Every wait stops at it, and no
+# rung starts unless RUNG_RESERVE=480 s remain (`deadline`): rung B's port-off
+# 5 s + outcome wait 240 s + mount start 90 s + mount check 15 s + SMART 120 s
+# = 470 s. SMART is skipped (smart_health "skipped") when less than 130 s is
+# left. usbreset (60 s), udevadm settle (35 s), systemctl start (90 s), the
+# mountpoint touch (15 s) and smartctl (120 s) run under `timeout`, so a
+# command already running when the budget runs out overruns it by at most its
+# own limit. The honest worst case: the budget, plus at most one such limit,
+# stays inside the unit's TimeoutStartSec=30min. That is the hard stop: systemd
+# then sends SIGTERM (the handler puts attributes back) and waits
+# TimeoutStopSec (default 90 s) before SIGKILL, so the unit ends within
+# 31.5 min. A sysfs write the kernel never returns from cannot be bounded from
+# userspace at all; only that SIGKILL ends it.
 #
 # Exit 0: already_mounted, mounted_no_reset, recovered_rung_A, recovered_rung_B.
 # Exit 1: everything else.
 #
 # Test seam: BDR_ROOT re-roots /sys, /dev, /proc and /var/lib (commands come
-# from PATH); with it, BDR_BUDGET_SECONDS may shorten the budget. It is IGNORED when running as uid 0 unless BDR_TEST_MODE=1 is
+# from PATH); with it, BDR_BUDGET_SECONDS and BDR_SMART_MIN_SECONDS may
+# replace the budget constants. It is IGNORED when running as uid 0 unless BDR_TEST_MODE=1 is
 # also set, so a privileged run can never be redirected by its environment
 # (pattern: scripts/office2/restic-backup.sh). Tests:
 # tests/system/backup_drive_recovery/.
@@ -79,7 +94,9 @@ OUTCOME_SECS=240     # one rung's outcome wait
 FAIL_HOLD_SECS=60    # a 0-byte idle disk must stay so this long to count as failed
 PORT_OFF_SECS=5
 BUDGET=1500          # whole run; TimeoutStartSec=30min leaves 300 s for cleanup
-RUNG_RESERVE=360     # outcome wait + failure hold + port cycle + mount/SMART
+RUNG_RESERVE=480     # rung B: port-off + outcome wait + mount + check + SMART (470 s)
+SMART_MIN=130        # skip SMART with less than this left
+SETTLE_HOLD_SECS=15  # iorequest_cnt must stay unchanged this long
 
 log() { printf '[backup-drive-recover] %s\n' "$*"; }
 
@@ -93,6 +110,9 @@ if [[ -n ${BDR_ROOT:-} ]]; then
 fi
 if [[ -n $ROOT && ${BDR_BUDGET_SECONDS:-} =~ ^[0-9]+$ ]]; then
   BUDGET=$BDR_BUDGET_SECONDS
+fi
+if [[ -n $ROOT && ${BDR_SMART_MIN_SECONDS:-} =~ ^[0-9]+$ ]]; then
+  SMART_MIN=$BDR_SMART_MIN_SECONDS
 fi
 SYS=$ROOT/sys
 DEV=$ROOT/dev
@@ -214,6 +234,7 @@ restore_attrs() {
 on_signal() { INTERRUPTED=1; log "received SIG$1; putting changed attributes back"; exit 143; }
 
 on_exit() {
+  local rc=$?
   trap '' TERM INT
   restore_attrs
   if [[ $INTERRUPTED == 1 && $OUTCOME == error ]]; then OUTCOME=interrupted; fi
@@ -222,6 +243,8 @@ on_exit() {
     log "outcome=restore_failed: a changed attribute could not be put back; see evidence"
   fi
   write_status
+  if [[ $RESTORE_FAILED == 1 ]]; then exit 1; fi
+  exit "$rc"
 }
 
 trap on_exit EXIT
@@ -373,27 +396,77 @@ derive_ports() {  # drive
   log "ports: ${PORT##*/} (peer ${PEER##*/}), derived from sysfs"
 }
 
-# Wait (bounded by QUIESCE_SECS and the budget) until exactly one drive is
-# present, it has at least one registered block device, and every one of them
-# is quiescent. No block device is "unknown", not idle. Sets DRIVE.
-quiesce_gate() {
-  local waited=0 blk ok any
+# SCSI hosts of USB device $1 (hostN), registered disk or not.
+drive_hosts() {
+  local h
+  for h in "$1"/*:*/host[0-9]*; do
+    [[ -d $h ]] && printf '%s\n' "${h##*/}"
+  done
+}
+
+# True when no SCSI host of drive $1 is in any state but running (error
+# recovery, cancel, deletion). A drive with no host at all passes.
+hosts_running() {
+  local h
+  while read -r h; do
+    [[ -n $h ]] || continue
+    [[ $(rd "$SYS/class/scsi_host/$h/state") == running ]] || return 1
+  done < <(drive_hosts "$1")
+  return 0
+}
+
+# Wait (bounded by QUIESCE_SECS and the budget) for positive evidence that
+# the drive is idle: exactly one drive, at least one registered block device,
+# each quiescent, and every iorequest_cnt unchanged for SETTLE_HOLD_SECS. No
+# block device is "unknown", not idle. Sets DRIVE.
+#
+# MODE B only: no block device for the WHOLE wait, with no SCSI host of the
+# drive in recovery, also passes (EMPTY_OK=1): nothing can be mounted from it
+# and the port cycle is the escalation. When the wait ends in that state in
+# any other mode, GATE_EMPTY_STABLE=1 tells the caller.
+quiesce_gate() {  # mode: A | B
+  local mode=$1 waited=0 blk ok any sig prev="" since=0 empty_all=1 cnt
+  EMPTY_OK=0
+  GATE_EMPTY_STABLE=0
   while :; do
     scan_drives
+    any=0
     if [[ ${#DRIVES[@]} -eq 1 ]]; then
-      ok=1 any=0
+      ok=1 sig=""
       while read -r blk; do
         [[ -n $blk ]] || continue
         any=1
         quiescent "$blk" || ok=0
+        cnt=$(rd "$SYS/block/$blk/device/iorequest_cnt")
+        [[ $cnt =~ ^(0x)?[0-9a-fA-F]+$ ]] || ok=0
+        sig+="$blk=$cnt "
       done < <(block_devs "${DRIVES[0]}")
       if [[ $any == 1 && $ok == 1 ]]; then
-        DRIVE=${DRIVES[0]}
-        return 0
+        if [[ $sig != "$prev" ]]; then
+          prev=$sig
+          since=$waited
+        elif (( waited - since >= SETTLE_HOLD_SECS )); then
+          DRIVE=${DRIVES[0]}
+          return 0
+        fi
+      else
+        prev=""
       fi
+    else
+      prev=""
     fi
-    [[ $waited == 0 ]] && log "waiting for a registered, idle disk (no I/O in flight, no error handling)"
+    [[ $any == 1 || ${#DRIVES[@]} -ne 1 ]] && empty_all=0
+    [[ $waited == 0 ]] && log "waiting for a registered, idle disk (no I/O in flight, no error handling, iorequest_cnt steady for ${SETTLE_HOLD_SECS} s)"
     if (( waited >= QUIESCE_SECS || $(remaining) <= 0 )); then
+      if [[ $empty_all == 1 && ${#DRIVES[@]} -eq 1 ]] && hosts_running "${DRIVES[0]}"; then
+        if [[ $mode == B ]]; then
+          log "no block device for ${waited} s and no SCSI host in recovery: nothing can be mounted; the port cycle may run"
+          DRIVE=${DRIVES[0]}
+          EMPTY_OK=1
+          return 0
+        fi
+        GATE_EMPTY_STABLE=1
+      fi
       log "no positive evidence of quiescence within ${waited} s"
       return 1
     fi
@@ -425,9 +498,11 @@ take_mount_path() {
 # Re-check everything that makes a disruptive write safe, immediately before
 # it: one drive, label (recovered -> mount path), nothing of it mounted
 # (fail closed if /proc/mounts cannot be read), still the 0-byte signature.
-# Sets DRIVE.
-pre_write_guards() {
-  local mounts blk name
+# Sets DRIVE. Mode "check" is the first look, before any wait. With no block
+# device: mode A returns 3 (back to the bounded wait); mode B returns 0 only
+# if the gate established EMPTY_OK and no SCSI host is in recovery, else 3.
+pre_write_guards() {  # mode: check | A | B
+  local mode=$1 mounts blk name
   scan_drives
   [[ ${#DRIVES[@]} -eq 0 ]] && finish drive_absent 1
   if [[ ${#DRIVES[@]} -gt 1 ]]; then
@@ -441,6 +516,13 @@ pre_write_guards() {
     finish mounts_unreadable 1
   fi
   mapfile -t BLKS < <(block_devs "$DRIVE")
+  if [[ ${#BLKS[@]} -eq 0 && $mode != check ]]; then
+    if [[ $mode == B && ${EMPTY_OK:-0} == 1 ]] && hosts_running "$DRIVE"; then
+      return 0
+    fi
+    log "no block device registered now; back to the bounded wait"
+    return 3
+  fi
   for blk in "${BLKS[@]}"; do
     mapfile -t names < <(printf '%s\n' "$blk"; partitions "$blk")
     for name in "${names[@]}"; do
@@ -456,6 +538,20 @@ pre_write_guards() {
       log "$blk reports capacity but no $LABEL label: not the 0-byte wedge, so no reset"
       finish not_wedged 1
     fi
+  done
+}
+
+# Bounded wait, then the guards, repeated while the guards find no block
+# device (each pass costs at least one poll and the gate stops at the budget,
+# so this ends). 0: safe to write now. 1: the gate gave up.
+prepare() {  # mode: A | B
+  local rc
+  while :; do
+    quiesce_gate "$1" || return 1
+    pre_write_guards "$1"
+    rc=$?
+    [[ $rc == 0 ]] && return 0
+    nap "$POLL"
   done
 }
 
@@ -500,10 +596,14 @@ recovered() {  # rung
     fi
   fi
   capture_evidence "after rung $1"
+  log "mounting with $(remaining) s of the ${BUDGET} s budget left"
   start_mount
   real_mounted || finish mount_failed 1
   [[ -n $drive ]] && blk=$(block_devs "$drive" | head -n 1)
-  if [[ -n $blk ]]; then
+  if [[ -n $blk ]] && (( $(remaining) < SMART_MIN )); then
+    SMART=skipped
+    log "SMART skipped: $(remaining) s of the budget left, ${SMART_MIN} s needed"
+  elif [[ -n $blk ]]; then
     log "+ smartctl -H -d sat /dev/$blk (diagnostic only)"
     line=$(timeout 120 smartctl -H -d sat "/dev/$blk" 2>&1 | grep -i 'overall-health' || true)
     SMART=${line##*: }
@@ -540,14 +640,15 @@ capture_evidence "before rung A"
 
 # --- 2. guards ----------------------------------------------------------------
 
-pre_write_guards
+pre_write_guards check
 derive_ports "$DRIVE" || finish port_mismatch 1
 
 # --- 3/4. rung A --------------------------------------------------------------
 
-quiesce_gate || finish quiesce_timeout 1
+# Before any reset, the 0-byte disk must be registered: the empty-device
+# exception applies only after our own usbreset.
+prepare A || finish quiesce_timeout 1
 budget_allows "rung A" || finish deadline 1
-pre_write_guards
 RUNG=A
 busnum=$(rd "$DRIVE/busnum")
 devnum=$(rd "$DRIVE/devnum")
@@ -564,26 +665,29 @@ fi
 nap "$POLL"
 label_present && recovered A
 # The reset re-probes the device. Wait for that to finish before the next
-# write; if it never shows an idle disk again, stop escalating.
-if ! quiesce_gate; then
+# write. If no disk comes back at all (and no SCSI host is in recovery), skip
+# the authorized write and escalate to the port cycle; otherwise stop.
+if prepare A; then
+  AUTH="$DRIVE/authorized"
+  disrupt 0 1 "$AUTH"
+  nap 1
+  undo "$AUTH"
+  outcome_wait && recovered A
+  capture_evidence "after rung A"
+elif [[ $GATE_EMPTY_STABLE == 1 ]]; then
+  capture_evidence "after rung A"
+  log "no block device came back after usbreset; skipping the authorized write"
+else
   capture_evidence "after rung A"
   finish quiesce_timeout 1
 fi
-pre_write_guards
-AUTH="$DRIVE/authorized"
-disrupt 0 1 "$AUTH"
-nap 1
-undo "$AUTH"
-outcome_wait && recovered A
-capture_evidence "after rung A"
 
 # --- 5. rung B ----------------------------------------------------------------
 
-quiesce_gate || finish quiesce_timeout 1
+capture_evidence "before rung B"
+prepare B || finish quiesce_timeout 1
 derive_ports "$DRIVE" || finish port_mismatch 1
 budget_allows "rung B" || finish deadline 1
-capture_evidence "before rung B"
-pre_write_guards
 RUNG=B
 log "rung B: port cycle ${PORT##*/} with USB2 peer ${PEER##*/}"
 disrupt 1 0 "$PEER/disable"

@@ -95,10 +95,13 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
     _link(root / "sys/bus/usb/devices" / f"{name}:1.0", dev / f"{name}:1.0")
     (root / f"dev/bus/usb/{bus:03d}").mkdir(parents=True, exist_ok=True)
     (root / f"dev/bus/usb/{bus:03d}/{devnum:03d}").write_text("")
+    # The SCSI host exists once uas binds, with or without a disk behind it.
+    (dev / f"{name}:1.0/host{host}").mkdir(parents=True, exist_ok=True)
+    _w(root / "sys/class/scsi_host" / f"host{host}" / "state", host_state)
     if blk:
         sdev = dev / f"{name}:1.0/host{host}/target{host}:0:0/{host}:0:0:0"
         _w(sdev / "state", state)
-        _w(root / "sys/class/scsi_host" / f"host{host}" / "state", host_state)
+        _w(sdev / "iorequest_cnt", "0x10")
         _w(sdev / "ioerr_cnt", "0x5")
         _w(sdev / "iotmo_cnt", "0x3")
         bdir = sdev / "block" / blk
