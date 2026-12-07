@@ -92,6 +92,11 @@ case ${FAKE_KILL_AT:-} in
   ports) [[ $d4 == 1 ]] && kill -TERM "$PPID" ;;
   ports_restore_fail) [[ $d4 == 1 ]] && { chmod 0444 "$P3/disable"; kill -TERM "$PPID"; } ;;
 esac
+# FAKE_VANISH_FROM_SLEEP=N: the disk is unregistered from the Nth sleep on,
+# whether or not usbreset ran.
+if [[ -n ${FAKE_VANISH_FROM_SLEEP:-} ]] && (( n >= FAKE_VANISH_FROM_SLEEP )); then
+  "$FAKE_PYTHON" "$FAKE_SYSFS" unregister "$R"
+fi
 if [[ -n ${FAKE_VANISH:-} ]] && grep -q '^usbreset ' "$FAKE_LOG"; then
   left=$(cat "$FAKE_STATE/vanish-left" 2>/dev/null || echo "$FAKE_VANISH")
   if (( left > 0 )); then

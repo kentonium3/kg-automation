@@ -418,6 +418,29 @@ def test_sdx_gone_after_usbreset_skips_authorized_and_escalates_to_rung_b(office
     assert [v for v, p in writes if p.endswith("/disable")] == ["1", "1", "0", "0"]
 
 
+def test_sdx_gone_without_this_runs_usbreset_refuses(office2: FakeEnv) -> None:
+    """devnum unreadable: usbreset is skipped. The empty-device exception
+    needs this run's own usbreset, so the port cycle must not run."""
+    (office2.root / "sys/devices/pci0000:00/0000:00:14.0/usb4/4-3/devnum").write_text("xx")
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_VANISH_FROM_SLEEP="4")
+    assert res.returncode == 1, res.stdout
+    st = status(office2)
+    assert st["outcome"] == "quiesce_timeout"
+    assert any("usbreset was not performed" in e for e in st["evidence"]), res.stdout
+    assert office2.calls_to("usbreset") == []
+    assert _writes(res.stdout) == []
+
+
+def test_sdx_gone_after_failed_usbreset_refuses(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_VANISH="100000",
+                      FAKE_USBRESET_RC="1")
+    assert res.returncode == 1, res.stdout
+    st = status(office2)
+    assert st["outcome"] == "quiesce_timeout"
+    assert any("usbreset was not performed" in e for e in st["evidence"])
+    assert _writes(res.stdout) == []
+
+
 def test_sdx_gone_with_host_in_recovery_refuses(office2: FakeEnv) -> None:
     res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_VANISH="100000",
                       FAKE_HOST_RECOVERY_AFTER_RESET="1")

@@ -30,7 +30,8 @@
 #      immediately before EVERY disruptive write: a drive that recovered
 #      meanwhile takes the normal mount path; one whose sdX vanished goes back
 #      to the bounded wait.
-#      One exception, for rung B only: if after our usbreset no block device
+#      One exception, for rung B only: if after this run's usbreset (which
+#      must have run and returned 0) no block device
 #      exists for the whole wait and no SCSI host of the drive is anything but
 #      running, nothing can be mounted from it, so the authorized write is
 #      skipped and the port cycle (rung B) runs.
@@ -650,6 +651,7 @@ derive_ports "$DRIVE" || finish port_mismatch 1
 prepare A || finish quiesce_timeout 1
 budget_allows "rung A" || finish deadline 1
 RUNG=A
+USBRESET_OK=0   # set only when this run's usbreset ran and returned 0
 busnum=$(rd "$DRIVE/busnum")
 devnum=$(rd "$DRIVE/devnum")
 if [[ $busnum =~ ^[0-9]+$ && $devnum =~ ^[0-9]+$ ]]; then
@@ -658,7 +660,11 @@ if [[ $busnum =~ ^[0-9]+$ && $devnum =~ ^[0-9]+$ ]]; then
   # /dev path would be taken as a product name and match nothing.
   node=$(printf '%03d/%03d' "$((10#$busnum))" "$((10#$devnum))")
   log "rung A: + usbreset $node (USBDEVFS_RESET on /dev/bus/usb/$node)"
-  timeout 60 usbreset "$node" || log "WARNING: usbreset exited $? (124: timed out)"
+  if timeout 60 usbreset "$node"; then
+    USBRESET_OK=1
+  else
+    log "WARNING: usbreset exited $? (124: timed out)"
+  fi
 else
   log "rung A: busnum/devnum unreadable ('$busnum'/'$devnum'); skipping usbreset"
 fi
@@ -674,9 +680,15 @@ if prepare A; then
   undo "$AUTH"
   outcome_wait && recovered A
   capture_evidence "after rung A"
-elif [[ $GATE_EMPTY_STABLE == 1 ]]; then
+elif [[ $GATE_EMPTY_STABLE == 1 && $USBRESET_OK == 1 ]]; then
   capture_evidence "after rung A"
   log "no block device came back after usbreset; skipping the authorized write"
+elif [[ $GATE_EMPTY_STABLE == 1 ]]; then
+  # The empty-device exception rests on this run's own reset having
+  # deregistered the disk. Without it, an empty device is unexplained.
+  capture_evidence "after rung A"
+  add_evidence "usbreset was not performed (skipped or failed) in this run, so no block device is not explained by it; no port cycle"
+  finish quiesce_timeout 1
 else
   capture_evidence "after rung A"
   finish quiesce_timeout 1
