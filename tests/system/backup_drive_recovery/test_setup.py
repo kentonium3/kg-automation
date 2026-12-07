@@ -121,7 +121,9 @@ def test_rerun_is_a_no_op(setup_host: FakeEnv) -> None:
     setup_host.reset_log()
     res = setup_host.run(setup_host.script)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert setup_mutations(setup_host) == []
+    # daemon-reload always runs (harmless, and picks up any unit drift).
+    assert setup_mutations(setup_host) == [["systemctl", "daemon-reload"]]
+    assert "reset the office2 security baselines" not in res.stdout
     assert _r(setup_host, FSTAB).read_bytes() == fstab_before
     assert ["cat", "mnt-backups.automount"] in setup_host.calls_to("systemctl")
 
@@ -268,7 +270,10 @@ def test_uninstall_dry_run_changes_nothing(setup_host: FakeEnv) -> None:
 def test_uninstall_on_a_clean_host_changes_nothing_but_reloads(setup_host: FakeEnv) -> None:
     res = setup_host.run(setup_host.script, "--uninstall")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert setup_mutations(setup_host) == [["systemctl", "daemon-reload"]]
+    assert setup_mutations(setup_host) == [
+        ["systemctl", "stop", "backup-drive-recover.service"],
+        ["systemctl", "daemon-reload"],
+    ]
 
 
 def test_uninstall_stops_a_running_service_before_removing_it(setup_host: FakeEnv) -> None:
@@ -290,7 +295,8 @@ def test_uninstall_refuses_when_the_service_will_not_stop(setup_host: FakeEnv) -
     setup_host.reset_log()
     res = setup_host.run(setup_host.script, "--uninstall", FAKE_SERVICE_STUCK="1")
     assert res.returncode != 0
-    assert "still active" in res.stderr
+    assert "still activating" in res.stderr
+    assert "nothing was removed" in res.stderr
     assert not any(c[0] == "rm" for c in setup_mutations(setup_host))
     assert _installed(setup_host)
 
@@ -337,10 +343,20 @@ def _other_group() -> str | None:
     return None
 
 
-def test_private_group_writable_checkout_is_accepted(setup_host: FakeEnv) -> None:
-    timer = setup_host.script.parent / TIMER_UNIT.name
+def _private_group_writable(fe: FakeEnv) -> int:
+    """Make a source file and its directory writable by the owner's group,
+    if that group is the owner's private group; return its gid."""
+    timer = fe.script.parent / TIMER_UNIT.name
+    st = timer.stat()
+    if grp.getgrgid(st.st_gid).gr_name != pwd.getpwuid(st.st_uid).pw_name:
+        pytest.skip("the test user's primary group is not a private group")
     timer.chmod(0o664)
     timer.parent.chmod(0o775)
+    return st.st_gid
+
+
+def test_private_group_writable_checkout_is_accepted(setup_host: FakeEnv) -> None:
+    _private_group_writable(setup_host)
     res = setup_host.run(setup_host.script)
     assert res.returncode == 0, res.stdout + res.stderr
 
@@ -403,3 +419,56 @@ def test_embedded_pre_hash_is_the_pre_change_restic_script() -> None:
     except (subprocess.CalledProcessError, FileNotFoundError):
         pytest.skip(f"{PRE_CHANGE_COMMIT} not in local history")
     assert f"PRE_1181_BACKUP_SHA256={sha256(old)}" in SETUP_SCRIPT.read_text()
+
+
+def test_private_group_with_members_is_refused(setup_host: FakeEnv) -> None:
+    _private_group_writable(setup_host)
+    res = setup_host.run(setup_host.script, FAKE_GROUP_MEMBERS="intruder")
+    assert res.returncode != 0
+    assert "has other members" in res.stderr
+    assert setup_mutations(setup_host) == []
+
+
+def test_private_group_as_another_accounts_primary_group_is_refused(setup_host: FakeEnv) -> None:
+    gid = _private_group_writable(setup_host)
+    res = setup_host.run(setup_host.script,
+                         FAKE_PASSWD_EXTRA=f"intruder:x:2001:{gid}::/home/intruder:/bin/bash")
+    assert res.returncode != 0
+    assert "primary group of intruder" in res.stderr
+    assert setup_mutations(setup_host) == []
+
+
+def test_named_acl_entry_is_refused(setup_host: FakeEnv) -> None:
+    timer = setup_host.script.parent / TIMER_UNIT.name
+    fake = setup_host.tmp / "fakebin" / "getfacl"
+    fake.write_text(
+        "#!/bin/bash\n"
+        f'for a in "$@"; do [[ $a == "{timer}" ]] && {{ echo "user::rw-"; echo "user:intruder:rw-"; '
+        'echo "group::r--"; echo "mask::rw-"; echo "other::r--"; }; done\nexit 0\n')
+    fake.chmod(0o755)
+    res = setup_host.run(setup_host.script)
+    assert res.returncode != 0
+    assert "ACL" in res.stderr
+    assert setup_mutations(setup_host) == []
+
+
+def test_trivial_acls_are_accepted(setup_host: FakeEnv) -> None:
+    fake = setup_host.tmp / "fakebin" / "getfacl"
+    fake.write_text("#!/bin/bash\nexit 0\n")  # --skip-base: nothing to show
+    fake.chmod(0o755)
+    res = setup_host.run(setup_host.script)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "mode bits only" not in res.stdout
+
+
+def test_without_getfacl_says_mode_bits_only(setup_host: FakeEnv) -> None:
+    res = setup_host.run(setup_host.script)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "mode bits only" in res.stdout
+
+
+def test_install_always_reloads(setup_host: FakeEnv) -> None:
+    assert setup_host.run(setup_host.script).returncode == 0
+    setup_host.reset_log()
+    assert setup_host.run(setup_host.script).returncode == 0
+    assert ["daemon-reload"] in setup_host.calls_to("systemctl")

@@ -21,7 +21,7 @@
 #     otherwise the line is put back.
 #     The automount is NOT activated over the live mount; it applies from the
 #     next boot;
-#   - daemon-reload, a check that mnt-backups.automount was generated, then
+#   - daemon-reload (always), a check that mnt-backups.automount was generated, then
 #     `enable --now` the timer (enable alone would leave tonight's 03:45 run
 #     unarmed). On a host up for more than 5 minutes the OnStartupSec trigger
 #     has already passed, so the service runs at once: with the drive mounted
@@ -29,8 +29,9 @@
 # It ends by printing the manual security-baseline reset: a new enabled system
 # unit drifts enabled-services.txt, and this install is out-of-band.
 #
-# --uninstall: disables the timer, stops a running recovery service and waits
-# (bounded) for it to end, removes the units and the runtime script, puts the
+# --uninstall: disables the timer, always stops the recovery service (a
+# running oneshot is `activating`) and waits up to 60 s for it to be inactive
+# or failed, refusing otherwise, removes the units and the runtime script, puts the
 # fstab line back (byte-exact check) and always runs daemon-reload. backup.sh
 # is LEFT AS IT IS: its real-mount check is correct with or without the
 # automount (backup.sh.pre-1181 is kept). An automount already active stays so
@@ -40,7 +41,9 @@
 # the checkout is trusted (every source file, the script itself, and every
 # directory up to /, owned by root or the sudo user, not world-writable unless
 # a root-owned sticky directory, not group-writable unless the group is the
-# owner's private group, source files not symlinks); the fstab line; the live
+# owner's private group with no other members and no other account's primary
+# group, no ACL naming another user or group when getfacl exists, source files
+# not symlinks); the fstab line; the live
 # backup.sh hash. Every change prints itself first and guards on current
 # state, so a re-run changes nothing. --dry-run prints the steps and changes
 # nothing.
@@ -156,25 +159,58 @@ install_keeping_mode() {
   run install -o "$o" -g "$g" -m "$m" "$src" "$dest"
 }
 
+# True if GROUP (gid GID) is OWNER's private group: same name, no listed
+# members, and no other account has it as its primary group.
+private_group() {  # owner group gid
+  local entry members others
+  [[ $2 == "$1" ]] || return 1
+  entry=$(getent group "$2" 2>/dev/null) || { PRIVATE_WHY="getent cannot look up group $2"; return 1; }
+  members=${entry##*:}
+  if [[ -n $members ]]; then PRIVATE_WHY="group $2 has other members ($members)"; return 1; fi
+  others=$(getent passwd 2>/dev/null | awk -F: -v g="$3" -v o="$1" '$4 == g && $1 != o { printf "%s ", $1 }')
+  if [[ -n $others ]]; then PRIVATE_WHY="group $2 is also the primary group of ${others% }"; return 1; fi
+  return 0
+}
+
+ACL_NOTE_DONE=0
+# Refuse PATH if an ACL grants a named user or group access. Without getfacl
+# only the mode bits can be checked; say so once.
+check_acl() {
+  local out
+  if ! command -v getfacl >/dev/null 2>&1; then
+    if [[ $ACL_NOTE_DONE == 0 ]]; then
+      say "getfacl not found (package acl): checking mode bits only, not ACLs"
+      ACL_NOTE_DONE=1
+    fi
+    return 0
+  fi
+  out=$(getfacl -c -p --skip-base -- "$1" 2>/dev/null) || die "getfacl failed on $1"
+  if grep -Eq '^(default:)?(user|group):[^:]+:' <<<"$out"; then
+    die "$1 has an ACL granting a named user or group access; refusing to install from it"
+  fi
+}
+
 # PATH must be safe for root to install from: owned by root or the sudo user;
 # not world-writable (except a root-owned sticky directory such as /tmp, whose
 # entries others cannot replace); not group-writable unless the group is the
-# owner's private group (group name == owner name).
+# owner's private group (see private_group); no ACL naming another user or
+# group.
 check_trusted() {
-  local path=$1 owner group mode trusted=${SUDO_USER:-root}
-  read -r owner group mode < <(stat -c '%U %G %a' -- "$path") || die "cannot stat $path"
+  local path=$1 owner group gid mode trusted=${SUDO_USER:-root}
+  read -r owner group gid mode < <(stat -c '%U %G %g %a' -- "$path") || die "cannot stat $path"
   [[ $owner == root || $owner == "$trusted" ]] \
     || die "$path is owned by $owner, not root or $trusted; install from a checkout only you can write (a fresh clone at the reviewed commit)"
   if (( (8#$mode & 8#002) != 0 )); then
     [[ -d $path && $owner == root && $(( 8#$mode & 8#1000 )) -ne 0 ]] \
       || die "$path is world-writable; refusing to install from it"
   fi
-  if (( (8#$mode & 8#020) != 0 )) && [[ $group != "$owner" ]]; then
-    if [[ -d $path && $owner == root && $(( 8#$mode & 8#1000 )) -ne 0 ]]; then
-      return 0   # root-owned sticky directory: entries cannot be replaced by others
-    fi
-    die "$path is group-writable by group $group (not $owner's private group); refusing to install from it"
+  if (( (8#$mode & 8#020) != 0 )) \
+      && ! [[ -d $path && $owner == root && $(( 8#$mode & 8#1000 )) -ne 0 ]]; then
+    PRIVATE_WHY="it is not $owner's private group"
+    private_group "$owner" "$group" "$gid" \
+      || die "$path is group-writable by group $group, and $PRIVATE_WHY; refusing to install from it"
   fi
+  check_acl "$path"
 }
 
 check_checkout() {
@@ -319,12 +355,10 @@ if [[ $UNINSTALL == 0 ]]; then
   fi
 
   # --- 8. systemd ------------------------------------------------------------------
-  say "step 8: daemon-reload, check mnt-backups.automount"
-  if [[ $CHANGED == 1 ]]; then
-    run systemctl daemon-reload
-  else
-    say "nothing changed; no reload needed"
-  fi
+  say "step 8: daemon-reload (always), check mnt-backups.automount"
+  changed_before_reload=$CHANGED
+  run systemctl daemon-reload
+  CHANGED=$changed_before_reload
   if [[ $DRY_RUN == 1 ]]; then
     say "DRY-RUN: would check: systemctl cat mnt-backups.automount"
   else
@@ -370,21 +404,22 @@ if [[ -f $UNIT_DIR/$TIMER ]]; then
 else
   say "timer not installed"
 fi
-if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
-  # A stop sends SIGTERM; the script puts back any USB attribute it changed
-  # before it exits.
-  run systemctl stop "$SERVICE"
-  if [[ $DRY_RUN == 0 ]]; then
-    for _ in $(seq 1 60); do
-      systemctl is-active --quiet "$SERVICE" 2>/dev/null || break
-      sleep 1
-    done
-    if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
-      die "$SERVICE is still active after 60 s; nothing was removed. Check: journalctl -u $SERVICE"
-    fi
+# Always stop: a running Type=oneshot service is `activating`, which
+# is-active does not count as active. The stop sends SIGTERM; the script puts
+# back any USB attribute it changed before it exits. A unit that is not
+# loaded makes stop fail, which is fine.
+run systemctl stop "$SERVICE" || say "stop returned non-zero (the unit may not be loaded)"
+if [[ $DRY_RUN == 0 ]]; then
+  state=""
+  for _ in $(seq 1 60); do
+    state=$(systemctl is-active "$SERVICE" 2>/dev/null || true)
+    [[ $state == inactive || $state == failed ]] && break
+    sleep 1
+  done
+  if [[ $state != inactive && $state != failed ]]; then
+    die "$SERVICE is still ${state:-in an unknown state} after 60 s; nothing was removed. Check: journalctl -u $SERVICE"
   fi
-else
-  say "$SERVICE not running"
+  say "$SERVICE is $state"
 fi
 
 say "step 4: remove units and the runtime script"

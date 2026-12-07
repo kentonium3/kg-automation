@@ -74,6 +74,19 @@ if [[ -f $AUTH && $(cat "$AUTH") == 0 ]]; then
   touch "$FAKE_STATE/auth-cycled"
   [[ -L $R/sys/block/sdc ]] || touch "$FAKE_STATE/violation-auth-while-unregistered"
 fi
+# FAKE_PEER_STUCK=1: the peer's disable attribute becomes unwritable while
+# the ports are off (restoring it fails, but the drive still comes back).
+[[ ${FAKE_PEER_STUCK:-} == 1 && $d4 == 1 ]] && chmod 0444 "$P3/disable"
+# FAKE_IOREQ_TICK=1: the disk keeps completing commands (iorequest_cnt moves).
+if [[ ${FAKE_IOREQ_TICK:-} == 1 ]]; then
+  for f in "$R"/sys/devices/pci0000:00/0000:00:14.0/usb4/4-3/*/host*/target*/*/iorequest_cnt; do
+    [[ -f $f ]] && printf '0x%x\n' $(( $(cat "$f") + 1 )) > "$f"
+  done
+fi
+# FAKE_HOST_RECOVERY_AFTER_RESET=1: after usbreset the SCSI host is in error recovery.
+if [[ ${FAKE_HOST_RECOVERY_AFTER_RESET:-} == 1 ]] && grep -q '^usbreset ' "$FAKE_LOG"; then
+  for f in "$R"/sys/class/scsi_host/host*/state; do echo recovery > "$f"; done
+fi
 case ${FAKE_KILL_AT:-} in
   auth) [[ -f $AUTH && $(cat "$AUTH") == 0 ]] && kill -TERM "$PPID" ;;
   ports) [[ $d4 == 1 ]] && kill -TERM "$PPID" ;;
@@ -258,6 +271,16 @@ exit 0
     "mv": r"""exec /bin/mv "$@" """,
     "rm": r"""exec /bin/rm "$@" """,
     "sleep": r"""exit 0""",
+    # getent group NAME -> no members unless FAKE_GROUP_MEMBERS; getent passwd
+    # -> only the accounts in FAKE_PASSWD_EXTRA (the owner is never listed, and
+    # the script skips the owner anyway).
+    "getent": r"""
+case $1 in
+  group) echo "$2:x:4242:${FAKE_GROUP_MEMBERS:-}"; exit 0;;
+  passwd) [[ -n ${FAKE_PASSWD_EXTRA:-} ]] && printf '%s\n' "$FAKE_PASSWD_EXTRA"; exit 0;;
+esac
+exit 2
+""",
     "usbreset": r"""exit 0""",
     "smartctl": r"""exit 0""",
     "lsusb": r"""exit 0""",
@@ -280,8 +303,9 @@ if [[ " $* " == *" --verify "* ]]; then
 fi
 exit 1
 """,
-    # FAKE_STATE/service-active: the recovery service is running. A stop ends
-    # it unless FAKE_SERVICE_STUCK=1.
+    # FAKE_STATE/service-active: the recovery service is running. It is
+    # Type=oneshot, so while ExecStart runs systemd reports it `activating`
+    # (is-active exits non-zero). A stop ends it unless FAKE_SERVICE_STUCK=1.
     "systemctl": r"""
 case $1 in
   cat)
@@ -294,7 +318,13 @@ case $1 in
   daemon-reload) touch "$FAKE_STATE/reloaded"; exit 0;;
   is-enabled) [[ -f $FAKE_STATE/timer-enabled ]]; exit;;
   is-active)
-    for a in "$@"; do [[ $a == backup-drive-recover.service ]] && { [[ -f $FAKE_STATE/service-active ]]; exit; }; done
+    q=0; for a in "$@"; do [[ $a == --quiet || $a == -q ]] && q=1; done
+    for a in "$@"; do
+      if [[ $a == backup-drive-recover.service ]]; then
+        if [[ -f $FAKE_STATE/service-active ]]; then [[ $q == 1 ]] || echo activating; exit 3; fi
+        [[ $q == 1 ]] || echo inactive; exit 3
+      fi
+    done
     [[ -f $FAKE_STATE/timer-enabled ]]; exit;;
   enable) touch "$FAKE_STATE/timer-enabled"; exit 0;;
   disable) /bin/rm -f "$FAKE_STATE/timer-enabled"; exit 0;;
