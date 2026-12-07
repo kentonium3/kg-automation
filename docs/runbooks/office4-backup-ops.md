@@ -8,8 +8,8 @@ owners: [kent]
 audience: agents_and_humans
 created: 2026-12-02
 last_validated: '2026-12-02'
-last_updated: '2026-12-02'
-updated_by: 'office4-scheduled-backup-01M8WD9P (#913)'
+last_updated: '2026-12-07'
+updated_by: '#1181 (real-mount check for /mnt/backups) + office4-scheduled-backup-01M8WD9P (#913)'
 tags: [913, 919, 917]
 ---
 
@@ -179,8 +179,9 @@ sudo bash setup-office4-backup-account.sh "<pubkey line>"
 
 `<pubkey line>` is the whole `ssh-ed25519 AAAA… office4-backup` line from
 step 2, in double quotes as one argument. The script refuses anything other
-than a single `ssh-ed25519` line, and refuses to run unless `/mnt/backups` is a
-mountpoint. Each step prints itself and checks current state first, so a re-run
+than a single `ssh-ed25519` line, and refuses to run unless the ext4 backup
+drive is really mounted at `/mnt/backups` (an automount trigger alone does not
+count, #1181). Each step prints itself and checks current state first, so a re-run
 is safe. It:
 
 - creates the system account `office4-backup` (`nologin`, home
@@ -482,7 +483,7 @@ health on its own.
 | `failure_reason` | Plain meaning | What to do |
 |---|---|---|
 | `password_unreadable` | the restic password file could not be read | `ls -l /etc/restic/office4-password` should show `root:kgale 0640`. |
-| `repo_unreachable` | office2's backup account or repository could not be reached | `sftp office2-backup` from office4. Check the LAN, office2's sshd, the key, and that `/mnt/backups` is mounted on office2. A run that starts before the network is up hits this and is retried after 15 minutes. |
+| `repo_unreachable` | office2's backup account or repository could not be reached | `sftp office2-backup` from office4. Check the LAN, office2's sshd, the key, and that the backup drive is really mounted on office2: `ssh office2-claude 'stat /mnt/backups/. >/dev/null; findmnt -n -t ext4 --mountpoint /mnt/backups'` must print a line (an automount trigger alone shows nothing here; #1181). If it is empty, see [restic-backup-ops § Backup drive missing](<./restic-backup-ops.md#backup-drive-missing-mntbackups-not-mounted>). A run that starts before the network is up hits this and is retried after 15 minutes. |
 | `repo_inaccessible` | the repository was reached but would not open | Wrong password, or a missing or damaged repository. Check `/mnt/backups/office4/repo` on office2, and that the password matches 1Password. |
 | `backup_failed` | `restic backup` failed, or exited 0 or 3 without naming a snapshot | Read the journal for restic's error. |
 | `backup_incomplete` | some files could not be read; the snapshot is incomplete (restic exit 3). The record's `unreadable_count` gives how many. | Run the backup by hand (`systemctl --user start office4-backup.service`), then read restic's `error` lines in `journalctl --user -u office4-backup.service -n 100`. Each names a path. Fix its permissions, or add it to `excludes.txt` if it should not be backed up. |

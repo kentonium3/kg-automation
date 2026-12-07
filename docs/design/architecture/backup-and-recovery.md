@@ -32,6 +32,30 @@ grant (`claude ALL=(root) NOPASSWD: /data/services/backup/scripts/backup.sh`):
    manifest stays queued). This closes the gap where a Tier-2 deploy >24h after
    the last backup could land without a fresh safety net.
 
+### The backup drive at boot (#1181)
+
+The repository lives on a USB drive (WD easystore 2625, USB `1058:2625`) on the
+SuperSpeed port `usb4-port3` of office2's xHCI. After some boots it attaches at
+**0 bytes**: its USB-SATA bridge answers TEST UNIT READY with
+`HARDWARE ERROR 44h/81h`, the kernel never sends START STOP UNIT, READ CAPACITY
+times out, and `sdX` appears empty. Nothing is mounted and every backup fails
+with `backup_mount_missing` until someone replugs the drive. A replug works
+because removing VBUS resets the bridge. office2's xHCI has **no port power
+control**, so no software path on this machine can cut VBUS.
+
+| Layer | What it does |
+|-------|--------------|
+| fstab | `LABEL=backups /mnt/backups ext4 defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s 0 2`. Boot never waits for the drive; the first access mounts it; an access while it is absent fails after 10 s. |
+| Mount check | `backup.sh` touches `/mnt/backups`, then requires `findmnt -n -t ext4 --mountpoint /mnt/backups`. Under automount an autofs trigger is always there, and `mountpoint -q` would pass on it. |
+| Mitigation | `backup-drive-recover.timer` (system unit), 5 min after systemd starts and at 03:45 daily, runs `/usr/local/sbin/backup-drive-recover`. When the drive is not mounted and shows the 0-byte signature, it tries software resets: rung A `usbreset` plus `authorized` 0→1; rung B a disable/enable of the SuperSpeed port and its USB2 peer. Guards: exactly one matching device, nothing of it mounted, ports derived from sysfs, no I/O in flight. It never uses the USB `remove` attribute, an xHCI unbind, or a hub reset. |
+| Status | `/var/lib/backup-drive-recover/last.json` (world-readable, rewritten every run): `outcome`, `rung`, `usb2_fallback`, the before/after `evidence`, `smart_health`, `boot_id`. Not yet probed by the canary (follow-up). |
+| Structural fix | A powered USB3 hub with per-port power switching (uhubctl), so VBUS itself can be cycled. Tracked as a follow-up. |
+
+**The recovery job is a mitigation, not the fix.** Whether its rungs cure the
+wedge is unproven until the next real recurrence; when they do not, the outcome
+is `needs_physical_replug`. Operations: [restic-backup-ops § Backup drive
+missing](<../../runbooks/restic-backup-ops.md#backup-drive-missing-mntbackups-not-mounted>).
+
 ### Backup Sources
 
 | Path | Contents |

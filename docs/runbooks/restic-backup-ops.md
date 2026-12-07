@@ -6,8 +6,8 @@ status: approved
 level: 2
 owners: [kent]
 audience: agents_and_humans
-last_validated: '2026-10-15'
-updated_by: 'backup-failure-cause-in-alert-01M502K3 (#1067) + canary-deadman-backup-coverage-01M4XVY3 (#1063) + pointer-key-ledger-01M189P6 (#934) + #511'
+last_validated: '2026-12-07'
+updated_by: '#1181 (backup drive boot recovery; real-mount check) + backup-failure-cause-in-alert-01M502K3 (#1067) + canary-deadman-backup-coverage-01M4XVY3 (#1063) + pointer-key-ledger-01M189P6 (#934) + #511'
 ---
 
 # Restic Backup Operations
@@ -16,12 +16,12 @@ The nightly backup for office2. Runs as a plain cron job under the `claude`
 user with `NOPASSWD sudo` for one specific script — there is no systemd
 unit or timer, so `systemctl status` will not find it.
 
-> **Current state (2026-10-15).** The deployed `backup.sh` matches the repo
-> producer (`schema_version: 2`, fifteen keys including `failure_reason`).
-> Kent installed the #1067 version at 17:07Z from commit `ca5451e2`, and
-> `backup-script-drift` reported `match` at 17:08:53Z. The earlier #934 install
-> (ten keys to fourteen) was also done before that. No operator action is
-> pending.
+> **Current state (2026-12-07).** #1181 changed the repo `backup.sh`'s mount
+> check to require a real ext4 mount (needed once `/mnt/backups` becomes an
+> automount). Until Kent runs the #1181 setup script, which installs it,
+> `backup-script-drift` reports `drift`; that is expected. Before this, the
+> deployed copy matched the #1067 producer (`schema_version: 2`, fifteen keys
+> including `failure_reason`), installed 2026-10-15 at 17:07Z from `ca5451e2`.
 
 ## Where things live
 
@@ -254,39 +254,81 @@ ssh office2-kgale 'sudo RESTIC_REPOSITORY=/mnt/backups/restic-repo \
 
 **Symptom:** the backup log shows `ERROR: /mnt/backups not mounted. Backup
 drive missing?` and the pointer has `restic_exit_code: 127` with a null
-`snapshot_timestamp_utc` (and, once the #1067 script is installed,
-`failure_reason: "backup_mount_missing"`; the alert then says "backup drive
-/mnt/backups is not mounted"). Seen for 17 days after the 2026-09-27 reboot (#1064).
+`snapshot_timestamp_utc` and `failure_reason: "backup_mount_missing"`; the
+alert says "backup drive /mnt/backups is not mounted". Seen for 17 days after
+the 2026-09-27 reboot (#1064), and again after a reboot investigated in #1181.
 
-`/etc/fstab` mounts the drive with `nofail`, so a missing drive never stops
-the boot and nothing fails loudly. Work through these in order:
+**How it is mounted now (#1181).** The fstab line is
+`LABEL=backups /mnt/backups ext4 defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s 0 2`.
+An autofs trigger sits on `/mnt/backups` whether or not the drive is there, so
+`mountpoint /mnt/backups` says yes even when the drive is absent. The test that
+counts is a **real ext4 mount**:
 
-1. **Find the drive by model, not by `sdX`.** The kernel name drifts, and the
+```bash
+ssh office2-claude 'stat /mnt/backups/. >/dev/null; findmnt -n -t ext4 --mountpoint /mnt/backups'
+```
+
+Empty output means the drive is not mounted. `backup.sh` makes the same check.
+
+**What usually happened.** After some boots the drive attaches at **0 bytes**:
+its USB-SATA bridge wedges (TEST UNIT READY returns `HARDWARE ERROR 44h/81h`),
+the kernel never spins the disk up, and `sdX` appears empty. Only removing
+power resets the bridge, and office2's xHCI cannot switch port power. The
+**`backup-drive-recover`** job (system timer: 5 min after systemd starts, and
+03:45 daily) tries software resets first. It is a best-effort mitigation: its
+rungs may not cure the wedge.
+
+Work through these in order:
+
+1. **Read the recovery job's verdict.** It is world-readable:
+   ```bash
+   ssh office2-claude 'jq . /var/lib/backup-drive-recover/last.json'
+   ssh office2-claude 'journalctl -u backup-drive-recover.service -b --no-pager | tail -60'
+   ```
+   `boot_id` tells you whether the record is from this boot
+   (`cat /proc/sys/kernel/random/boot_id`).
+
+   | `outcome` | Meaning | Next |
+   |---|---|---|
+   | `already_mounted`, `mounted_no_reset` | the drive was (or got) mounted without a reset | Nothing; if a backup failed earlier, [trigger one](#trigger-a-backup-manually). |
+   | `recovered_rung_A`, `recovered_rung_B` | a software reset brought it back and it is mounted. `usb2_fallback: true` means it came back at 480M | Do step 4 (health), then trigger a backup. On a USB2 fallback, replug it into the SuperSpeed port when convenient. |
+   | `needs_physical_replug` | both rungs failed | Step 3. The `evidence` array shows size, SCSI state and error counters before and after each rung; keep it for #1181. |
+   | `drive_absent` | no USB `1058:2625` device at all | Cable or power; step 3. |
+   | `mount_failed` | the label is present but mounting failed | A filesystem problem, which a reset cannot fix: step 4, starting with fsck. |
+   | `in_use`, `not_wedged`, `ambiguous`, `port_mismatch`, `quiesce_timeout` | a guard stopped it before any reset (`not_wedged`: it reports capacity, but has no `backups` label) | Read the journal lines before the outcome, then go to step 2. |
+   | `error` | the job stopped unexpectedly (for example it hit its 20 min timeout) | Journal, then step 2. |
+
+   To run it again by hand (as `office2-kgale`):
+   `sudo systemctl start backup-drive-recover.service`. It does nothing when
+   the drive is mounted.
+2. **Find the drive by model, not by `sdX`.** The kernel name drifts, and the
    internal card reader's empty slots also appear as 0-byte `sdX` devices.
    ```bash
    ssh office2-claude 'lsblk -d -o NAME,SIZE,TRAN,MODEL | grep -i -E "easystore|WD10SDRW"'
    ```
-   A real size (931.5G) means the drive is fine and only needs mounting (step 4).
-   **0B** means the USB adapter answers but the disk behind it doesn't. In
-   sysfs, `ioerr_cnt` ≈ `iodone_cnt` confirms every I/O is failing.
-2. **0B → check the port.** The drive is bus-powered. It must be on a **USB 3**
-   port (`lsusb -t` shows `5000M` for it). On a USB 2.0 port (`480M`, 500 mA)
-   it may fail to spin up after a power cycle. Unplugging is safe while it is
-   unmounted. Move it to a rear USB 3 port with no hub. Messages like
-   `failed to bind enclosure -19` and `Failed to get diagnostic page 0x1` on the
-   console are harmless WD enclosure noise.
-3. **Before trusting it, check health** (as `office2-kgale`):
+   A real size (931.5G) means the drive is fine and only needs mounting (step 5).
+   **0B** is the wedge. In sysfs, `ioerr_cnt` ≈ `iodone_cnt` confirms every I/O
+   is failing.
+3. **Physical replug (the manual fallback).** Unplugging is safe while it is
+   unmounted. It belongs on the rear SuperSpeed port (`lsusb -t` shows `5000M`;
+   it was on bus 4 port 3). Messages like `failed to bind enclosure -19` and
+   `Failed to get diagnostic page 0x1` on the console are harmless WD enclosure
+   noise. The lasting fix is a powered USB3 hub with per-port power switching,
+   so software can cycle VBUS (follow-up to #1181).
+4. **Before trusting it after a replug or a recovery, check health** (as
+   `office2-kgale`):
    ```bash
    sudo smartctl -a -d sat /dev/sdX
    sudo fsck.ext4 -n /dev/sdX1
    ```
    Require SMART PASSED with 0 reallocated, pending and uncorrectable sectors
-   and a spin-retry count of 0, plus a clean fsck. If it still shows 0B on
-   another machine, the drive or its adapter has failed: start a fresh
-   repository on a replacement rather than waiting.
-4. **Mount, back up, verify** (as `office2-kgale`):
+   and a spin-retry count of 0, plus a clean fsck. `smart_health` in
+   `last.json` is only `smartctl -H`; it does not replace this. If it still
+   shows 0B on another machine, the drive or its adapter has failed: start a
+   fresh repository on a replacement rather than waiting.
+5. **Mount, back up, verify** (as `office2-kgale`):
    ```bash
-   sudo mount /mnt/backups
+   sudo systemctl start mnt-backups.mount
    sudo /data/services/backup/scripts/backup.sh
    sudo restic -r /mnt/backups/restic-repo --password-file /etc/restic/password check
    ```
@@ -298,6 +340,31 @@ the boot and nothing fails loudly. Work through these in order:
    the ledger keeps reporting `restic-backup` **failed** on that key (9-day
    bound) until the next Sunday 04:00 run, even though the snapshot is fresh.
    That is expected; it clears on its own. (Seen 2026-10-14 → 10-18.)
+
+#### Installing or removing the recovery job (Tier 0, Kent)
+
+`scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh` installs
+the runtime script (a root-owned copy at `/usr/local/sbin/backup-drive-recover`),
+the two system units, `/var/lib/backup-drive-recover/`, the #1181 `backup.sh`
+(only if the live copy is exactly the pre-#1181 version), and the fstab line;
+it then runs `daemon-reload`, checks that `mnt-backups.automount` was generated,
+and runs `systemctl enable --now backup-drive-recover.timer`. Run it from a
+clone only you can write, at the reviewed commit, never from
+`/home/claude/kg-automation` (it refuses a checkout owned by another account):
+
+```bash
+sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh --dry-run
+sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh
+systemctl list-timers backup-drive-recover.timer
+```
+
+Run it with the drive mounted. It does not start the automount over the live
+mount; that takes over at the next boot. It ends by printing the manual
+security-baseline reset, since enabling a new system unit drifts
+`enabled-services.txt` ([security-baseline-ops](<./security-baseline-ops.md>):
+archive the baselines first). `--uninstall` reverses everything except the
+status directory, restoring `backup.sh` from `backup.sh.pre-1181`;
+`/etc/fstab.pre-1181` is a fallback for a manual restore only.
 
 ### What tells you backups stopped
 
@@ -333,8 +400,8 @@ alerts fire.
 
 | Code | What happened | What to do |
 |---|---|---|
-| `backup_mount_missing` | `/mnt/backups` was not a mountpoint, so nothing ran | Follow [Backup drive missing](#backup-drive-missing-mntbackups-not-mounted). |
-| `repo_inaccessible` | `restic snapshots --latest 1` failed. Causes: a wrong or unreadable password file, a stale lock, a damaged repository, or a repository directory that is missing or unreadable even though the drive is mounted | Kent, from his own terminal: confirm `/etc/restic/password` exists (root, 600) and `/mnt/backups/restic-repo` is present. If the run's log names a lock, first make sure no backup is running (`pgrep -f backup.sh` prints nothing). Then clear stale locks with `ssh office2-kgale 'sudo RESTIC_REPOSITORY=/mnt/backups/restic-repo RESTIC_PASSWORD_FILE=/etc/restic/password restic unlock'`. Plain `unlock` removes only stale locks. Finish with the same form of `restic check`, which reads the whole repository and takes a while. |
+| `backup_mount_missing` | no ext4 filesystem was mounted at `/mnt/backups` (an automount trigger alone does not count), so nothing ran | Follow [Backup drive missing](#backup-drive-missing-mntbackups-not-mounted). |
+| `repo_inaccessible` | `restic snapshots --latest 1` failed. First rule out the drive: if `findmnt -t ext4 /mnt/backups` prints nothing, it is the drive, so follow [Backup drive missing](#backup-drive-missing-mntbackups-not-mounted). Otherwise the causes are: a wrong or unreadable password file, a stale lock, a damaged repository, or a repository directory that is missing or unreadable even though the drive is mounted | Kent, from his own terminal: confirm `/etc/restic/password` exists (root, 600) and `/mnt/backups/restic-repo` is present. If the run's log names a lock, first make sure no backup is running (`pgrep -f backup.sh` prints nothing). Then clear stale locks with `ssh office2-kgale 'sudo RESTIC_REPOSITORY=/mnt/backups/restic-repo RESTIC_PASSWORD_FILE=/etc/restic/password restic unlock'`. Plain `unlock` removes only stale locks. Finish with the same form of `restic check`, which reads the whole repository and takes a while. |
 | `backup_failed` | `restic backup` exited with a code other than 0 or 3 | Read `/data/services/backup/logs/backup-<date>.log` for the restic error. |
 | `unclassified` | The run stopped some other way, or exited non-zero after the backup: typically stopped by a catchable signal (SIGTERM or SIGINT from a cron or systemd stop) before it finished | Read the same log and `journalctl` around 04:00. Then [trigger a backup manually](#trigger-a-backup-manually). |
 
@@ -602,6 +669,7 @@ What genuinely remains not-yet-automated:
 
 ## Cross-references
 
+- **Recovery job**: `service-inventory.json` → `backup-drive-recover` (#1181); design in [backup-and-recovery § The backup drive at boot](<../design/architecture/backup-and-recovery.md#the-backup-drive-at-boot-1181>).
 - **Service entry**: `docs/design/architecture/data/service-inventory.json` → `restic-backup` (updated_by `#511 + #159 + #208 + pointer-key-ledger-01M189P6/#934`).
 - **Key ledger contract**: [`kitty-specs/pointer-key-ledger-01M189P6/contracts/key-ledger.md`](../../kitty-specs/pointer-key-ledger-01M189P6/contracts/key-ledger.md) — the authoritative predicate semantics behind `health_check.key_ledger`.
 - **Pre-flight checklist**: [`docs/runbooks/governance/pre-flight-checklist.md`](<./governance/pre-flight-checklist.md>) Tier 2 § "Confirm recent backup exists".
