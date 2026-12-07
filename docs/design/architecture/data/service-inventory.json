@@ -491,7 +491,7 @@
       "type": "systemd-timer",
       "host": "office2",
       "user": "root",
-      "systemd_unit": "backup-drive-recover.timer + backup-drive-recover.service (system units in /etc/systemd/system, Type=oneshot, TimeoutStartSec=20min)",
+      "systemd_unit": "backup-drive-recover.timer + backup-drive-recover.service (system units in /etc/systemd/system, Type=oneshot, TimeoutStartSec=30min; the script keeps to a 25 min budget)",
       "schedule": "OnStartupSec=5min (counted from systemd's start, not the kernel's) + OnCalendar=*-*-* 03:45:00",
       "script": "/usr/local/sbin/backup-drive-recover",
       "deployed_by": "manual",
@@ -500,7 +500,7 @@
       "updated_by": "#1181",
       "status": "planned",
       "status_note": "planned until Kent runs the setup script on office2; flip to active then.",
-      "purpose": "Best-effort recovery of the WD easystore 2625 backup drive (USB 1058:2625) when it attaches at 0 bytes after a boot: its USB-SATA bridge wedges (TEST UNIT READY returns HARDWARE ERROR 44h/81h, no START STOP UNIT is sent, READ CAPACITY times out). office2's xHCI has no port power control, so software cannot cut VBUS and the cure is not guaranteed. In order: no-op if /mnt/backups is really mounted; start the mount if the label is present; otherwise, with safety guards (exactly one device, not in use, 0-byte signature, ports derived from sysfs, I/O quiesced), rung A (usbreset + authorized 0->1) then rung B (USB2 peer and SuperSpeed port disable/enable). Never uses the USB remove attribute, an xHCI unbind, or a hub reset. The structural fix is a powered hub with per-port power switching (follow-up).",
+      "purpose": "Best-effort recovery of the WD easystore 2625 backup drive (USB 1058:2625) when it attaches at 0 bytes after a boot: its USB-SATA bridge wedges (TEST UNIT READY returns HARDWARE ERROR 44h/81h, no START STOP UNIT is sent, READ CAPACITY times out). office2's xHCI has no port power control, so software cannot cut VBUS and the cure is not guaranteed. In order: no-op if /mnt/backups is really mounted; start the mount if the label is present; otherwise, with safety guards (exactly one device, not in use, 0-byte signature, ports derived from sysfs, positive evidence of quiescence, all re-checked immediately before each disruptive write), rung A (usbreset + authorized 0->1) then rung B (USB2 peer and SuperSpeed port disable/enable). Never uses the USB remove attribute, an xHCI unbind, or a hub reset. The structural fix is a powered hub with per-port power switching (follow-up).",
       "runbook": "docs/runbooks/restic-backup-ops.md",
       "risk_tier": 2,
       "dependencies": [
@@ -508,12 +508,22 @@
           "target": "/usr/bin/usbreset",
           "type": "requires",
           "description": "usbutils (Ubuntu 24.04): `usbreset BBB/DDD` issues USBDEVFS_RESET on /dev/bus/usb/BBB/DDD for rung A."
+        },
+        {
+          "target": "/usr/bin/lsusb",
+          "type": "requires",
+          "description": "usbutils (Ubuntu 24.04): `lsusb -t` supplies the topology line recorded in the evidence."
+        },
+        {
+          "target": "/usr/sbin/smartctl",
+          "type": "requires",
+          "description": "smartmontools (Ubuntu 24.04): `smartctl -H -d sat` after a recovery, diagnostic only (smart_health)."
         }
       ],
       "health_check": {
         "method": "none",
         "status_file": "/var/lib/backup-drive-recover/last.json",
-        "note": "No canary probe yet: canary wiring for the status file (repeated resets, a SMART failure, needs_physical_replug) is a deferred follow-up. The status file is world-readable and rewritten on every run: checked_at_utc, outcome (already_mounted | mounted_no_reset | mount_failed | drive_absent | ambiguous | in_use | not_wedged | port_mismatch | quiesce_timeout | recovered_rung_A | recovered_rung_B | needs_physical_replug | error), rung, usb2_fallback, evidence, smart_health, boot_id. Until it is wired, a drive the job could not recover still shows up through restic-backup's backup_mount_missing."
+        "note": "No canary probe yet: canary wiring for the status file (repeated resets, a SMART failure, needs_physical_replug) is a deferred follow-up. The status file is world-readable and rewritten on every run: checked_at_utc, outcome (already_mounted | mounted_no_reset | mount_failed | drive_absent | ambiguous | in_use | not_wedged | port_mismatch | quiesce_timeout | mounts_unreadable | deadline | recovered_rung_A | recovered_rung_B | needs_physical_replug | interrupted | restore_failed | error), rung, usb2_fallback, evidence, smart_health, boot_id. Until it is wired, a drive the job could not recover still shows up through restic-backup's backup_mount_missing."
       },
       "config_files": [
         {

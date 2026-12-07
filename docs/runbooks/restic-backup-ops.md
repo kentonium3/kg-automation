@@ -295,8 +295,11 @@ Work through these in order:
    | `needs_physical_replug` | both rungs failed | Step 3. The `evidence` array shows size, SCSI state and error counters before and after each rung; keep it for #1181. |
    | `drive_absent` | no USB `1058:2625` device at all | Cable or power; step 3. |
    | `mount_failed` | the label is present but mounting failed | A filesystem problem, which a reset cannot fix: step 4, starting with fsck. |
-   | `in_use`, `not_wedged`, `ambiguous`, `port_mismatch`, `quiesce_timeout` | a guard stopped it before any reset (`not_wedged`: it reports capacity, but has no `backups` label) | Read the journal lines before the outcome, then go to step 2. |
-   | `error` | the job stopped unexpectedly (for example it hit its 20 min timeout) | Journal, then step 2. |
+   | `in_use`, `not_wedged`, `ambiguous`, `mounts_unreadable` | a guard refused a reset (`not_wedged`: it reports capacity, but has no `backups` label). The guards run again immediately before every disruptive step, so this can also come after rung A; the guard then prevented further resets | Read the journal lines before the outcome, then go to step 2. |
+   | `port_mismatch`, `quiesce_timeout`, `deadline` | the ports could not be derived from sysfs, there was no positive evidence that the disk was idle (no registered `sdX`, I/O in flight, or SCSI error handling running), or the 25 min budget left no room for the next rung. Each can come before any reset or after rung A; either way the guard prevented further resets | Journal, then step 2. |
+   | `interrupted` | the job was stopped (for example by `systemctl stop`) and put back every USB attribute it had changed | Journal, then step 2. |
+   | `restore_failed` | the job could not put back a USB attribute it had changed; the `evidence` names it | Check that attribute in sysfs (`authorized` should read `1`, each port's `disable` should read `0`), then step 3. |
+   | `error` | the job stopped unexpectedly | Journal, then step 2. |
 
    To run it again by hand (as `office2-kgale`):
    `sudo systemctl start backup-drive-recover.service`. It does nothing when
@@ -319,7 +322,18 @@ Work through these in order:
    `office2-kgale`):
    ```bash
    sudo smartctl -a -d sat /dev/sdX
+   ```
+   fsck needs the filesystem unmounted, and nothing must remount it under
+   the check. Stop the consumers first (no backup running:
+   `pgrep -f backup.sh` prints nothing, and nothing else holds a file open:
+   `sudo fuser -vm /mnt/backups` lists no process), then
+   stop the automount and unmount, and only then check read-only:
+   ```bash
+   sudo systemctl stop backup-drive-recover.timer
+   sudo systemctl stop mnt-backups.automount mnt-backups.mount
+   findmnt /mnt/backups        # must print nothing
    sudo fsck.ext4 -n /dev/sdX1
+   sudo systemctl start mnt-backups.automount backup-drive-recover.timer
    ```
    Require SMART PASSED with 0 reallocated, pending and uncorrectable sectors
    and a spin-retry count of 0, plus a clean fsck. `smart_health` in
@@ -358,12 +372,21 @@ sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh
 systemctl list-timers backup-drive-recover.timer
 ```
 
-Run it with the drive mounted. It does not start the automount over the live
-mount; that takes over at the next boot. It ends by printing the manual
+Run it with the drive mounted. `enable --now` starts the timer, and on a host
+that has been up for more than 5 minutes the `OnStartupSec=5min` trigger has
+already passed, so the service runs at once. With the drive mounted that run is
+the `already_mounted` no-op; with it unmounted it would go straight to the reset
+rungs. Setup also refuses if `usbreset`, `smartctl`, `lsusb`, `findmnt`,
+`udevadm` or `timeout` is missing (packages usbutils, smartmontools). It does
+not start the automount over the live mount; that takes over at the next boot. It ends by printing the manual
 security-baseline reset, since enabling a new system unit drifts
 `enabled-services.txt` ([security-baseline-ops](<./security-baseline-ops.md>):
-archive the baselines first). `--uninstall` reverses everything except the
-status directory, restoring `backup.sh` from `backup.sh.pre-1181`;
+archive the baselines first). `--uninstall` stops a running recovery service
+first (it puts back any USB attribute it changed) and waits for it, then
+removes the units and script, puts the fstab line back and runs
+`daemon-reload`. It leaves `backup.sh` as it is (its real-mount check is right
+either way; `backup.sh.pre-1181` is kept) and keeps the status directory. An
+active `mnt-backups.automount` stays active until the next reboot.
 `/etc/fstab.pre-1181` is a fallback for a manual restore only.
 
 ### What tells you backups stopped
@@ -401,7 +424,7 @@ alerts fire.
 | Code | What happened | What to do |
 |---|---|---|
 | `backup_mount_missing` | no ext4 filesystem was mounted at `/mnt/backups` (an automount trigger alone does not count), so nothing ran | Follow [Backup drive missing](#backup-drive-missing-mntbackups-not-mounted). |
-| `repo_inaccessible` | `restic snapshots --latest 1` failed. First rule out the drive: if `findmnt -t ext4 /mnt/backups` prints nothing, it is the drive, so follow [Backup drive missing](#backup-drive-missing-mntbackups-not-mounted). Otherwise the causes are: a wrong or unreadable password file, a stale lock, a damaged repository, or a repository directory that is missing or unreadable even though the drive is mounted | Kent, from his own terminal: confirm `/etc/restic/password` exists (root, 600) and `/mnt/backups/restic-repo` is present. If the run's log names a lock, first make sure no backup is running (`pgrep -f backup.sh` prints nothing). Then clear stale locks with `ssh office2-kgale 'sudo RESTIC_REPOSITORY=/mnt/backups/restic-repo RESTIC_PASSWORD_FILE=/etc/restic/password restic unlock'`. Plain `unlock` removes only stale locks. Finish with the same form of `restic check`, which reads the whole repository and takes a while. |
+| `repo_inaccessible` | `restic snapshots --latest 1` failed. First rule out the drive: touch the mountpoint so the automount fires (`stat /mnt/backups/. >/dev/null`), then if `findmnt -t ext4 /mnt/backups` prints nothing, it is the drive, so follow [Backup drive missing](#backup-drive-missing-mntbackups-not-mounted). Otherwise the causes are: a wrong or unreadable password file, a stale lock, a damaged repository, or a repository directory that is missing or unreadable even though the drive is mounted | Kent, from his own terminal: confirm `/etc/restic/password` exists (root, 600) and `/mnt/backups/restic-repo` is present. If the run's log names a lock, first make sure no backup is running (`pgrep -f backup.sh` prints nothing). Then clear stale locks with `ssh office2-kgale 'sudo RESTIC_REPOSITORY=/mnt/backups/restic-repo RESTIC_PASSWORD_FILE=/etc/restic/password restic unlock'`. Plain `unlock` removes only stale locks. Finish with the same form of `restic check`, which reads the whole repository and takes a while. |
 | `backup_failed` | `restic backup` exited with a code other than 0 or 3 | Read `/data/services/backup/logs/backup-<date>.log` for the restic error. |
 | `unclassified` | The run stopped some other way, or exited non-zero after the backup: typically stopped by a catchable signal (SIGTERM or SIGINT from a cron or systemd stop) before it finished | Read the same log and `journalctl` around 04:00. Then [trigger a backup manually](#trigger-a-backup-manually). |
 
