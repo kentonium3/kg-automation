@@ -327,9 +327,12 @@ Work through these in order:
    the check. Stop the consumers first (no backup running:
    `pgrep -f backup.sh` prints nothing, and nothing else holds a file open:
    `sudo fuser -vm /mnt/backups` lists no process), then
-   stop the automount and unmount, and only then check read-only:
+   stop the recovery job (its timer, and the service in case a run is in
+   progress: it puts back any USB attribute it changed), stop the automount
+   and unmount, and only then check read-only:
    ```bash
-   sudo systemctl stop backup-drive-recover.timer
+   sudo systemctl stop backup-drive-recover.timer backup-drive-recover.service
+   systemctl is-active backup-drive-recover.service   # inactive or failed
    sudo systemctl stop mnt-backups.automount mnt-backups.mount
    findmnt /mnt/backups        # must print nothing
    sudo fsck.ext4 -n /dev/sdX1
@@ -361,10 +364,14 @@ Work through these in order:
 the runtime script (a root-owned copy at `/usr/local/sbin/backup-drive-recover`),
 the two system units, `/var/lib/backup-drive-recover/`, the #1181 `backup.sh`
 (only if the live copy is exactly the pre-#1181 version), and the fstab line;
-it then runs `daemon-reload`, checks that `mnt-backups.automount` was generated,
-and runs `systemctl enable --now backup-drive-recover.timer`. Run it from a
-clone only you can write, at the reviewed commit, never from
-`/home/claude/kg-automation` (it refuses a checkout owned by another account):
+it then always runs `daemon-reload`, checks that `mnt-backups.automount` was
+generated, and runs `systemctl enable --now backup-drive-recover.timer`. Run it
+from a clone only you can write, at the reviewed commit, never from
+`/home/claude/kg-automation`. It refuses a checkout (or any directory above it)
+owned by another account, world-writable, group-writable by anything but your
+private group (one with no other members that is no other account's primary
+group), or carrying an ACL for a named user or group. Without `getfacl` it
+says it checked mode bits only.
 
 ```bash
 sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh --dry-run
@@ -381,8 +388,10 @@ rungs. Setup also refuses if `usbreset`, `smartctl`, `lsusb`, `findmnt`,
 not start the automount over the live mount; that takes over at the next boot. It ends by printing the manual
 security-baseline reset, since enabling a new system unit drifts
 `enabled-services.txt` ([security-baseline-ops](<./security-baseline-ops.md>):
-archive the baselines first). `--uninstall` stops a running recovery service
-first (it puts back any USB attribute it changed) and waits for it, then
+archive the baselines first). `--uninstall` always stops the recovery service
+(a running oneshot shows as `activating`, so it does not ask first; the job
+puts back any USB attribute it changed) and waits up to 60 s for it to be
+`inactive` or `failed`, removing nothing if it is not, then
 removes the units and script, puts the fstab line back and runs
 `daemon-reload`. It leaves `backup.sh` as it is (its real-mount check is right
 either way; `backup.sh.pre-1181` is kept) and keeps the status directory. An
