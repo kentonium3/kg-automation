@@ -50,24 +50,60 @@ _name=$(basename "$0")
 { printf '%s' "$_name"; for _a in "$@"; do printf ' %q' "$_a"; done; printf '\n'; } >> "$FAKE_LOG"
 """
 
-# The kernel's reaction, run on every `sleep`.
-# FAKE_CURE: none | A_usbreset (usbreset alone cures) | A (needs the authorized
-# cycle too) | B (needs the port cycle) | B_usb2 (port cycle; comes back on USB2).
+# The kernel's reaction, run on every `sleep` (sourced; $1 is the duration).
+#   FAKE_CURE: none | A_usbreset (usbreset alone cures) | A (needs the authorized
+#     cycle too) | B (needs the port cycle) | B_usb2 (port cycle; back on USB2)
+#     | late (the drive recovers by itself on the 2nd sleep, before any reset).
+#   FAKE_VANISH=N: after usbreset, sdc is unregistered for N sleeps, then back.
+#   FAKE_MOUNT_LATE=1: on the 2nd sleep something mounts /dev/sdc1.
+#   FAKE_KILL_AT: auth | ports | ports_restore_fail — SIGTERM the script while
+#     the drive is deauthorized / its ports are off (restore_fail also makes
+#     the peer's disable attribute unwritable first).
+#   FAKE_P4 / FAKE_P3: the SuperSpeed port and its peer, relative to the root.
+# Every sleep appends "<seconds>:<port disable><peer disable>" to sleep-states.
 SLEEP_HOOK = r"""
 R=$BDR_ROOT
-P4="$R/sys/devices/pci0000:00/0000:00:14.0/usb4/4-0:1.0/usb4-port3"
-AUTH="$R/sys/bus/usb/devices/4-3/authorized"
-[[ -f $P4/disable && $(cat "$P4/disable") == 1 ]] && touch "$FAKE_STATE/port-cycled"
-[[ -f $AUTH && $(cat "$AUTH") == 0 ]] && touch "$FAKE_STATE/auth-cycled"
+P4="$R/${FAKE_P4:-sys/devices/pci0000:00/0000:00:14.0/usb4/4-0:1.0/usb4-port3}"
+P3="$R/${FAKE_P3:-sys/devices/pci0000:00/0000:00:14.0/usb3/3-0:1.0/usb3-port10}"
+AUTH="$R/sys/devices/pci0000:00/0000:00:14.0/usb4/4-3/authorized"
+n=$(( $(cat "$FAKE_STATE/sleeps" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE_STATE/sleeps"
+d4=$(cat "$P4/disable" 2>/dev/null); d3=$(cat "$P3/disable" 2>/dev/null)
+echo "$1:$d4$d3" >> "$FAKE_STATE/sleep-states"
+[[ $d4 == 1 ]] && touch "$FAKE_STATE/port-cycled"
+if [[ -f $AUTH && $(cat "$AUTH") == 0 ]]; then
+  touch "$FAKE_STATE/auth-cycled"
+  [[ -L $R/sys/block/sdc ]] || touch "$FAKE_STATE/violation-auth-while-unregistered"
+fi
+case ${FAKE_KILL_AT:-} in
+  auth) [[ -f $AUTH && $(cat "$AUTH") == 0 ]] && kill -TERM "$PPID" ;;
+  ports) [[ $d4 == 1 ]] && kill -TERM "$PPID" ;;
+  ports_restore_fail) [[ $d4 == 1 ]] && { chmod 0444 "$P3/disable"; kill -TERM "$PPID"; } ;;
+esac
+if [[ -n ${FAKE_VANISH:-} ]] && grep -q '^usbreset ' "$FAKE_LOG"; then
+  left=$(cat "$FAKE_STATE/vanish-left" 2>/dev/null || echo "$FAKE_VANISH")
+  if (( left > 0 )); then
+    "$FAKE_PYTHON" "$FAKE_SYSFS" unregister "$R"; echo $((left - 1)) > "$FAKE_STATE/vanish-left"
+  else
+    "$FAKE_PYTHON" "$FAKE_SYSFS" reregister "$R"
+  fi
+fi
+if [[ ${FAKE_MOUNT_LATE:-} == 1 && $n -ge 2 ]]; then
+  grep -q sdc1 "$R/proc/mounts" || echo "/dev/sdc1 /media/other ext4 rw 0 0" >> "$R/proc/mounts"
+  for f in "$R"/sys/block/sdc/inflight; do echo "       0        0" > "$f"; done
+fi
 cure=0
 case ${FAKE_CURE:-none} in
   A_usbreset) grep -q '^usbreset ' "$FAKE_LOG" && cure=1 ;;
   A) grep -q '^usbreset ' "$FAKE_LOG" && [[ -f $FAKE_STATE/auth-cycled ]] && cure=1 ;;
-  B|B_usb2) [[ -f $FAKE_STATE/port-cycled && $(cat "$P4/disable") == 0 ]] && cure=1 ;;
+  B|B_usb2) [[ -f $FAKE_STATE/port-cycled && $d4 == 0 ]] && cure=1 ;;
+  late) (( n >= 2 )) && cure=1 ;;
 esac
 if [[ $cure == 1 && ! -e $FAKE_STATE/cured ]]; then
   touch "$FAKE_STATE/cured"
-  "$FAKE_PYTHON" "$FAKE_SYSFS" cure "$R" "$FAKE_CURE"
+  "$FAKE_PYTHON" "$FAKE_SYSFS" reregister "$R"
+  mode=$FAKE_CURE; [[ $mode == late ]] && mode=A
+  "$FAKE_PYTHON" "$FAKE_SYSFS" cure "$R" "$mode"
+  for f in "$R"/sys/block/sdc/inflight; do [[ -e $f ]] && echo "       0        0" > "$f"; done
 fi
 """
 
@@ -103,6 +139,7 @@ for d in "$BDR_ROOT"/sys/bus/usb/devices/[0-9]*-*; do
 done
 """,
     "usbreset": r"""exit "${FAKE_USBRESET_RC:-0}" """,
+    "udevadm": r"""exit 0""",
     "smartctl": r"""
 echo "smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0] (local build)"
 echo "SMART overall-health self-assessment test result: ${FAKE_SMART:-PASSED}"
@@ -123,6 +160,8 @@ class FakeEnv:
     state: Path
     log: Path
     env: dict[str, str] = field(default_factory=dict)
+    #: The setup script under test (a copied checkout; see copy_checkout).
+    script: Path | None = None
 
     def run(self, script: Path, *args: str, **extra_env: str) -> subprocess.CompletedProcess[str]:
         env = {**self.env, **extra_env}
@@ -218,21 +257,31 @@ exit 0
     "cp": r"""exec /bin/cp "$@" """,
     "mv": r"""exec /bin/mv "$@" """,
     "rm": r"""exec /bin/rm "$@" """,
-    # `findmnt --verify --tab-file F` in util-linux 2.39's format. FAKE_VERIFY_ERRORS
-    # sets the error count; verify-fail-after-edit adds one when the automount
-    # line is present; FAKE_VERIFY_GARBLED drops the summary line.
+    "sleep": r"""exit 0""",
+    "usbreset": r"""exit 0""",
+    "smartctl": r"""exit 0""",
+    "lsusb": r"""exit 0""",
+    "udevadm": r"""exit 0""",
+    # `findmnt --verify --tab-file F` in util-linux 2.39's two output forms:
+    # "Success, no errors or warnings detected" (rc 0) when clean, otherwise
+    # "N parse errors, M errors, K warnings" (rc 1 when there are errors).
+    # FAKE_VERIFY_ERRORS sets the error count; verify-fail-after-edit adds one
+    # while the automount line is present; FAKE_VERIFY_GARBLED drops the summary.
     "findmnt": r"""
 if [[ " $* " == *" --verify "* ]]; then
+  [[ ${LC_ALL:-} == C ]] || { echo "findmnt fake: LC_ALL=C expected" >&2; exit 99; }
   e=${FAKE_VERIFY_ERRORS:-0}
   if [[ -f $FAKE_STATE/verify-fail-after-edit ]] && grep -q 'x-systemd.automount' "$BDR_ROOT/etc/fstab"; then
     e=$((e + 1)); echo "/mnt/backups"; echo "   [E] unsupported option"
   fi
   [[ -n ${FAKE_VERIFY_GARBLED:-} ]] && { echo "something else"; exit 1; }
-  echo "0 parse errors, $e errors, 0 warnings"
-  [[ $e == 0 ]]; exit
+  if [[ $e == 0 ]]; then echo "Success, no errors or warnings detected"; exit 0; fi
+  echo "0 parse errors, $e errors, 0 warnings"; exit 1
 fi
 exit 1
 """,
+    # FAKE_STATE/service-active: the recovery service is running. A stop ends
+    # it unless FAKE_SERVICE_STUCK=1.
     "systemctl": r"""
 case $1 in
   cat)
@@ -244,9 +293,12 @@ case $1 in
     exit 0;;
   daemon-reload) touch "$FAKE_STATE/reloaded"; exit 0;;
   is-enabled) [[ -f $FAKE_STATE/timer-enabled ]]; exit;;
-  is-active) [[ -f $FAKE_STATE/timer-enabled ]]; exit;;
+  is-active)
+    for a in "$@"; do [[ $a == backup-drive-recover.service ]] && { [[ -f $FAKE_STATE/service-active ]]; exit; }; done
+    [[ -f $FAKE_STATE/timer-enabled ]]; exit;;
   enable) touch "$FAKE_STATE/timer-enabled"; exit 0;;
-  disable) rm -f "$FAKE_STATE/timer-enabled"; exit 0;;
+  disable) /bin/rm -f "$FAKE_STATE/timer-enabled"; exit 0;;
+  stop) [[ ${FAKE_SERVICE_STUCK:-} == 1 ]] || /bin/rm -f "$FAKE_STATE/service-active"; exit 0;;
 esac
 exit 0
 """,
@@ -256,8 +308,15 @@ exit 0
 SETUP_MUTATING = {"install", "cp", "mv", "rm"}
 SETUP_MUTATING_SYSTEMCTL = {"daemon-reload", "enable", "disable", "start", "stop", "restart"}
 
+#: Everything the setup script and the fakes need besides the fakes: the
+#: setup tests run with PATH = fakebin + this sandbox only, so a tool missing
+#: from the fakes is really missing.
+SANDBOX_TOOLS = ("bash", "env", "awk", "cmp", "sha256sum", "stat", "mktemp", "sed", "cat",
+                 "dirname", "basename", "grep", "chmod", "mkdir", "timeout", "head", "tr",
+                 "readlink", "realpath", "printf", "true", "false", "wc", "sort", "ls", "seq", "touch", "date", "id", "ln")
+
 # A stand-in for the live pre-change backup.sh. Its hash is handed to the
-# setup script through BDR_PRE_HASH (honoured only when re-rooted).
+# setup script through BDR_PRE_HASH (honoured only with BDR_TEST_MODE=1).
 FAKE_OLD_BACKUP = "#!/bin/bash\n# the pre-#1181 backup.sh\nmountpoint -q /mnt/backups || exit 1\n"
 
 
@@ -266,10 +325,22 @@ def sha256(text: str | bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _sandbox(tmp_path: Path) -> Path:
+    sb = tmp_path / "sandbox"
+    sb.mkdir()
+    for tool in SANDBOX_TOOLS:
+        real = shutil.which(tool, path="/usr/bin:/bin")
+        if real:
+            (sb / tool).symlink_to(real)
+    return sb
+
+
 @pytest.fixture
 def setup_host(tmp_path: Path) -> Iterator[FakeEnv]:
     """An office2 root before the #1181 install: old fstab, old backup.sh."""
     fe = make_fake_env(tmp_path, SETUP_FAKES)
+    fe.env["PATH"] = f"{tmp_path / 'fakebin'}:{_sandbox(tmp_path)}"
+    fe.env["BDR_TEST_MODE"] = "1"
     etc = fe.root / "etc"
     (etc / "systemd/system").mkdir(parents=True)
     (etc / "fstab").write_text(
@@ -287,8 +358,24 @@ def setup_host(tmp_path: Path) -> Iterator[FakeEnv]:
     fe.env["BDR_PRE_HASH"] = sha256(FAKE_OLD_BACKUP)
     # The repo checkout is owned by whoever runs the tests; as the "sudo user"
     # that owner is trusted, exactly as kgale's own clone is on office2.
-    fe.env["SUDO_USER"] = pwd.getpwuid(SETUP_SCRIPT.stat().st_uid).pw_name
+    # The setup script runs from a copy of the checkout under tmp_path, so the
+    # trust checks see a known tree whatever the CI runner's home looks like.
+    fe.script = copy_checkout(tmp_path / "checkout")
+    fe.env["SUDO_USER"] = pwd.getpwuid(fe.script.stat().st_uid).pw_name
     yield fe
+
+
+def copy_checkout(dest: Path) -> Path:
+    """The files the setup script reads, copied into a tree under DEST, so
+    their modes and ownership can be changed. Returns the copied setup script."""
+    rel = [p.relative_to(REPO_ROOT) for p in
+           (SETUP_SCRIPT, RECOVER_SCRIPT, SERVICE_UNIT, TIMER_UNIT, RESTIC_SCRIPT)]
+    for r in rel:
+        (dest / r).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / r, dest / r)
+    for d in [dest, *[p for p in dest.rglob("*") if p.is_dir()]]:
+        d.chmod(0o755)
+    return dest / SETUP_SCRIPT.relative_to(REPO_ROOT)
 
 
 def setup_mutations(fe: FakeEnv) -> list[list[str]]:
@@ -299,3 +386,8 @@ def setup_mutations(fe: FakeEnv) -> list[list[str]]:
         elif c[0] == "systemctl" and len(c) > 1 and c[1] in SETUP_MUTATING_SYSTEMCTL:
             out.append(c)
     return out
+
+
+def sleep_states(fe: FakeEnv) -> list[str]:
+    f = fe.state / "sleep-states"
+    return f.read_text().split() if f.exists() else []

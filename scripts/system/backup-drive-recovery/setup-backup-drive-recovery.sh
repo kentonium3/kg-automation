@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # setup-backup-drive-recovery.sh — TIER 0 (kentonium3/kg-automation#1181).
 # Kent runs this on office2 as kgale, from a checkout of this repo that only he
-# can write (a fresh clone at the reviewed commit; never /home/claude/kg-automation):
+# can write (a fresh clone at the reviewed commit; never /home/claude/kg-automation),
+# with the backup drive mounted:
 #
 #   sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh [--dry-run]
 #   sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh --uninstall [--dry-run]
@@ -22,23 +23,40 @@
 #     next boot;
 #   - daemon-reload, a check that mnt-backups.automount was generated, then
 #     `enable --now` the timer (enable alone would leave tonight's 03:45 run
-#     unarmed).
+#     unarmed). On a host up for more than 5 minutes the OnStartupSec trigger
+#     has already passed, so the service runs at once: with the drive mounted
+#     that is the `already_mounted` no-op.
 # It ends by printing the manual security-baseline reset: a new enabled system
 # unit drifts enabled-services.txt, and this install is out-of-band.
 #
-# --uninstall reverses it: fstab line put back (byte-exact check), timer
-# disabled, units and script removed, backup.sh restored from .pre-1181. The
-# status directory is kept.
+# --uninstall: disables the timer, stops a running recovery service and waits
+# (bounded) for it to end, removes the units and the runtime script, puts the
+# fstab line back (byte-exact check) and always runs daemon-reload. backup.sh
+# is LEFT AS IT IS: its real-mount check is correct with or without the
+# automount (backup.sh.pre-1181 is kept). An automount already active stays so
+# until the next reboot. The status directory is kept.
 #
-# Every check runs before anything changes. Every change prints itself first
-# and guards on current state, so a re-run changes nothing that is already
-# correct. --dry-run prints the steps and changes nothing.
+# Before anything changes it checks: the tools the runtime script needs exist;
+# the checkout is trusted (every source file, the script itself, and every
+# directory up to /, owned by root or the sudo user, not world-writable unless
+# a root-owned sticky directory, not group-writable unless the group is the
+# owner's private group, source files not symlinks); the fstab line; the live
+# backup.sh hash. Every change prints itself first and guards on current
+# state, so a re-run changes nothing. --dry-run prints the steps and changes
+# nothing.
 #
-# Test seam: BDR_ROOT (default /) re-roots every path; with it set,
-# BDR_PRE_HASH may stand in for the embedded hash below. Agents never run
-# this script: they author and test it against fakes
-# (tests/system/backup_drive_recovery/test_setup.py).
+# Test seam: with BDR_TEST_MODE=1, BDR_ROOT re-roots every path and
+# BDR_PRE_HASH may stand in for the embedded hash below. Either one set
+# without BDR_TEST_MODE=1 is refused. Agents never run this script: they
+# author and test it against fakes (tests/system/backup_drive_recovery/).
 set -euo pipefail
+
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+say() { printf '==> %s\n' "$*"; }
+
+if [[ ${BDR_TEST_MODE:-} != 1 && ( -n ${BDR_ROOT:-} || -n ${BDR_PRE_HASH:-} ) ]]; then
+  die "BDR_ROOT/BDR_PRE_HASH are test seams and need BDR_TEST_MODE=1; refusing to run with them set (unset them, and use plain sudo, which resets the environment)"
+fi
 
 # sha256 of scripts/office2/restic-backup.sh at main ac5eb5d78 (the commit
 # #1181 was cut from), i.e. the backup.sh office2 runs today. Computed with
@@ -47,17 +65,16 @@ PRE_1181_BACKUP_SHA256=874ea65168dd8fcbc07f67ce2e74bf776f927e47e0b0b7197663bdbf2
 
 ROOT=${BDR_ROOT:-/}
 ROOT=${ROOT%/}
-EXPECTED_PRE_HASH=$PRE_1181_BACKUP_SHA256
-if [[ -n $ROOT && -n ${BDR_PRE_HASH:-} ]]; then
-  EXPECTED_PRE_HASH=$BDR_PRE_HASH   # re-rooted test runs only
-fi
+EXPECTED_PRE_HASH=${BDR_PRE_HASH:-$PRE_1181_BACKUP_SHA256}
 
-SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO_DIR=$(cd "$SCRIPT_DIR/../../.." && pwd)
+SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SELF%/*}
+REPO_DIR=$(cd "$SCRIPT_DIR/../../.." && pwd -P)
 RUNTIME_SRC="$SCRIPT_DIR/backup-drive-recover.sh"
 SERVICE=backup-drive-recover.service
 TIMER=backup-drive-recover.timer
 BACKUP_SRC="$REPO_DIR/scripts/office2/restic-backup.sh"
+REQUIRED_TOOLS=(usbreset smartctl lsusb findmnt udevadm timeout)
 
 RUNTIME_DEST="$ROOT/usr/local/sbin/backup-drive-recover"
 UNIT_DIR="$ROOT/etc/systemd/system"
@@ -73,9 +90,6 @@ NEW_LINE="LABEL=backups /mnt/backups ext4 defaults,nofail,x-systemd.automount,x-
 DRY_RUN=0
 UNINSTALL=0
 CHANGED=0
-
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-say() { printf '==> %s\n' "$*"; }
 
 # Print a mutating command, then run it (or not, under --dry-run).
 run() {
@@ -115,17 +129,19 @@ replace_line() {
   run mv -f -- "$tmp" "$file"
 }
 
-# Errors `findmnt --verify` reports for FILE (parse errors + errors), from its
-# summary line ("N parse errors, M errors, K warnings"). It exits non-zero
-# for conditions that are not ours (an absent source counts as an error even
-# with nofail), so the edit is judged by whether it ADDS errors, not by rc.
-# Prints "?" when the summary cannot be read.
+# Errors `findmnt --verify` reports for FILE. util-linux prints
+# "Success, no errors or warnings detected" when clean (0), and otherwise a
+# summary "N parse errors, M errors, K warnings" (N+M). It exits non-zero for
+# conditions that are not ours (an absent source counts as an error even with
+# nofail), so an edit is judged by whether it ADDS errors, not by the exit
+# code. Prints "?" when neither form is found. LC_ALL=C pins the wording.
 verify_errors() {
   local out
-  printf '+ findmnt --verify --tab-file %s\n' "$1" >&2
-  out=$(findmnt --verify --tab-file "$1" 2>&1) || true
+  printf '+ LC_ALL=C findmnt --verify --tab-file %s\n' "$1" >&2
+  out=$(LC_ALL=C findmnt --verify --tab-file "$1" 2>&1) || true
   printf '%s\n' "$out" | sed 's/^/    /' >&2
   printf '%s\n' "$out" | awk '
+    /^Success, no errors or warnings detected/ { print 0; found = 1; exit }
     /parse errors?, [0-9]+ errors?/ {
       for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) n[++k] = $i
       print n[1] + n[2]; found = 1; exit
@@ -138,6 +154,53 @@ install_keeping_mode() {
   local src=$1 dest=$2 o g m
   read -r o g m < <(stat -c '%U %G %a' -- "$dest")
   run install -o "$o" -g "$g" -m "$m" "$src" "$dest"
+}
+
+# PATH must be safe for root to install from: owned by root or the sudo user;
+# not world-writable (except a root-owned sticky directory such as /tmp, whose
+# entries others cannot replace); not group-writable unless the group is the
+# owner's private group (group name == owner name).
+check_trusted() {
+  local path=$1 owner group mode trusted=${SUDO_USER:-root}
+  read -r owner group mode < <(stat -c '%U %G %a' -- "$path") || die "cannot stat $path"
+  [[ $owner == root || $owner == "$trusted" ]] \
+    || die "$path is owned by $owner, not root or $trusted; install from a checkout only you can write (a fresh clone at the reviewed commit)"
+  if (( (8#$mode & 8#002) != 0 )); then
+    [[ -d $path && $owner == root && $(( 8#$mode & 8#1000 )) -ne 0 ]] \
+      || die "$path is world-writable; refusing to install from it"
+  fi
+  if (( (8#$mode & 8#020) != 0 )) && [[ $group != "$owner" ]]; then
+    if [[ -d $path && $owner == root && $(( 8#$mode & 8#1000 )) -ne 0 ]]; then
+      return 0   # root-owned sticky directory: entries cannot be replaced by others
+    fi
+    die "$path is group-writable by group $group (not $owner's private group); refusing to install from it"
+  fi
+}
+
+check_checkout() {
+  local f d
+  for f in "$SELF" "$RUNTIME_SRC" "$SCRIPT_DIR/$SERVICE" "$SCRIPT_DIR/$TIMER" "$BACKUP_SRC"; do
+    [[ -L $f ]] && die "$f is a symlink; refusing to install from it"
+    [[ -f $f ]] || die "source missing: $f"
+    check_trusted "$f"
+  done
+  for d in "$SCRIPT_DIR" "$REPO_DIR/scripts/office2"; do
+    while :; do
+      check_trusted "$d"
+      [[ $d == / ]] && break
+      d=$(dirname -- "$d")
+    done
+  done
+}
+
+check_tools() {
+  local t missing=()
+  for t in "${REQUIRED_TOOLS[@]}"; do
+    command -v "$t" >/dev/null 2>&1 || missing+=("$t")
+  done
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    die "required tool(s) not found: ${missing[*]} (usbreset and lsusb: usbutils; smartctl: smartmontools; findmnt: util-linux; udevadm: systemd/udev; timeout: coreutils)"
+  fi
 }
 
 baseline_steps() {
@@ -168,24 +231,8 @@ say "step 1: require root"
 if [[ $UNINSTALL == 0 ]]; then
   # --- 2. checks, before anything changes -----------------------------------------
   say "step 2: checks (nothing changes until all pass)"
-  for f in "$RUNTIME_SRC" "$SCRIPT_DIR/$SERVICE" "$SCRIPT_DIR/$TIMER" "$BACKUP_SRC"; do
-    [[ -f $f ]] || die "source missing: $f"
-  done
-  # Everything installed here runs as root. Install only from a checkout that
-  # no other account can change: every source file and directory on the way
-  # down from the repo root owned by root or the invoking sudo user, and none
-  # world-writable. In particular, not from /home/claude/kg-automation, which
-  # the unprivileged claude account writes (restic-backup-ops.md, "Installing
-  # an updated script").
-  trusted_owner=${SUDO_USER:-root}
-  for f in "$REPO_DIR" "$REPO_DIR/scripts" "$REPO_DIR/scripts/system" "$SCRIPT_DIR" \
-           "$REPO_DIR/scripts/office2" "$RUNTIME_SRC" "$SCRIPT_DIR/$SERVICE" \
-           "$SCRIPT_DIR/$TIMER" "$BACKUP_SRC"; do
-    read -r f_owner f_mode < <(stat -L -c '%U %a' -- "$f")
-    [[ $f_owner == root || $f_owner == "$trusted_owner" ]] \
-      || die "$f is owned by $f_owner, not root or $trusted_owner; install from a checkout only you can write (a fresh clone at the reviewed commit)"
-    (( (8#$f_mode & 8#002) == 0 )) || die "$f is world-writable; refusing to install from it"
-  done
+  check_tools
+  check_checkout
 
   [[ -f $FSTAB ]] || die "$FSTAB missing"
   n_old=$(count_line "$FSTAB" "$OLD_LINE")
@@ -267,7 +314,7 @@ if [[ $UNINSTALL == 0 ]]; then
         die "findmnt --verify reports $post_errors error(s) on the edited $FSTAB (was $PRE_ERRORS); the line was put back"
       fi
     else
-      say "DRY-RUN: would run findmnt --verify --tab-file $FSTAB"
+      say "DRY-RUN: would run LC_ALL=C findmnt --verify --tab-file $FSTAB"
     fi
   fi
 
@@ -292,11 +339,12 @@ if [[ $UNINSTALL == 0 ]]; then
   if systemctl is-enabled --quiet "$TIMER" 2>/dev/null && systemctl is-active --quiet "$TIMER" 2>/dev/null; then
     say "$TIMER already enabled and active"
   else
+    say "on a host up for more than 5 min this also runs the service once, now"
     run systemctl enable --now "$TIMER"
   fi
 
   [[ $DRY_RUN == 1 ]] && { say "DRY-RUN complete: nothing was changed"; exit 0; }
-  say "done. Check: systemctl list-timers $TIMER"
+  say "done. Check: systemctl list-timers $TIMER; cat /var/lib/backup-drive-recover/last.json"
   [[ $CHANGED == 1 ]] && baseline_steps
   exit 0
 fi
@@ -315,24 +363,28 @@ elif [[ $n_old == 1 && $n_new == 0 ]]; then
 else
   die "fstab: expected exactly one line '$NEW_LINE' (found $n_new) or '$OLD_LINE' (found $n_old); refusing to edit $FSTAB. The snapshot $FSTAB_SNAPSHOT is a fallback for a manual restore"
 fi
-BACKUP_STATE=done
-if [[ -f $LIVE_BACKUP_PREV ]]; then
-  if cmp -s "$LIVE_BACKUP_PREV" "$LIVE_BACKUP"; then
-    say "live backup.sh already the pre-#1181 copy"
-  elif cmp -s "$BACKUP_SRC" "$LIVE_BACKUP"; then
-    BACKUP_STATE=todo
-  else
-    die "live backup.sh matches neither $LIVE_BACKUP_PREV nor the repo version; refusing to overwrite it"
-  fi
-else
-  say "no $LIVE_BACKUP_PREV; backup.sh is left as it is"
-fi
 
-say "step 3: disable $TIMER"
+say "step 3: disable $TIMER and stop $SERVICE"
 if [[ -f $UNIT_DIR/$TIMER ]]; then
   run systemctl disable --now "$TIMER"
 else
-  say "not installed"
+  say "timer not installed"
+fi
+if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
+  # A stop sends SIGTERM; the script puts back any USB attribute it changed
+  # before it exits.
+  run systemctl stop "$SERVICE"
+  if [[ $DRY_RUN == 0 ]]; then
+    for _ in $(seq 1 60); do
+      systemctl is-active --quiet "$SERVICE" 2>/dev/null || break
+      sleep 1
+    done
+    if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
+      die "$SERVICE is still active after 60 s; nothing was removed. Check: journalctl -u $SERVICE"
+    fi
+  fi
+else
+  say "$SERVICE not running"
 fi
 
 say "step 4: remove units and the runtime script"
@@ -354,19 +406,17 @@ else
   say "already current"
 fi
 
-say "step 6: daemon-reload"
-if [[ $CHANGED == 1 ]]; then run systemctl daemon-reload; else say "nothing changed"; fi
+say "step 6: daemon-reload (always)"
+run systemctl daemon-reload
 
-say "step 7: $LIVE_BACKUP"
-if [[ $BACKUP_STATE == todo ]]; then
-  install_keeping_mode "$LIVE_BACKUP_PREV" "$LIVE_BACKUP"
-  run rm -f -- "$LIVE_BACKUP_PREV"
-else
-  say "nothing to restore"
-fi
+say "step 7: $LIVE_BACKUP is left as it is"
+say "its real-mount check is correct with or without the automount."
+[[ -f $LIVE_BACKUP_PREV ]] && say "the pre-#1181 copy is kept at $LIVE_BACKUP_PREV"
 
 say "step 8: $STATE_DIR is kept (it holds the recovery records)"
+say "note: an active mnt-backups.automount stays active until the next reboot;"
+say "      /mnt/backups keeps working through it until then."
 [[ $DRY_RUN == 1 ]] && { say "DRY-RUN complete: nothing was changed"; exit 0; }
 say "uninstall done"
-[[ $CHANGED == 1 ]] && baseline_steps
+baseline_steps
 exit 0
