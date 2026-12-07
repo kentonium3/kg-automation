@@ -11,5 +11,8 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/backup-drive-recover
-# Two quiesce gates (5 min each) plus two outcome waits (4 min each) fit.
-TimeoutStartSec=20min
+# The script keeps to its own 25 min budget (three quiescence waits of up
+# to 5 min, two outcome waits of up to 4 min, bounded commands), and starts
+# no rung it cannot finish inside it; the last 5 min are for putting changed
+# USB attributes back and writing the status file after a stop.
+TimeoutStartSec=30min

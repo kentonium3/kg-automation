@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import configparser
+import re
 import importlib.util
 import json
 import shutil
@@ -45,7 +46,11 @@ def test_service_shape() -> None:
     svc = _unit(SERVICE_UNIT)
     assert svc["Service"]["Type"] == "oneshot"
     assert svc["Service"]["ExecStart"] == "/usr/local/sbin/backup-drive-recover"
-    assert svc["Service"]["TimeoutStartSec"] == "20min"
+    assert svc["Service"]["TimeoutStartSec"] == "30min"
+    # The script's own budget stays below it, with time left for cleanup.
+    src = RECOVER_SCRIPT.read_text()
+    budget = int(re.search(r"^BUDGET=(\d+)", src, re.M).group(1))
+    assert budget <= 30 * 60 - 300
     text = SERVICE_UNIT.read_text()
     assert "OnFailure" not in text
     assert "/home/" not in text and "/data/" not in text
@@ -72,8 +77,11 @@ def test_systemd_analyze_verify(tmp_path: Path) -> None:
          str(tmp_path / SERVICE_UNIT.name), str(tmp_path / TIMER_UNIT.name)],
         capture_output=True, text=True, check=False, timeout=60,
     )
-    ours = [ln for ln in res.stderr.splitlines() if "backup-drive-recover" in ln]
-    assert ours == [], res.stderr
+    environmental = ("System has not been booted with systemd", "Failed to connect to bus",
+                     "Failed to initialize manager")
+    if res.returncode != 0 and any(m in res.stderr for m in environmental):
+        pytest.skip(f"systemd-analyze unusable here: {res.stderr.strip()[:200]}")
+    assert res.returncode == 0, res.stderr
 
 
 def test_units_are_system_scope_exempt_not_user_surface() -> None:

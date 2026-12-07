@@ -34,10 +34,11 @@ def _link(link: Path, target: str | Path) -> None:
     link.symlink_to(target)
 
 
-def build_base(root: Path) -> None:
-    """Root hubs, the two peered ports, /proc and /dev skeletons."""
+def build_base(root: Path, peer: tuple[int, int] = (3, 10), port: int = 3) -> None:
+    """Root hubs, the SuperSpeed port ``usb4-port<port>`` peered with
+    ``usb<peer[0]>-port<peer[1]>``, /proc and /dev skeletons."""
     pci = root / PCI
-    for bus, port, nports in ((4, 3, 10), (3, 10, 16)):
+    for bus, nports in ((4, 10), (3, 16)):
         hub = pci / f"usb{bus}"
         _w(hub / "idVendor", "1d6b")
         _w(hub / "idProduct", "0003" if bus == 4 else "0002")
@@ -51,10 +52,11 @@ def build_base(root: Path) -> None:
         _link(root / "sys/bus/usb/devices" / f"{bus}-0:1.0", intf)
         for n in range(1, nports + 1):
             _w(intf / f"usb{bus}-port{n}" / "disable", "0")
-    p4 = pci / "usb4/4-0:1.0/usb4-port3"
-    p3 = pci / "usb3/3-0:1.0/usb3-port10"
-    _link(p4 / "peer", "../../../usb3/3-0:1.0/usb3-port10")
-    _link(p3 / "peer", "../../../usb4/4-0:1.0/usb4-port3")
+    pb, pn = peer
+    p4 = pci / f"usb4/4-0:1.0/usb4-port{port}"
+    p3 = pci / f"usb{pb}/{pb}-0:1.0/usb{pb}-port{pn}"
+    _link(p4 / "peer", f"../../../usb{pb}/{pb}-0:1.0/usb{pb}-port{pn}")
+    _link(p3 / "peer", f"../../../usb4/4-0:1.0/usb4-port{port}")
     # An unrelated device, so the vendor/product filter is exercised.
     other = pci / "usb3/3-5"
     _w(other / "idVendor", "046d")
@@ -75,7 +77,8 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
               speed: str = "5000", blk: str | None = "sdc", size: str = "0",
               state: str = "running", inflight: str = INFLIGHT_IDLE, host: int = 6,
               vid: str = "1058", pid: str = "2625", partition: bool = False,
-              label: bool = False, port_link: str | None = None) -> Path:
+              label: bool = False, port_link: str | None = None,
+              host_state: str = "running") -> Path:
     """Add a USB mass-storage device on a root-hub port; return its sysfs dir."""
     name = f"{bus}-{port}"
     dev = root / PCI / f"usb{bus}" / name
@@ -95,6 +98,7 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
     if blk:
         sdev = dev / f"{name}:1.0/host{host}/target{host}:0:0/{host}:0:0:0"
         _w(sdev / "state", state)
+        _w(root / "sys/class/scsi_host" / f"host{host}" / "state", host_state)
         _w(sdev / "ioerr_cnt", "0x5")
         _w(sdev / "iotmo_cnt", "0x3")
         bdir = sdev / "block" / blk
@@ -115,6 +119,21 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
 def make_label(root: Path, blk: str) -> None:
     (root / "dev" / f"{blk}1").write_text("")
     _link(root / "dev/disk/by-label/backups", f"../../{blk}1")
+
+
+def unregister(root: Path, blk: str = "sdc") -> None:
+    """The SCSI disk goes away (the reset dropped it); its sysfs dir stays for re-registration."""
+    link = root / "sys/block" / blk
+    if link.is_symlink():
+        target = os.path.realpath(link)
+        link.unlink()
+        (Path(target).parent.parent / ".unregistered").write_text(target)
+
+
+def reregister(root: Path, blk: str = "sdc") -> None:
+    for marker in root.rglob(".unregistered"):
+        _link(root / "sys/block" / blk, marker.read_text())
+        marker.unlink()
 
 
 def cure(root: Path, mode: str) -> None:
@@ -138,5 +157,7 @@ def cure(root: Path, mode: str) -> None:
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "cure":
         cure(Path(sys.argv[2]), sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] in ("unregister", "reregister"):
+        {"unregister": unregister, "reregister": reregister}[sys.argv[1]](Path(sys.argv[2]))
     else:
-        sys.exit("usage: fake_sysfs.py cure <root> <A|A_usbreset|B|B_usb2>")
+        sys.exit("usage: fake_sysfs.py cure <root> <A|A_usbreset|B|B_usb2> | unregister|reregister <root>")

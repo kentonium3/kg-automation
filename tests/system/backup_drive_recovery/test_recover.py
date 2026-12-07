@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from . import fake_sysfs
-from .conftest import RECOVER_SCRIPT, FakeEnv, status
+from .conftest import RECOVER_SCRIPT, FakeEnv, sleep_states, status
 
 PORT4 = "sys/devices/pci0000:00/0000:00:14.0/usb4/4-0:1.0/usb4-port3"
 PORT3 = "sys/devices/pci0000:00/0000:00:14.0/usb3/3-0:1.0/usb3-port10"
@@ -211,7 +211,9 @@ def test_rung_b_success_with_peer_ordering(office2: FakeEnv) -> None:
     assert disables == [("1", p3), ("1", p4), ("0", p4), ("0", p3)]
     assert (office2.root / PORT4 / "disable").read_text().strip() == "0"
     assert (office2.root / PORT3 / "disable").read_text().strip() == "0"
-    assert ["5"] in office2.calls_to("sleep")
+    # disable -> sleep 5 -> enable: exactly one sleep sees both ports off, and it is the 5 s one.
+    off = [x for x in sleep_states(office2) if x.endswith(":11")]
+    assert off == ["5:11"], sleep_states(office2)
 
 
 def test_rung_b_usb2_fallback_counts_as_success(office2: FakeEnv) -> None:
@@ -268,9 +270,22 @@ def test_smart_failure_is_diagnostic_only(office2: FakeEnv) -> None:
 # --- port derivation --------------------------------------------------------
 
 
-def test_ports_are_derived_from_sysfs(office2: FakeEnv) -> None:
-    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="B")
-    assert "usb4-port3" in res.stdout and "usb3-port10" in res.stdout
+def test_ports_are_derived_from_sysfs(tmp_path: Path) -> None:
+    """A different topology: drive on usb4-port2, peered with usb3-port7.
+    Hard-coded port names would write to the wrong attributes."""
+    from .conftest import RUNTIME_FAKES, make_fake_env
+    fe = make_fake_env(tmp_path, RUNTIME_FAKES)
+    fake_sysfs.build_base(fe.root, peer=(3, 7), port=2)
+    fake_sysfs.add_drive(fe.root, port=2, devnum=5)
+    p4 = "sys/devices/pci0000:00/0000:00:14.0/usb4/4-0:1.0/usb4-port2"
+    p3 = "sys/devices/pci0000:00/0000:00:14.0/usb3/3-0:1.0/usb3-port7"
+    res = fe.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_P4=p4, FAKE_P3=p3)
+    assert status(fe)["outcome"] == "needs_physical_replug", res.stdout
+    d4 = os.path.join(_real(fe, p4), "disable")
+    d3 = os.path.join(_real(fe, p3), "disable")
+    disables = [(v, p) for v, p in _writes(res.stdout) if p.endswith("/disable")]
+    assert disables == [("1", d3), ("1", d4), ("0", d4), ("0", d3)]
+    assert fe.calls_to("usbreset") == [["004/005"]]
 
 
 def test_port_mismatch_is_refused(office2_bare: FakeEnv) -> None:
@@ -324,7 +339,7 @@ def test_status_file_on_unexpected_exit(office2: FakeEnv) -> None:
     hook = office2.tmp / "kill-hook.sh"
     hook.write_text('kill -TERM "$PPID"\n')
     office2.run(RECOVER_SCRIPT, FAKE_HOOK=str(hook))
-    assert status(office2)["outcome"] == "error"
+    assert status(office2)["outcome"] == "interrupted"
 
 
 # --- re-rooting is a test seam only ----------------------------------------
@@ -354,6 +369,139 @@ def test_never_writes_remove_unbind_or_hub_reset(office2: FakeEnv) -> None:
     office2.run(RECOVER_SCRIPT, FAKE_CURE="none")
     names = {p.name for p in office2.root.rglob("*")}
     assert not names & {"remove", "unbind", "bind"}
+    drive = office2.root / "sys/bus/usb/devices/4-3"
+    target = f"{int((drive / 'busnum').read_text()):03d}/{int((drive / 'devnum').read_text()):03d}"
+    resets = office2.calls_to("usbreset")
+    assert resets and all(r == [target] for r in resets), resets
+    assert ["004/001"] not in resets  # the root hub
     src = RECOVER_SCRIPT.read_text()
     code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("#"))
     assert "/remove" not in code and "unbind" not in code
+
+
+# --- positive evidence of quiescence ------------------------------------------
+
+
+def test_no_block_device_is_unknown_not_idle(office2_bare: FakeEnv) -> None:
+    fake_sysfs.add_drive(office2_bare.root, blk=None)
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_CURE="A")
+    assert res.returncode == 1
+    assert status(office2_bare)["outcome"] == "quiesce_timeout"
+    _no_resets(office2_bare, res.stdout)
+
+
+def test_scsi_host_not_running_is_not_idle(office2_bare: FakeEnv) -> None:
+    fake_sysfs.add_drive(office2_bare.root, host_state="recovery")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_CURE="A")
+    assert status(office2_bare)["outcome"] == "quiesce_timeout"
+    _no_resets(office2_bare, res.stdout)
+
+
+def test_delayed_sdx_registration_is_waited_for(office2: FakeEnv) -> None:
+    """After usbreset the disk is unregistered for a while; the authorized
+    write must wait until it is back and idle."""
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="A", FAKE_VANISH="3")
+    assert status(office2)["outcome"] == "recovered_rung_A", res.stdout
+    assert (office2.state / "auth-cycled").exists()
+    assert not (office2.state / "violation-auth-while-unregistered").exists()
+
+
+def test_sdx_disappearing_stops_escalation(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", FAKE_VANISH="100000")
+    assert res.returncode == 1
+    assert status(office2)["outcome"] == "quiesce_timeout"
+    assert len(office2.calls_to("usbreset")) == 1
+    assert _writes(res.stdout) == []  # no authorized cycle, no port cycle
+
+
+def test_definite_failure_needs_60_s_of_continuous_idle(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none")
+    st = sleep_states(office2)
+    # Between the authorized write (sleep 1) and the port cycle, at least
+    # 12 polls of 5 s observed the 0-byte idle disk.
+    i = st.index("1:00")
+    j = next(k for k, x in enumerate(st) if x.endswith(":11"))
+    assert sum(1 for x in st[i + 1:j] if x.startswith("5:")) >= 12, st
+    assert "60 s" in res.stdout
+
+
+# --- re-checks immediately before each disruptive write ------------------------
+
+
+def test_drive_recovering_during_quiesce_wait_is_not_reset(office2_bare: FakeEnv) -> None:
+    fake_sysfs.add_drive(office2_bare.root, inflight="       1        0")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_CURE="late")
+    assert res.returncode == 0, res.stdout
+    assert status(office2_bare)["outcome"] == "mounted_no_reset"
+    _no_resets(office2_bare, res.stdout)
+
+
+def test_drive_mounted_during_quiesce_wait_is_not_reset(office2_bare: FakeEnv) -> None:
+    fake_sysfs.add_drive(office2_bare.root, inflight="       1        0", partition=True)
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_MOUNT_LATE="1")
+    assert res.returncode == 1
+    assert status(office2_bare)["outcome"] == "in_use"
+    _no_resets(office2_bare, res.stdout)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+def test_unreadable_proc_mounts_fails_closed(office2: FakeEnv) -> None:
+    (office2.root / "proc/mounts").chmod(0)
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="A")
+    assert res.returncode == 1
+    assert status(office2)["outcome"] == "mounts_unreadable"
+    _no_resets(office2, res.stdout)
+
+
+# --- interruption safety ---------------------------------------------------------
+
+
+def test_kill_while_deauthorized_reauthorizes(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_KILL_AT="auth")
+    auth = office2.root / "sys/bus/usb/devices/4-3/authorized"
+    assert auth.read_text().strip() == "1"
+    assert status(office2)["outcome"] == "interrupted", res.stdout
+
+
+def test_kill_while_ports_off_restores_superspeed_first(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_KILL_AT="ports")
+    assert (office2.root / PORT4 / "disable").read_text().strip() == "0"
+    assert (office2.root / PORT3 / "disable").read_text().strip() == "0"
+    assert status(office2)["outcome"] == "interrupted"
+    d4 = os.path.join(_real(office2, PORT4), "disable")
+    d3 = os.path.join(_real(office2, PORT3), "disable")
+    disables = [(v, p) for v, p in _writes(res.stdout) if p.endswith("/disable")]
+    assert disables == [("1", d3), ("1", d4), ("0", d4), ("0", d3)]
+    assert office2.calls_to("usbreset")  # rung A ran first
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes a mode-0444 file")
+def test_failed_restore_is_recorded(office2: FakeEnv) -> None:
+    office2.run(RECOVER_SCRIPT, FAKE_KILL_AT="ports_restore_fail")
+    st = status(office2)
+    assert st["outcome"] == "restore_failed"
+    assert any("restore failed" in e and "usb3-port10" in e for e in st["evidence"])
+    assert (office2.root / PORT4 / "disable").read_text().strip() == "0"
+
+
+# --- time budget ------------------------------------------------------------------
+
+
+def test_no_rung_starts_without_budget(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="A", BDR_BUDGET_SECONDS="200")
+    assert res.returncode == 1
+    assert status(office2)["outcome"] == "deadline"
+    _no_resets(office2, res.stdout)
+
+
+def test_rung_b_not_started_past_budget(office2: FakeEnv) -> None:
+    res = office2.run(RECOVER_SCRIPT, FAKE_CURE="none", BDR_BUDGET_SECONDS="400")
+    assert status(office2)["outcome"] == "deadline", res.stdout
+    assert len(office2.calls_to("usbreset")) == 1
+    assert not any(p.endswith("/disable") for _, p in _writes(res.stdout))
+
+
+def test_blocking_commands_are_bounded() -> None:
+    src = RECOVER_SCRIPT.read_text()
+    for cmd in ("usbreset", "smartctl", "systemctl start", "udevadm settle"):
+        assert re.search(r"\btimeout \S+ " + cmd, src), cmd
