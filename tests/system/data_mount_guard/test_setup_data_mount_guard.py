@@ -505,6 +505,7 @@ def test_bash_syntax() -> None:
     assert res.returncode == 0, res.stderr
 
 
+# Local fast feedback only; the CI `shellcheck` job (test-ci.yml, #1198) is the authoritative gate.
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck not installed")
 def test_shellcheck() -> None:
     res = subprocess.run(["shellcheck", "-x", "-S", "warning", str(SETUP_SCRIPT)],

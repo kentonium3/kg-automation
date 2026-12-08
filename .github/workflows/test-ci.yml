@@ -11,6 +11,13 @@ name: Test CI
 # different areas of concern: docs-ci validates the documentation-schema invariants;
 # test-ci validates the Python test suite. Folding them would couple unrelated
 # failure modes.
+#
+# This file also hosts the shellcheck gate (kentonium3/kg-automation#1198), as
+# a separate `shellcheck` job rather than a step in the pytest matrix: it needs
+# a pinned shellcheck binary, it should run once rather than once per Python
+# version, and a red shell lint should read as its own failure, not as a test
+# failure. The gate fails on any finding outside tooling/shellcheck-debt.txt,
+# and that list may only shrink (#1199).
 
 on:
   push:
@@ -58,3 +65,46 @@ jobs:
           # tests skip even if a future change accidentally turns them on
           # by default.
           LIVE_SMOKE_ENABLED: ""
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned shellcheck v0.9.0
+        # Pinned to the version office4 runs, so local `make shellcheck` and CI
+        # agree; a runner image upgrade must not change the verdict. The sha256
+        # was computed on 2026-12-07 by downloading this exact release tarball
+        # (trust on first use). Bump version and hash together, deliberately.
+        env:
+          SHELLCHECK_VERSION: v0.9.0
+          SHELLCHECK_SHA256: 700324c6dd0ebea0117591c6cc9d7350d9c7c5c287acbad7630fa17b1d4d9e2f
+        run: |
+          set -euo pipefail
+          tarball="shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${tarball}"
+          echo "${SHELLCHECK_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum --check --strict
+          tar -xJf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP"
+          # Prepend, so the pinned binary wins over any preinstalled shellcheck.
+          echo "$RUNNER_TEMP/shellcheck-${SHELLCHECK_VERSION}" >> "$GITHUB_PATH"
+
+      - name: Show shellcheck version
+        run: |
+          command -v shellcheck
+          shellcheck --version
+
+      - name: Run shellcheck gate
+        run: make shellcheck PY=python3
+
+      - name: Run shellcheck gate tests (real shellcheck required)
+        run: |
+          pip install pytest
+          REQUIRE_SHELLCHECK=1 python3 -m pytest -q tests/tooling/test_check_shellcheck.py
