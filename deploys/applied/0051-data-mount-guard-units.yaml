@@ -53,3 +53,7 @@ notes: '#1196 (WP03). Installs, from scripts/office2/data_mount_policy.json: the
   '
 apply_mode: manifest
 applied_at: '2026-12-08T01:40:43Z'
+rebaseline:
+  outcome: completed
+  at_utc: '2026-12-08T01:40:50Z'
+  baseline_count: 15
