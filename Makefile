@@ -1,4 +1,4 @@
-.PHONY: docs-check diagrams-sync test
+.PHONY: docs-check diagrams-sync test shellcheck
 
 PY ?= python
 
@@ -21,3 +21,11 @@ diagrams-sync:
 # and only break collection.
 test:
 	$(PY) -m pytest -q --ignore=docs/archive
+
+# Shellcheck gate with a shrinking debt list (#1198). Fails on any finding not
+# in tooling/shellcheck-debt.txt, and on debt entries that got cleaner or went
+# stale. Exits 2 if shellcheck is missing; it never skips. CI runs it in the
+# `shellcheck` job of test-ci.yml with a pinned shellcheck. Deliberately not in
+# docs-check or any git hook.
+shellcheck:
+	$(PY) tooling/scripts/check_shellcheck.py

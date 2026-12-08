@@ -1,0 +1,22 @@
+# Shellcheck debt list for the CI gate (kentonium3/kg-automation#1198).
+# Format: one entry per line, path<TAB>SCcode[,SCcode...]; repo-relative
+# forward-slash paths. `#` starts a comment line.
+#
+# These scripts had warning- or error-level shellcheck findings (shellcheck
+# v0.9.0, -x -S warning) when the gate landed. Fixing them is tracked in
+# kentonium3/kg-automation#1199.
+#
+# RATCHET: this list may only shrink. tooling/scripts/check_shellcheck.py fails
+# when a listed file gains a code (new finding), loses a code or becomes clean
+# (update or remove the entry), or no longer exists (stale entry). Never add a
+# line to silence a new finding: fix it, or add a targeted
+# `# shellcheck disable=SCxxxx` with a reason in the script itself.
+scripts/decommission/office2/teardown.sh	SC1125
+scripts/decommission/office2/verify.sh	SC1087
+scripts/deploy/deploy-felix-deployer-bootstrap.sh	SC2087
+scripts/office2/felix_health_check/health-check.sh	SC2043
+scripts/office2/office4-backup-access/verify-office4-backup-access.sh	SC2034
+scripts/office2/security-monitor/audit.sh	SC2188
+scripts/office4/backup/install-office4-backup.sh	SC2088
+scripts/setup-mac-zshrc.sh	SC2046
+scripts/vault/paths.sh	SC2296
