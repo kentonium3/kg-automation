@@ -43,3 +43,10 @@
 - `description`: dependent services are held; check the disk check log
 - `action`: run the diagnostic `python3 -m scripts.office2.data_mount_check --report`, then `sudo journalctl -b -u 'systemd-fsck@*'`, then the runbook section
 - `details`: `boot_id`, `checked_at_utc`
+
+## Corrections (2026-12-08, from the WP01/WP02 reviews and the Codex post-merge review)
+
+Added, not rewritten. Source: reviewer-renata WP01 and WP02 verdicts; Codex post-merge finding 1.
+- **`attempts` on recovery.** `mounted: true` implies `attempts: 0` only when `/data` was mounted at the first check. A `recovered: true` record keeps the real number of delivery attempts made before the mount appeared.
+- **UnitPolicy shape.** `exempt` and `not_user_units` are objects mapping a name or path to its reason, not `list[str]`.
+- **Alert ledger location.** The boot check routes the alert bus's best-effort ledger to `~/.local/state/felix/data-mount-check/alert-ledger/` (beside the status file, root fs), so even its ledger never lands under an unmounted `/data`. An operator-set `FELIX_ALERT_LEDGER_DIR` is respected unless it resolves under the mountpoint.
