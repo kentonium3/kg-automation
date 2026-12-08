@@ -7,7 +7,7 @@ owners: [kgale]
 last_validated: 2026-11-23
 revision: v1.8
 audience: agents_and_humans
-updated_by: '#1196 (+data_disk /data node: docker requires it through a Tier-0 drop-in, planned until Kent runs setup-data-mount-guard.sh; openclaw-gateway and the held claude services require it; +felix-data-mount-check, the once-per-boot /data alert) + #1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
+updated_by: '#1196 (2026-12-08: docker /data drop-in installed) + #1196 (+data_disk /data node: docker requires it through a Tier-0 drop-in, planned until Kent runs setup-data-mount-guard.sh; openclaw-gateway and the held claude services require it; +felix-data-mount-check, the once-per-boot /data alert) + #1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
 tags: [309, 408, 518, 519, 520, 579, 679, 699, 1120, 1133, 1196]
 ---
 
@@ -157,7 +157,7 @@ graph LR
     scriptdrift -->|"monitors<br/>(repo vs deployed script;<br/>never writes, #903)"| restic
     restic -.->|"requires<br/>(/mnt/backups really mounted;<br/>best-effort recovery, #1181)"| drivercv
 
-    docker -.->|"requires<br/>(RequiresMountsFor + BindsTo;<br/>Tier 0, planned #1196)"| data_disk
+    docker -.->|"requires<br/>(RequiresMountsFor + BindsTo;<br/>Tier 0, #1196; installed 2026-12-08)"| data_disk
     openclaw -->|"requires<br/>(held by start guard, #1196)"| data_disk
     canary -->|"requires<br/>(held by start guard, #1196)"| data_disk
     crontabcap -->|"requires<br/>(held by start guard, #1196)"| data_disk

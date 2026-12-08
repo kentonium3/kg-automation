@@ -245,7 +245,7 @@ The helper does NOT trigger an openclaw restart.
 - **Data owner**: uid 1000:gid 0 (matches container runtime user)
 - **Backup**: Automatically included (under `/data/services/`)
 - **Runbook**: `docs/runbooks/vikunja-ops.md`
-- **`/data` dependency (#1196, planned)**: held with `docker.service` once Kent installs the Tier-0 drop-in `docker.service.d/10-data-mount.conf` (`RequiresMountsFor=/data`, `BindsTo=data.mount`). After a boot without `/data`, start it explicitly (`sudo systemctl start docker vikunja transcribe`): `ExecStop` runs `compose down`, so its containers do not come back with docker alone. See [office2-os-maintenance § Boot without `/data`](<../../runbooks/office2-os-maintenance.md#boot-without-data-1196>).
+- **`/data` dependency (#1196, installed 2026-12-08)**: held with `docker.service` by the Tier-0 drop-in `docker.service.d/10-data-mount.conf` (`RequiresMountsFor=/data`, `BindsTo=data.mount`). After a boot without `/data`, start it explicitly (`sudo systemctl start docker vikunja transcribe`): `ExecStop` runs `compose down`, so its containers do not come back with docker alone. See [office2-os-maintenance § Boot without `/data`](<../../runbooks/office2-os-maintenance.md#boot-without-data-1196>).
 - **F006 additions (Goals project RETIRED)**: the F006 Goals Vikunja project (formerly top-level id=11) and its Goals saved filter were **deleted in the #717/#714 reorg** — the goal-declaration concept now lives in the separate steering-wheel design effort, not as a Vikunja project. `metalcasework` label (#ff9800) still exists. The `scripts/vikunja/setup_goals.py` setup script and `docs/runbooks/goals-ops.md` runbook are retained as F006-v1 historical record (see their retirement banners).
 
 ### Obsidian Sync (pre-F001, updated F011, system-level confirmed #202)
@@ -282,7 +282,7 @@ The helper does NOT trigger an openclaw restart.
 - **Data**: transcripts at `/data/transcripts/`, models at `/data/services/transcribe/models/` (bind mount, unchanged by #190)
 - **Backup**: Included, excluding `/data/services/transcribe/models` (re-downloadable)
 - **Runbook**: `docs/runbooks/transcribe-ops.md`
-- **`/data` dependency (#1196, planned)**: same as Vikunja: held with `docker.service` by the Tier-0 drop-in once installed. On 2026-12-07, with `/data` unmounted, Docker auto-created this service's bind-mount source on the root filesystem and the container downloaded a 1.5 GB model into it; the write guard (`chattr +i` on the bare `/data`) prevents that once installed.
+- **`/data` dependency (#1196, installed 2026-12-08)**: same as Vikunja: held with `docker.service` by the Tier-0 drop-in. On 2026-12-07, with `/data` unmounted, Docker auto-created this service's bind-mount source on the root filesystem and the container downloaded a 1.5 GB model into it; the write guard (`chattr +i` on the bare `/data`) now prevents that.
 - **GPU acceleration** (issue #80, 2026-05-08): runs on GTX 1060 6GB via `nvidia-container-toolkit`. Compute type `int8` (Pascal-appropriate; float16 not supported on this generation). Model VRAM ~830 MiB. Real-time factor ~7x for medium.en (15.8 min audio → 2.3 min processing).
 - **GPU runtime requirements**: Compose file declares `deploy.resources.reservations.devices` requesting NVIDIA driver. Container needs `LD_LIBRARY_PATH` set to pip-installed nvidia lib paths so ctranslate2 can find `libcublas.so.12` (cuDNN auto-discovers, cuBLAS does not).
 
