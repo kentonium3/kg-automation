@@ -1,0 +1,55 @@
+schema_version: v1
+name: data-mount-guard-units
+issue: kentonium3/kg-automation#1196
+tier: 3
+entrypoint: scripts/deploy/deploy-data-mount-guard-units.py
+audited_surface: true
+verification:
+  pre:
+  - scripts/deploy/deploy-data-mount-guard-units.py --dry-run
+  post:
+  - test "$(systemctl --user is-enabled felix-data-mount-check.timer)" = enabled
+  - systemctl --user show felix-canary.service -p ExecStartPre | grep -q require-data-mount
+  - systemctl --user show openclaw-gateway.service -p DropInPaths | grep -q data-mount.conf
+  - test "$(systemctl --user show openclaw-gateway.service -p ActiveState --value)"
+    = active
+  - 'grep -q ''"mounted": true'' "$HOME/.local/state/felix/data-mount-check/last.json"'
+created_at: '2026-12-08T00:18:06Z'
+created_by: claude-opus-5-5
+notes: '#1196 (WP03). Installs, from scripts/office2/data_mount_policy.json: the 17
+  hold units (guard first in ExecStartPre), the 3 *-onfailure emitters (ConditionPathIsMountPoint=/data)
+  and felix-data-mount-check.service into ~/.config/systemd/user/; the gateway drop-in
+  data-mount.conf into openclaw-gateway.service.d/; felix-data-mount-check.timer,
+  enabled --now.
+
+
+  NOTHING IS RESTARTED: services and drop-in use action none. The openclaw-gateway
+  is explicitly not restarted (its drop-in applies at its next start) and the entrypoint
+  checks its ActiveState and MainPID are unchanged; felix-deployer is not restarted
+  either. Only the new timer is acted on; OnStartupSec is long past, so the boot check
+  runs at once.
+
+
+  Never pages: refuses unless /data is mounted, re-checks before any fallback start,
+  fails loudly (DATA_NOT_MOUNTED) on a mounted:false status record. Verifies the LOADED
+  state (guard first, NeedDaemonReload=no, gateway DropInPaths, emitter Condition
+  from the loaded fragment, timer enabled+active, this boot''s status record mounted=true
+  attempts=0 alerted=false). Tier 3.
+
+
+  Rebaseline: automatic, no expected_baselines (docs/runbooks/deployment.md). Every
+  file lands under ~/.config/systemd/user/ (systemd-user-units host_paths) via scripts/deploy/lib/userunits.py,
+  which reports each changed file (#1072), so all four surface baselines are expected
+  whatever range is pulled; the merge that queues this also changes those unit files,
+  all matched by that surface, so the observe range sees them too. The timer enable
+  drifts enabled-services and systemd-user-units, same surface. No runtime-CLI or
+  non-unit baseline change. Closeout: confirm the rebaseline outcome is completed.
+
+
+  Rollback: git revert; a later units deploy re-installs prior bytes. Manually as
+  claude: systemctl --user disable --now felix-data-mount-check.timer; rm ~/.config/systemd/user/openclaw-gateway.service.d/data-mount.conf;
+  copy the reverted units into ~/.config/systemd/user/; systemctl --user daemon-reload.
+
+  '
+apply_mode: manifest
+applied_at: '2026-12-08T01:40:43Z'
