@@ -495,10 +495,26 @@ def test_usage_error_exits_2():
 # ------------------------------------------------------------------ manifest
 
 
-def test_queued_manifest_is_valid_and_points_at_this_entrypoint():
+def _manifest_path():
+    """The queued manifest before deploy, its applied copy after.
+
+    felix-deployer moves ``deploys/queued/data-mount-guard-units.yaml`` to
+    ``deploys/applied/<NNNN>-data-mount-guard-units.yaml`` once applied (0051,
+    2026-12-08), so the manifest lives in exactly one of the two directories.
+    Same resolution as tests/deploy/test_deploy_felix_canary.py.
+    """
+    queued = _ROOT / "deploys/queued/data-mount-guard-units.yaml"
+    if queued.exists():
+        return queued
+    applied = sorted((_ROOT / "deploys/applied").glob("*-data-mount-guard-units.yaml"))
+    assert applied, "manifest is neither queued nor applied"
+    return applied[-1]
+
+
+def test_manifest_is_valid_and_points_at_this_entrypoint():
     from scripts.deploy.lib.manifest import validate_manifest_file
 
-    path = _ROOT / "deploys/queued/data-mount-guard-units.yaml"
+    path = _manifest_path()
     res = validate_manifest_file(path)
     assert res.ok, res.details
     data = yaml.safe_load(path.read_text())
