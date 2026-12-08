@@ -84,6 +84,7 @@ class FakeSystemd:
         self.gateway_pid_after = gateway_pid_after
         self.reloaded = False
         self.calls: list[list[str]] = []
+        self.timeouts: dict[str, float | None] = {}
 
     def _write_record(self) -> None:
         self.status_path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,9 +116,10 @@ class FakeSystemd:
         props.update(self.override.get(unit, {}))
         return props
 
-    def __call__(self, argv: list[str]) -> tuple[int, str, str]:
+    def __call__(self, argv: list[str], *, timeout_s: float | None = None) -> tuple[int, str, str]:
         self.calls.append(list(argv))
         verb = argv[2]
+        self.timeouts[" ".join(argv[2:])] = timeout_s
         if verb == "daemon-reload":
             self.reloaded = True
         elif verb == "enable" and argv[3:] == ["--now", "felix-data-mount-check.timer"]:
@@ -400,6 +402,39 @@ def test_timer_did_not_fire_starts_the_service_once(office2):
     starts = [v for v in sd.verbs() if v[0] == "start"]
     assert starts == [["start", "felix-data-mount-check.service"]]
     assert not any(v[0] == "restart" for v in sd.verbs())
+
+
+def test_fallback_start_is_bounded_by_a_timeout(office2):
+    sd = _sd(office2, timer_fires=False)
+    assert _apply(office2, sd) == 0
+    assert sd.timeouts["start felix-data-mount-check.service"] == mod.FALLBACK_START_TIMEOUT_S
+    assert 0 < mod.FALLBACK_START_TIMEOUT_S <= 300
+
+
+def test_fallback_start_timeout_is_a_clear_deploy_failure(office2, capsys):
+    unit_dir, status_path, _clock = office2
+
+    class Hangs(FakeSystemd):
+        def __call__(self, argv, *, timeout_s=None):
+            if argv[2] == "start":
+                self.calls.append(list(argv))
+                return mod.RC_TIMEOUT, "", f"timed out after {timeout_s}s"
+            return super().__call__(argv, timeout_s=timeout_s)
+
+    sd = Hangs(unit_dir, status_path, timer_fires=False)
+    assert _apply(office2, sd) == 1
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    timed_out = [e for e in events if e["event"] == "fallback_start_timeout"]
+    assert len(timed_out) == 1
+    assert timed_out[0]["timeout_s"] == mod.FALLBACK_START_TIMEOUT_S
+    failed = [e for e in events if e["event"] == "verify_failed" and e["unit"] == "boot-check-status"]
+    assert failed and "timed out" in failed[0]["problems"][0]
+
+
+def test_run_turns_a_subprocess_timeout_into_a_result(tmp_path):
+    rc, _out, err = mod._run([sys.executable, "-c", "import time; time.sleep(10)"], timeout_s=0.3)
+    assert rc == mod.RC_TIMEOUT and "timed out" in err
+    assert mod._run([sys.executable, "-c", "print('ok')"]) == (0, "ok", "")
 
 
 def test_status_poll_is_bounded(office2):

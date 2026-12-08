@@ -64,7 +64,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT))
@@ -90,6 +90,11 @@ MOUNT_CONDITION = ("Unit", "ConditionPathIsMountPoint", "/data")
 STATUS_WAIT_S = 120  # total bound on waiting for the boot check's record
 TIMER_FIRE_WAIT_S = 30  # after this, start the check service once ourselves
 STATUS_POLL_S = 5
+# ``systemctl --user start`` of the oneshot check blocks until the check exits.
+# /data is re-checked as mounted just before, so the check should finish in
+# seconds; this bound stops a wedged start from hanging the deployer tick.
+FALLBACK_START_TIMEOUT_S = 180
+RC_TIMEOUT = 124  # what _run returns when its timeout expires (coreutils timeout(1) convention)
 
 __all__ = ["Plan", "PlanError", "directives", "load_plan", "main", "source_problems"]
 
@@ -98,9 +103,19 @@ def _emit(event: str, **fields: object) -> None:
     print(json.dumps({"event": event, **fields}, sort_keys=True, default=str), flush=True)
 
 
-def _run(argv: list[str]) -> tuple[int, str, str]:
-    p = subprocess.run(argv, capture_output=True, text=True, check=False)
+def _run(argv: list[str], *, timeout_s: float | None = None) -> tuple[int, str, str]:
+    """Run *argv*; with *timeout_s*, a timeout returns ``RC_TIMEOUT`` instead of raising."""
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        return RC_TIMEOUT, "", f"timed out after {timeout_s}s"
     return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+class _BoundedRunner(Protocol):
+    """A :data:`Runner` that also takes a per-call timeout (``_run`` and the test fakes)."""
+
+    def __call__(self, argv: list[str], *, timeout_s: float | None = None) -> tuple[int, str, str]: ...
 
 
 def status_path() -> Path:
@@ -277,7 +292,7 @@ def _snapshot(units: Sequence[str], run: Runner) -> dict[str, dict[str, str]]:
     return snap
 
 
-def _wait_for_status(run: Runner, sleep: Callable[[float], None], monotonic: Callable[[], float],
+def _wait_for_status(run: _BoundedRunner, sleep: Callable[[float], None], monotonic: Callable[[], float],
                      is_mount: Callable[[Path], bool], boot: str) -> list[str]:
     """Poll for this boot's record; start the check once if the timer did not fire."""
     path = status_path()
@@ -303,7 +318,13 @@ def _wait_for_status(run: Runner, sleep: Callable[[float], None], monotonic: Cal
                       message=f"{MOUNTPOINT} is no longer mounted; not starting the check (it would page)")
                 return [f"DATA_NOT_MOUNTED: {MOUNTPOINT} vanished before the fallback start"]
             _emit("timer_did_not_fire", action=f"starting {CHECK_SERVICE} once")
-            rc, _out, err = run(["systemctl", "--user", "start", CHECK_SERVICE])
+            rc, _out, err = run(["systemctl", "--user", "start", CHECK_SERVICE],
+                                timeout_s=FALLBACK_START_TIMEOUT_S)
+            if rc == RC_TIMEOUT:
+                _emit("fallback_start_timeout", severity="error", unit=CHECK_SERVICE,
+                      timeout_s=FALLBACK_START_TIMEOUT_S,
+                      message=f"systemctl --user start {CHECK_SERVICE} did not return; deploy fails")
+                return [f"start {CHECK_SERVICE} timed out after {FALLBACK_START_TIMEOUT_S}s"]
             if rc != 0:
                 return [f"start {CHECK_SERVICE} failed rc={rc}: {err[:500]}"]
             continue
@@ -374,7 +395,7 @@ def _dry_run(is_mount: Callable[[Path], bool] = os.path.ismount, run: Runner | N
     return 0
 
 
-def _apply(run: Runner = _run, sleep: Callable[[float], None] = time.sleep,
+def _apply(run: _BoundedRunner = _run, sleep: Callable[[float], None] = time.sleep,
            monotonic: Callable[[], float] = time.monotonic,
            is_mount: Callable[[Path], bool] = os.path.ismount,
            boot_id: Callable[[], str] = dmc.read_boot_id) -> int:
