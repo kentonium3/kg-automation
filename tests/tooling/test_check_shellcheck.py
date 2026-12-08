@@ -282,8 +282,17 @@ def test_parse_debt_rejects_malformed(bad: str) -> None:
 def test_repo_debt_file_parses_and_names_1199() -> None:
     text = (REPO_ROOT / "tooling" / "shellcheck-debt.txt").read_text(encoding="utf-8")
     assert "#1199" in text
-    debt = cs.parse_debt(text)
-    assert debt, "debt list is seeded from the #1199 baseline"
+    cs.parse_debt(text)  # parses; it may be empty once #1199 clears the last entry
+
+
+def test_empty_debt_file_with_clean_tree_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The list is meant to shrink to nothing: an empty list is success."""
+    _write(tmp_path, "a.sh", "#!/bin/sh\n")
+    _write(tmp_path, cs.DEBT_FILE, "# all debt cleared (#1199)\n")
+    rc, _ = _run_main(tmp_path, FakeRunner(["a.sh"]), capsys)
+    assert rc == 0
 
 
 def test_malformed_debt_file_fails_gate(
