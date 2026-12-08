@@ -80,6 +80,7 @@ def test_guard_is_executable_in_git_index() -> None:
     assert out.split()[0] == "100755"
 
 
+# Local fast feedback only; the CI `shellcheck` job (test-ci.yml, #1198) is the authoritative gate.
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck not on PATH")
 def test_shellcheck_clean() -> None:
     result = subprocess.run(

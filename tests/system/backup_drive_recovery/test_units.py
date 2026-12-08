@@ -110,6 +110,7 @@ SCRIPTS = (RECOVER_SCRIPT, SETUP_SCRIPT, REPO_ROOT / "scripts/office2/restic-bac
            REPO_ROOT / "scripts/office2/office4-backup-access/setup-office4-backup-account.sh")
 
 
+# Local fast feedback only; the CI `shellcheck` job (test-ci.yml, #1198) is the authoritative gate.
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck not installed")
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
 def test_shellcheck(script: Path) -> None:

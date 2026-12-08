@@ -3,8 +3,8 @@ title: Local Test Gate (pre-commit + pre-push hooks)
 doc_type: runbook
 status: approved
 owners: ["@kentonium3"]
-last_updated: '2026-07-12'
-updated_by: '#719-prepush-gate-removed + pre-commit-validate-docs-unconditional'
+last_updated: '2026-12-07'
+updated_by: '#1198-shellcheck-ci-gate'
 audience: humans
 ---
 
@@ -107,6 +107,16 @@ Two CI workflows run on every push to `main`:
 - `docs-ci.yml` — runs **three** validators: `validate_docs.py` (frontmatter +
   enum membership) and `validate_architecture_data.py --strict`.
 
+`test-ci.yml` also hosts a separate **`shellcheck` job** (#1198). It runs
+`make shellcheck` (`tooling/scripts/check_shellcheck.py`) over every tracked
+shell script with shellcheck pinned to v0.9.0 (release tarball, sha256-checked)
+and fails on any warning-or-worse finding not recorded in
+`tooling/shellcheck-debt.txt`. That debt list is a ratchet: a listed script that
+gains a code, gets cleaner, or disappears also fails, so entries can only be
+removed (fixes tracked in #1199). The gate is CI-only and is not in the
+pre-commit hook; run `make shellcheck` locally (it exits 2, never skips, if
+shellcheck is missing).
+
 `.githooks/pre-push` closed the gap for `test-ci` in #571. The `docs-ci` gap
 stayed open: an earlier version of this runbook assumed "the pre-commit hook
 (installed by spec-kitty) handles docs-ci indirectly" — that was never true.
@@ -133,7 +143,7 @@ until hand-patched (**#560**: ~2 days red; **#678**: 7 red runs over 5 hours).
 
 - [`.githooks/pre-commit`](../../.githooks/pre-commit) — doc-validation gate
 - [`.githooks/pre-push`](../../.githooks/pre-push) — no-op (test gate removed, #719)
-- [`Makefile`](../../Makefile) — `docs-check` + `test` targets
+- [`Makefile`](../../Makefile) — `docs-check`, `test` + `shellcheck` targets
 - [`.github/workflows/docs-ci.yml`](../../.github/workflows/docs-ci.yml) — the docs CI side
 - [`.github/workflows/test-ci.yml`](../../.github/workflows/test-ci.yml) — the test CI side (checks code post-push)
 - kentonium3/kg-automation#678 — pre-commit docs gate
