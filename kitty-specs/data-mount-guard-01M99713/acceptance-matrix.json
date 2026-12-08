@@ -1,0 +1,119 @@
+{
+  "mission_slug": "data-mount-guard-01M99713",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/system/data_mount_guard (52 pass): chattr +i via verified private bind; WP04 approved",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:31.917079+00:00",
+      "notes": "Live verification owned post-merge: Kent runs setup-data-mount-guard.sh + live drill (touch /data/x EPERM)."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/system/data_mount_guard: docker drop-in RequiresMountsFor+BindsTo installed and read back",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:35.074128+00:00",
+      "notes": "Live verification owned post-merge: Kent install; drill shows docker Dependency failed."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/office2/test_data_mount_unit_policy.py + test_require_data_mount.py: guard first ExecStartPre in 17 units + gateway drop-in",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:38.128377+00:00",
+      "notes": "Gateway fails at required EnvironmentFile on /data before the guard (documented). Live verification owned post-merge: deploy + drill."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "data_mount_policy.json classification; ratchet test; system units (ssh, tailscale) untouched",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:41.253175+00:00",
+      "notes": "Live verification owned post-merge: drill confirms remote login during outage."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/office2/test_data_mount_check.py (62 pass): one critical alert per boot_id, bounded retry",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:44.306098+00:00",
+      "notes": "Live verification owned post-merge: drill step --ignore-boot-record sends one page."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "ratchet: 3 *-onfailure emitters carry ConditionPathIsMountPoint=/data; held OnFailure targets only emitters",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:47.373636+00:00",
+      "notes": "Live verification owned post-merge: drill."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "boot check mounted path: no emit, decided terminal; guard exits 0 when mounted (tests)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:50.625189+00:00",
+      "notes": "Live verification owned post-merge: deploy verification records mounted:true, attempts:0, alerted:false."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/system/data_mount_guard: dry-run mutates nothing; refuses untrusted checkout and non-empty dir; uninstall works unmounted; shellcheck clean",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:53.805842+00:00",
+      "notes": "Live verification owned post-merge: Kent dry-run then install."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/deploy/test_deploy_data_mount_guard_units.py (31) + manifest schema; deploys/queued/data-mount-guard-units.yaml",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:03:56.963759+00:00",
+      "notes": "Live verification owned post-merge: felix-deployer applies after merge to main; live verify then flip inventory entry to active."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "docs/runbooks/office2-os-maintenance.md 'Boot without /data (#1196)'; reviewed against code",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:04:00.046704+00:00",
+      "notes": "Two minor runbook fixes queued for post-merge pass."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "service inventory, deps view, backup-and-recovery, observability, INDEX, roadmap; validate_docs + validate_architecture_data OK",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-08T01:04:03.128019+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

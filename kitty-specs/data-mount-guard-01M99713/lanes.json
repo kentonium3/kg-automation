@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "mission_slug": "data-mount-guard-01M99713",
+  "mission_id": "01M99713Q8THGXKG3BXZKJ0JMG",
+  "mission_branch": "kitty/mission-data-mount-guard-01M99713",
+  "target_branch": "feat/data-mount-guard",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "scripts/office2/data_mount_check.py",
+        "scripts/office2/felix-data-mount-check.service",
+        "scripts/office2/felix-data-mount-check.timer",
+        "tests/office2/test_data_mount_check.py"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "scripts/system/data-mount-guard/docker-data-mount.conf",
+        "scripts/system/data-mount-guard/setup-data-mount-guard.sh",
+        "tests/system/data_mount_guard/__init__.py",
+        "tests/system/data_mount_guard/conftest.py",
+        "tests/system/data_mount_guard/test_setup_data_mount_guard.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "scripts/deploy/felix-deployer/felix-deployer.service",
+        "scripts/office2/backup-script-drift.service",
+        "scripts/office2/credential-health-check.service",
+        "scripts/office2/credential-liveness-probe.service",
+        "scripts/office2/crontab-capture.service",
+        "scripts/office2/data_mount_policy.json",
+        "scripts/office2/felix-canary-onfailure.service",
+        "scripts/office2/felix-canary.service",
+        "scripts/office2/felix-core-digest.service",
+        "scripts/office2/felix-doc-auditor.service",
+        "scripts/office2/felix-habit-sweeper.service",
+        "scripts/office2/felix-habits-weekly-onfailure.service",
+        "scripts/office2/felix-habits-weekly.service",
+        "scripts/office2/felix-health-check.service",
+        "scripts/office2/felix-heartbeat-gate.service",
+        "scripts/office2/felix-openclaw-updates-onfailure.service",
+        "scripts/office2/felix-openclaw-updates.service",
+        "scripts/office2/felix-trust-scan.service",
+        "scripts/office2/require-data-mount",
+        "scripts/openclaw/deploy/agent-prompt-sync.service",
+        "scripts/openclaw/deploy/agent-skill-sync.service",
+        "scripts/openclaw/openclaw-gateway.service.d/data-mount.conf",
+        "scripts/sync/systemd/felix-vikunja-sync.service",
+        "tests/office2/test_data_mount_unit_policy.py",
+        "tests/office2/test_require_data_mount.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "deploys/queued/data-mount-guard-units.yaml",
+        "scripts/deploy/deploy-data-mount-guard-units.py",
+        "tests/deploy/test_deploy_data_mount_guard_units.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "docs/INDEX.md",
+        "docs/design/architecture/backup-and-recovery.md",
+        "docs/design/architecture/data/audited-surfaces.json",
+        "docs/design/architecture/data/service-inventory.json",
+        "docs/design/architecture/observability-and-alerting.md",
+        "docs/design/architecture/service-dependencies.view.md",
+        "docs/design/architecture/service-inventory.md",
+        "docs/runbooks/office2-os-maintenance.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c",
+        "lane-d"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-07T23:21:33.125465+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "e0b6db6e2ebc84480d885e9ddef1eb8ab3d11046"
+}

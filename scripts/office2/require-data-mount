@@ -1,0 +1,9 @@
+#!/bin/sh
+# require-data-mount — ExecStartPre start guard (kentonium3/kg-automation#1196).
+# Exits 1 with a message naming /data when the mount point is not mounted, so the
+# unit enters `failed` and `systemctl --user --failed` points at one cause.
+# Writes nothing. Optional $1 overrides the mount point (tests only).
+mp=${1:-/data}
+if mountpoint -q "$mp"; then exit 0; fi
+printf 'held: %s is not mounted (kentonium3/kg-automation#1196); see docs/runbooks/office2-os-maintenance.md\n' "$mp" >&2
+exit 1

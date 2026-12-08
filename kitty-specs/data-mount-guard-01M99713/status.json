@@ -1,0 +1,106 @@
+{
+  "event_count": 40,
+  "last_event_id": "01M99JX26TXJAWD1AFK8NFJ48H",
+  "materialized_at": "2026-12-08T01:04:48.346336+00:00",
+  "mission_number": "",
+  "mission_slug": "data-mount-guard-01M99713",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M99JWSWGDCRTXBT6ZDSKW02T",
+      "last_transition_at": "2026-12-08T01:04:39.824328+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP01-boot-check/review-cycle-1.md",
+        "reference": "review-cycle://data-mount-guard-01M99713/WP01-boot-check/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 815140,
+      "shell_pid_created_at": "1796685767.44"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M99JWY5KE6HB9QRSA12HJYEM",
+      "last_transition_at": "2026-12-08T01:04:44.211577+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP02-unit-hold-policy/review-cycle-1.md",
+        "reference": "review-cycle://data-mount-guard-01M99713/WP02-unit-hold-policy/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1113595,
+      "shell_pid_created_at": "1796686761.54"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M99JX05XWNFDHFDB5YV921VZ",
+      "last_transition_at": "2026-12-08T01:04:46.269925+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP03-user-scope-deploy/review-cycle-1.md",
+        "reference": "review-cycle://data-mount-guard-01M99713/WP03-user-scope-deploy/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1502211,
+      "shell_pid_created_at": "1796688775.85"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M99JWW11SE6RWMN67HY63ERP",
+      "last_transition_at": "2026-12-08T01:04:42.017604+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP04-tier0-installer/review-cycle-1.md",
+        "reference": "review-cycle://data-mount-guard-01M99713/WP04-tier0-installer/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 817738,
+      "shell_pid_created_at": "1796685781.24"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M99JX26TXJAWD1AFK8NFJ48H",
+      "last_transition_at": "2026-12-08T01:04:48.346336+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP05-runbook-and-architecture-docs/review-cycle-1.md",
+        "reference": "review-cycle://data-mount-guard-01M99713/WP05-runbook-and-architecture-docs/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1700832,
+      "shell_pid_created_at": "1796690005.87"
+    }
+  }
+}

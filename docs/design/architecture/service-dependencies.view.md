@@ -5,10 +5,10 @@ level: reference
 status: approved
 owners: [kgale]
 last_validated: 2026-11-23
-revision: v1.7
+revision: v1.8
 audience: agents_and_humans
-updated_by: '#1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
-tags: [309, 408, 518, 519, 520, 579, 679, 699, 1120, 1133]
+updated_by: '#1196 (+data_disk /data node: docker requires it through a Tier-0 drop-in, planned until Kent runs setup-data-mount-guard.sh; openclaw-gateway and the held claude services require it; +felix-data-mount-check, the once-per-boot /data alert) + #1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
+tags: [309, 408, 518, 519, 520, 579, 679, 699, 1120, 1133, 1196]
 ---
 
 # Service Dependencies
@@ -16,6 +16,14 @@ tags: [309, 408, 518, 519, 520, 579, 679, 699, 1120, 1133]
 Visual dependency map of office2 services, grouped by tier.
 Arrows show runtime dependencies. The critical external path
 (port 443 through tailscale-serve into vikunja) is highlighted.
+Updated 2026-12-07 (#1196, mission `data-mount-guard-01M99713`) — added the
+`/data` data-disk node. `docker` requires it (dotted: planned, a Tier-0
+`docker.service` drop-in not installed until Kent runs
+`setup-data-mount-guard.sh`), so vikunja and transcribe-api are held with it;
+`openclaw-gateway` and the claude services drawn here are held by a start guard
+while it is unmounted (the full list of 17 held services is
+`scripts/office2/data_mount_policy.json`, not drawn). `felix-data-mount-check`
+monitors it and pages once per boot when it is missing.
 Updated 2026-11-23 (#1133, mission `crash-loop-unit-alerting-01M858E8`) — added
 the Observability subgraph with `felix-canary` and its crash-loop read
 dependencies on the systemd system manager, the `claude` user manager and the
@@ -88,6 +96,7 @@ graph LR
 
     subgraph Observability["Observability (Tier 3)"]
         canary["felix-canary<br/>Tier 3<br/>(15-min, crash-loop stage #1133)"]
+        datamountcheck["felix-data-mount-check<br/>Tier 3<br/>(once per boot, #1196)"]
     end
 
     subgraph Sync["Sync Services (Tier 3)"]
@@ -111,6 +120,7 @@ graph LR
         gog["gog CLI<br/>(Workspace: mail/drive —<br/>Calendar migrated off #699)"]
         google_cal_api["Google Calendar API v3"]
         livepatch_cloud["livepatch.canonical.com"]
+        data_disk["/data<br/>(data.mount, data disk)"]
     end
 
     vikunja -->|"requires"| tailscale
@@ -147,6 +157,12 @@ graph LR
     scriptdrift -->|"monitors<br/>(repo vs deployed script;<br/>never writes, #903)"| restic
     restic -.->|"requires<br/>(/mnt/backups really mounted;<br/>best-effort recovery, #1181)"| drivercv
 
+    docker -.->|"requires<br/>(RequiresMountsFor + BindsTo;<br/>Tier 0, planned #1196)"| data_disk
+    openclaw -->|"requires<br/>(held by start guard, #1196)"| data_disk
+    canary -->|"requires<br/>(held by start guard, #1196)"| data_disk
+    crontabcap -->|"requires<br/>(held by start guard, #1196)"| data_disk
+    datamountcheck -.->|"monitors<br/>(one critical page per boot<br/>when unmounted, #1196)"| data_disk
+
     canary -.->|"monitors<br/>(NRestarts, unprivileged;<br/>planned #1133)"| systemd_sys
     canary -.->|"monitors<br/>(NRestarts, own manager;<br/>planned #1133)"| systemd_user
     canary -.->|"monitors<br/>(RestartCount, nonexistent DOCKER_CONFIG;<br/>planned #1133)"| docker
@@ -176,6 +192,12 @@ graph LR
   and its own `claude` user manager, `RestartCount` from the docker daemon)
   without sudo or the journal. It never restarts or stops a unit. A manager it
   cannot read makes that scope `unknown`; the scope is never read as healthy.
+- **One disk, one cause (#1196)**: the `/data` data disk is a shared
+  dependency of docker (so vikunja and transcribe-api), the gateway and 17
+  claude services. Without it they are held, not started against the bare
+  folder on the root filesystem, and `felix-data-mount-check`, which has no
+  `/data` dependency itself, sends the single page. The docker edge is planned
+  until Kent runs the Tier-0 installer.
 - **Sync independence**: obsidian-sync has no dependency on the core or
   agent tiers, so sync continues even during service outages.
   (second-brain-sync was retired 2026-07-12 — #712.)

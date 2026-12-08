@@ -3,6 +3,8 @@ Description=Felix pull-based deploy applier (oneshot)
 Documentation=https://github.com/kentonium3/kg-automation/blob/main/docs/runbooks/deploy/discipline.md
 
 [Service]
+# #1196: refuse to start while /data is not mounted (see data_mount_policy.json).
+ExecStartPre=/home/claude/kg-automation/scripts/office2/require-data-mount
 Type=oneshot
 WorkingDirectory=/home/claude/kg-automation
 # File-path invocation: the felix-deployer/ directory name contains a

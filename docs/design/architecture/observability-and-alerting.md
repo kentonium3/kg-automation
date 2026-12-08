@@ -6,11 +6,11 @@ level: concept
 audience: agents_and_humans
 owners: [kgale]
 created: 2026-07-11
-last_updated: '2026-11-24'
+last_updated: '2026-12-07'
 last_validated: '2026-11-24'
-version: v1.3
-updated_by: '#327 (felix-canary-registry-01KX8T7B) — captures the reusable observability pattern established by #701 (bus) + #683 (trust-scan) + #327 (canary); #1063 adds §5a, who watches the watcher; crash-loop-unit-alerting-01M858E8 (#1133) adds §2a, the canary crash-loop stage (planned until manifest crash-loop-unit-alerting.yaml is applied); v1.3 (2026-11-24) rewrites §2a for Kent''s tick-counting ruling'
-tags: [327, 683, 701, 706, 516, 269, 707, 1063, 1069, 1133]
+version: v1.4
+updated_by: '#327 (felix-canary-registry-01KX8T7B) — captures the reusable observability pattern established by #701 (bus) + #683 (trust-scan) + #327 (canary); #1063 adds §5a, who watches the watcher; crash-loop-unit-alerting-01M858E8 (#1133) adds §2a, the canary crash-loop stage (planned until manifest crash-loop-unit-alerting.yaml is applied); v1.3 (2026-11-24) rewrites §2a for Kent''s tick-counting ruling; v1.4 (2026-12-07) data-mount-guard-01M99713 (#1196) adds §2b, the once-per-boot /data alert and the onfailure emitters that stand down while /data is unmounted'
+tags: [327, 683, 701, 706, 516, 269, 707, 1063, 1069, 1133, 1196]
 ---
 
 # Observability & Alerting — the Deterministic-Scanner Pattern
@@ -187,6 +187,40 @@ inventory entry cannot express.
    ceiling at 15 s per call.
 
 Ops: [canary-registry-ops.md § Crash-loop detection](<../../runbooks/canary-registry-ops.md#crash-loop-detection>).
+
+## 2b. A one-shot producer: the `/data` boot check (#1196)
+
+Not a scanner, but an alert producer on the same bus, and a deliberate
+exception to two items of the §6 checklist.
+
+- **Source** `office2/data-mount-check`, severity **`critical`**, title
+  `office2: /data not mounted after boot`. At most **one page per boot**: a
+  per-boot status record keyed by the kernel `boot_id`
+  (`~/.local/state/felix/data-mount-check/last.json`, root filesystem) makes the
+  decision terminal. The check retries delivery until the bus confirms it (45 s
+  apart, 480 s deadline) and stops early if `/data` comes back, so a duplicate is
+  possible only after an attempt that was sent but not confirmed. A missed page
+  is worse than a duplicate.
+- **Runs without `/data`.** It is `felix-data-mount-check.timer` (claude user
+  unit, `OnStartupSec=60s`, no schedule), with no `/data` directive, code and
+  topic env on the root filesystem. The bus's ledger write under `/data` fails
+  and is swallowed (the ledger is best-effort by design), so **this alert has
+  no ledger line**: the status record is its only durable trace.
+- **One cause, one page.** The held claude units fail their start guard, which
+  fires `OnFailure=` on the three units that have it. Their emitters
+  (`felix-canary-onfailure`, `felix-habits-weekly-onfailure`,
+  `felix-openclaw-updates-onfailure`) carry `ConditionPathIsMountPoint=/data`
+  and **stand down** while `/data` is unmounted; with `/data` mounted they page
+  as before. The canary itself is held during the outage, so it does not page
+  either; after recovery its crash-loop stage (§2a) may page once for the
+  gateway, whose restart counter rose while it was held.
+- **Exceptions to §6.** No `OnFailure=` shim (it *is* the alert; a run that
+  exhausts its retries exits 1 and shows in `systemctl --user --failed`), and no
+  freshness `health_check` (a once-per-boot record has no freshness bound). Its
+  inventory entry declares a `systemd-status` probe of the timer instead, which
+  catches a disabled or missing timer.
+
+Ops: [office2-os-maintenance § Boot without `/data`](<../../runbooks/office2-os-maintenance.md#boot-without-data-1196>).
 
 ## 3. Deploy discipline (the pattern's ops half)
 

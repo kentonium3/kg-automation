@@ -1,0 +1,20 @@
+[Unit]
+Description=felix /data mount check — one critical alert per boot when /data is not mounted (#1196)
+# No /data directives: this unit IS the alert (data_mount_policy.json "exempt").
+# No OnFailure=: a failed run (retries exhausted) shows in `systemctl --user --failed`.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m scripts.office2.data_mount_check
+Environment=HOME=/home/claude
+Environment=PYTHONPATH=/home/claude/kg-automation
+WorkingDirectory=/home/claude/kg-automation
+# Load FELIX_ALERT_NTFY_TOPIC for the unified felix-alert bus
+# (scripts/common/alert_bus/). Credential: felix-alert-ntfy-topic; template
+# scripts/common/alert_bus.env.sample. The env file is on the root filesystem,
+# so it is readable while /data is missing. Leading "-" keeps startup non-fatal
+# if the file is absent (the bus returns NTFY_MISSING_TOPIC, the check retries
+# until its deadline and records that reason).
+EnvironmentFile=-/home/claude/.config/felix/alert-bus/env
+# Worst case: 480 s deadline + one 15 s delivery attempt, under this ceiling.
+TimeoutStartSec=600

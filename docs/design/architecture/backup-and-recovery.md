@@ -56,6 +56,29 @@ wedge is unproven until the next real recurrence; when they do not, the outcome
 is `needs_physical_replug`. Operations: [restic-backup-ops § Backup drive
 missing](<../../runbooks/restic-backup-ops.md#backup-drive-missing-mntbackups-not-mounted>).
 
+### Data-disk absence at boot (#1196)
+
+`/data` is the data disk (fstab `UUID=2debdf21-… /data ext4 defaults 0 2`, no
+`nofail`). On 2026-12-07 its boot-time fsck was killed, `/data` stayed
+unmounted, the boot still reached multi-user, and services wrote into the bare
+`/data` folder on the root filesystem. Data written there is hidden, and
+effectively lost, once the disk is mounted over it. Three layers now guard that
+boot:
+
+| Layer | Mechanism | Delivery | State |
+|-------|-----------|----------|-------|
+| Write guard | `chattr +i` on the underlying root-fs `/data` directory, set through a private bind mount of `/`. Every create in the bare folder fails (`Operation not permitted`), root and Docker included; mounting over it is unaffected. | Tier 0: `scripts/system/data-mount-guard/setup-data-mount-guard.sh`, run by Kent (`--dry-run`, `--uninstall`) | planned |
+| Holds | Docker: drop-in `docker.service.d/10-data-mount.conf` (`RequiresMountsFor=/data`, `BindsTo=data.mount`); vikunja and transcribe are held through `Requires=docker.service`. claude user services: a failing `ExecStartPre` guard (`scripts/office2/require-data-mount`) on 17 units plus an `openclaw-gateway` drop-in, so each shows `failed` with one named cause. | Docker drop-in: the same Tier-0 installer. User units: `deploys/queued/data-mount-guard-units.yaml` (Tier 3, felix-deployer) | Docker: planned. User units: on merge. |
+| One alert | `felix-data-mount-check` (claude user timer, once per boot, 60 s after the user manager starts) sends one `critical` felix-alert page when `/data` is not a mount point; the three `*-onfailure` emitters stand down (`ConditionPathIsMountPoint=/data`) so the held units do not page as well. | `deploys/queued/data-mount-guard-units.yaml` | on merge |
+
+The Tier-0 parts are out-of-band host changes: felix-deployer does not see
+them, and the installer prints the manual baseline reset. The pipeline parts
+rebaseline automatically. Recovery (fsck, mount, then reboot or start the held
+services), the live drill and the bare-folder cleanup procedure are in
+[office2-os-maintenance § Boot without `/data`](<../../runbooks/office2-os-maintenance.md#boot-without-data-1196>).
+A boot that drops into emergency mode instead is out of scope: nothing runs, so
+nothing writes and nothing alerts.
+
 ### Backup Sources
 
 | Path | Contents |
