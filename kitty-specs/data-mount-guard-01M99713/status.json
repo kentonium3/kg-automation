@@ -2,10 +2,9 @@
   "event_count": 40,
   "last_event_id": "01M99JX26TXJAWD1AFK8NFJ48H",
   "materialized_at": "2026-12-08T01:04:48.346336+00:00",
-  "mission_number": "136",
+  "mission_number": "",
   "mission_slug": "data-mount-guard-01M99713",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,169 +19,88 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "claude",
       "force_count": 0,
       "implementer_of_record": "claude",
       "lane": "done",
       "last_event_id": "01M99JWSWGDCRTXBT6ZDSKW02T",
       "last_transition_at": "2026-12-08T01:04:39.824328+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP01 built (commit dfe41f7b5 on kitty/mission-data-mount-guard-01M99713-lane-a): scripts/office2/data_mount_check.py (BootCheckStatus record with atomic temp+os.replace write that refuses any path resolving under the mountpoint, symlinks included; run_check with injected clock/probe/emitter, terminal per-boot decided record, mount recheck before each retry, remaining-budget bound elapsed+45+15<=480; safe_emit wraps any bus exception as EMIT_EXCEPTION:<type>; --dry-run and --report write nothing and never emit; --report lists hold+dropins units from data_mount_policy.json with held_by_data, docker guarded true/false/None, degrades to policy unavailable), felix-data-mount-check.service/.timer per the WP text, tests/office2/test_data_mount_check.py (62 tests). Commands: python3 -m pytest -q tests/office2/test_data_mount_check.py -> 62 passed, rc 0; make test -> 11995 passed, 838 skipped, 1 xfailed, rc 0; uvx pyflakes <2 changed .py> rc 0; uvx ruff check <2 changed .py> rc 0 (no repo ruff config; user-level rules); systemd-analyze verify --user on both units rc 0; python3 -m scripts.office2.data_mount_check --help rc 0. Attempt timeout: no worker thread; the bus already bounds an attempt (delivery._SUBPROCESS_TIMEOUT=15 s, curl --max-time 10), pinned by a test. Ledger: emit() cannot raise on a ledger failure (record_alert catches all and emit guards it again); tested with an unwritable FELIX_ALERT_LEDGER_DIR. Deviations: recovered status keeps attempts=n (truthful) although data-model says mounted:true implies attempts 0; a status-write OSError mid-loop is logged and the alert continues; a status path under the mountpoint exits 2 before any probe or emit.",
-        "Approved. 62 tests pass; deadline bounds worst case at 540 s from user-manager start; decided terminal on all branches; dry-run/report write nothing. 3 MINOR (unguarded boot_id read, dry-run on decided record wording, data-model attempts wording). Reviewer model: Claude Sonnet, 2026-12-07 (implementer Claude Opus)."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP01-boot-check/review-cycle-1.md",
         "reference": "review-cycle://data-mount-guard-01M99713/WP01-boot-check/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1030416,
-      "shell_pid_created_at": "1796686638.75",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done"
-      }
+      "shell_pid": 815140,
+      "shell_pid_created_at": "1796685767.44"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "claude",
       "force_count": 0,
       "implementer_of_record": "claude",
       "lane": "done",
       "last_event_id": "01M99JWY5KE6HB9QRSA12HJYEM",
       "last_transition_at": "2026-12-08T01:04:44.211577+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP02 built (commit 84ef3f5ee on lane-b): scripts/office2/require-data-mount (POSIX sh start guard, mode 100755); scripts/office2/data_mount_policy.json (17 hold, 3 stand_down, exempt felix-data-mount-check, dropins openclaw-gateway, 6 not_user_units; exempt/not_user_units are name->reason objects per WP prompt, data-model table says list[str]); guard ExecStartPre inserted as first [Service] line in 17 held units; ConditionPathIsMountPoint=/data appended to [Unit] of the 3 *-onfailure emitters; gateway drop-in scripts/openclaw/openclaw-gateway.service.d/data-mount.conf; ratchet tests/office2/test_data_mount_unit_policy.py (checker over git ls-files -co *.service, 8 rules each with a failing fixture) + tests/office2/test_require_data_mount.py. Diff: 20 unit files x 2 inserted lines, no other changes. Evidence: python3 -m pytest -q tests/office2 -> 357 passed 1 skipped exit 0; ratchet proven red by deleting the felix-trust-scan guard and the habits-weekly-onfailure Condition, then restored green; WP01 --report loads the policy, lists 18 held (17 + gateway), exit 0; dash -n/sh -n clean; shellcheck NOT run (not installed locally or on office2; uvx fetch denied); systemd-analyze verify --user on felix-canary, felix-canary-onfailure, agent-prompt-sync: only missing-binary noise; ruff/mypy not configured in repo; make test exit 2: 1 failed (tests/research/test_arms849_arm_g.py::test_poisoning_one_bridge_leaves_another_in_the_same_process_working, TimeoutError on a 60 s deadline, unrelated research harness), 12021 passed, 839 skipped. EnvironmentFile limitation: CORRECTION to the prompt - repo felix-health-check.service uses EnvironmentFile=-/data/... (optional, verified also on office2 installed copy), so its guard runs and names /data. The only remaining case is the gateway host-side env.conf drop-in (EnvironmentFile=/data/services/openclaw/secrets/openclaw-gateway.env, required): gateway fails at env load (result resources) before the guard, still held and failed, reason does not name /data. Recorded in the ratchet test docstring.",
-        "Approved: 17 held units + gateway drop-in carry the guard as first ExecStartPre; 3 emitters have ConditionPathIsMountPoint=/data; diff is exactly 40 inserted lines across 20 unit files; coverage matches live 21 office2 claude units; guard is read-only, shellcheck clean; tests/office2 358 pass; WP01 --report reads policy (18 held). Ratchet tests cover unclassified, missing guard/condition, stale entry, exempt-with-directive. Reviewer model: Claude Sonnet, 2026-12-07; implementer Claude Opus"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP02-unit-hold-policy/review-cycle-1.md",
         "reference": "review-cycle://data-mount-guard-01M99713/WP02-unit-hold-policy/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1462900,
-      "shell_pid_created_at": "1796688689.95",
-      "subtasks": {
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done"
-      }
+      "shell_pid": 1113595,
+      "shell_pid_created_at": "1796686761.54"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "claude",
       "force_count": 0,
       "implementer_of_record": "claude",
       "lane": "done",
       "last_event_id": "01M99JX05XWNFDHFDB5YV921VZ",
       "last_transition_at": "2026-12-08T01:04:46.269925+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP03 built (commit 27cac5d36 on lane-c): scripts/deploy/deploy-data-mount-guard-units.py (100755; uses scripts.deploy.lib.userunits), deploys/queued/data-mount-guard-units.yaml, tests/deploy/test_deploy_data_mount_guard_units.py (31 tests). Sources derived from data_mount_policy.json (hold+stand_down resolved to exactly one tracked *.service, not_user_units excluded; plus felix-data-mount-check.service; dropins map). apply_units: services none, gateway drop-in none, timer enable-now; tests assert the only mutating systemctl argv is 'enable --now felix-data-mount-check.timer' (no restart/stop of gateway or felix-deployer). Preflight refuses wrong user AND /data not mounted before installing (never page). Verifies loaded state: converged; held first ExecStartPre path= guard, NeedDaemonReload=no, FragmentPath; gateway DropInPaths has data-mount.conf + guard first; emitters Condition from loaded fragment (office2 systemd 255 prints Conditions=[unprintable], probed read-only); timer enabled+active; status file this boot mounted=true attempts=0 alerted=false (120 s bound, one fallback start after re-checking /data); mounted:false -> loud DATA_NOT_MOUNTED fail; gateway ActiveState+MainPID unchanged. Tests: python3 -m pytest -q tests/deploy -> 2202 passed, 3 skipped (exit 0); make test -> 12058 passed, 834 skipped, 1 xfailed (exit 0); uvx ruff check on both .py -> exit 0; uvx mypy entrypoint -> exit 0; dry-run on office4 as kgale -> clean preflight_failed WRONG_USER, exit 1. expected_baselines: NOT declared - userunits reports every changed file under ~/.config/systemd/user (systemd-user-units host_paths, all 4 baselines incl. enabled-services) per #1072, and the merge range also changes the unit files matched by that surface. Deviations: held-unit before/after check fails only if a unit active before is inactive after (oneshots may legitimately start from their timers during the deploy); strict ActiveState+MainPID equality is applied to the gateway.",
-        "Approved: no restart/stop/kill paths (tests assert argv; only timer enable --now); /data-mounted preflight twice, mounted:false fails loudly as DATA_NOT_MOUNTED; sources derived from policy with not_user_units excluded and unique-basename check; verification reads loaded state (NeedDaemonReload=no, FragmentPath, DropInPaths, loaded fragment for emitter Condition); manifest valid, no expected_baselines is correct (userunits reports files under host_paths per #1072 and the merge range touches matching unit files; enabled-services shares the surface); 57 tests pass. Boot check is idempotent per boot so poll plus 30s fallback cannot double-alert. reviewer model: Claude Sonnet, 2026-12-07; implementer Claude Opus"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP03-user-scope-deploy/review-cycle-1.md",
         "reference": "review-cycle://data-mount-guard-01M99713/WP03-user-scope-deploy/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1694365,
-      "shell_pid_created_at": "1796689908.71",
-      "subtasks": {
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done"
-      }
+      "shell_pid": 1502211,
+      "shell_pid_created_at": "1796688775.85"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "claude",
       "force_count": 0,
       "implementer_of_record": "claude",
       "lane": "done",
       "last_event_id": "01M99JWW11SE6RWMN67HY63ERP",
       "last_transition_at": "2026-12-08T01:04:42.017604+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP04 built: scripts/system/data-mount-guard/setup-data-mount-guard.sh (Tier 0, 100755) + docker-data-mount.conf (RequiresMountsFor=/data, BindsTo=data.mount) + tests/system/data_mount_guard (52 tests). Installer: seam check (DMG_ROOT refused without DMG_TEST_MODE=1), args, root, tools, #1181 checkout trust (plus symlinked-ancestor and /home/claude refusals); install needs /data mounted; private bind 'mount --bind --make-private / <mktemp -d /run/data-mount-guard.XXXXXX>' then verify <bind>/data is a dir, not a symlink, and stat -c %d equals that of / BEFORE any lsattr/chattr; empty-dir check (lists up to 10, points at office2-os-maintenance.md); chattr +i with lsattr read-back; bind unmounted right after; install -D drop-in root:root 0644; daemon-reload always; systemctl show read-back; MANUAL archive-first baseline footer. Uninstall opens+verifies the bind first, removes drop-in, reloads, fails if DropInPaths still lists ours (other-source /data deps only noted), chattr -i + read-back; works with /data unmounted. EXIT trap (plus INT->130, TERM->143) unmounts and removes the bind. Commands: 'python3 -m pytest tests/system/data_mount_guard -q' -> 52 passed, 1 skipped (shellcheck not installed locally), exit 0; 'make test' -> 11984 passed, 840 skipped, 1 xfailed, exit 0; 'bash -n' ok. shellcheck NOT run (not installed; fetching it via uvx was denied); the test_shellcheck test runs it when present. Mutation checks: disabling the device check, the EXIT trap, the TERM trap or the symlink check each turns tests red. Deviation: uninstall verifies the bind before removing the drop-in (contract lists the chattr step last; verifying first keeps 'any precondition failure changes nothing'). Nothing was run against a real host: no mount, chattr, systemctl or install on this machine or office2; every privileged command ran as a logging stub under a fake root.",
-        "Approved. Device-id check precedes every chattr in install and uninstall; trust checks (owner, g/o write, ACL, symlinks, /home/claude) sound; DMG_ROOT refused without DMG_TEST_MODE; EXIT/INT/TERM trap cleans bind; no docker restart/fstab; dry-run mutation-free; uninstall works unmounted. 52 pass, 1 skip (shellcheck absent); manual read found no shellcheck-class defects. Minors only. reviewer model: Claude Sonnet, 2026-12-07; implementer Claude Opus"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP04-tier0-installer/review-cycle-1.md",
         "reference": "review-cycle://data-mount-guard-01M99713/WP04-tier0-installer/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1125974,
-      "shell_pid_created_at": "1796686822.78",
-      "subtasks": {
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done"
-      }
+      "shell_pid": 817738,
+      "shell_pid_created_at": "1796685781.24"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "claude",
       "force_count": 0,
       "implementer_of_record": "claude",
       "lane": "done",
       "last_event_id": "01M99JX26TXJAWD1AFK8NFJ48H",
       "last_transition_at": "2026-12-08T01:04:48.346336+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP05 docs, commit a117f60d3 on lane-e. Files: docs/runbooks/office2-os-maintenance.md (new section Boot without /data (#1196): what you see, diagnose, recover, after recovery, deliberate unmount, live drill, bare-/data cleanup procedure with chattr -i/+i, Tier-0 install/uninstall, out of scope); service-inventory.json (+felix-data-mount-check at status planned, systemd-status probe of the timer; requires /data dependency on 17 held services + openclaw-gateway; PLANNED requires /data on vikunja and transcribe-api; top-level updated_by prepended per file convention); service-inventory.md; service-dependencies.view.md (+/data node, +felix-data-mount-check); backup-and-recovery.md (Data-disk absence at boot); observability-and-alerting.md (new section 2b); docs/INDEX.md; out-of-map docs/design/felix-capability-roadmap.md (one in-progress row in the observability table). audited-surfaces.json NOT changed: new units already covered; docker-data-mount.conf is not a selected unit file, so a system_scope_units entry would fail the stale-exemption test. Results: validate_docs rc=0; validate_architecture_data rc=0 (0 findings); pytest tests/docs tests/tooling 138 passed rc=0; make test (PYTHONPATH/UV_PROJECT_ENVIRONMENT/VIRTUAL_ENV unset) 12111 passed, 834 skipped, 1 xfailed rc=0. First make test run failed test_vikunja_cutover_change_set::test_current_tree because I had appended #1196 to vikunja's entry updated_by (the test pins it to the cutover issue); reverted that one append. Deviations from quickstart/prompt, corrected to match code: recovery and drill must start vikunja and transcribe explicitly (their ExecStop runs compose down, so docker alone does not bring containers back); the drill's --ignore-boot-record run needs the alert topic loaded with set -a (plain shell has no EnvironmentFile, gives NTFY_MISSING_TOPIC); the 2026-12-07 cleanup procedure did not exist in any doc, so it is written new (bind of /, stat -c %d check before deleting). Tier-0 parts documented as planned.",
-        "Docs match merged code (flags, messages, units, installer pointers); cleanup procedure safe (stat -c %d gate, fails safe); validators + tests/docs tests/tooling green (138 passed); no @mentions; Tier-0 parts consistently marked planned. Non-blocking: cleanup section orders umount before the guard-installed chattr -i step. reviewer model: Claude Sonnet, 2026-12-07; implementer Claude Opus"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/kg-automation/.worktrees/data-mount-guard-01M99713-coord/kitty-specs/data-mount-guard-01M99713/tasks/WP05-runbook-and-architecture-docs/review-cycle-1.md",
         "reference": "review-cycle://data-mount-guard-01M99713/WP05-runbook-and-architecture-docs/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1986162,
-      "shell_pid_created_at": "1796691636.33",
-      "subtasks": {
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done"
-      }
+      "shell_pid": 1700832,
+      "shell_pid_created_at": "1796690005.87"
     }
   }
 }
