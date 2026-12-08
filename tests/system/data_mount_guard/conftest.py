@@ -128,7 +128,9 @@ else echo "--------------e------- $p"; fi
 exit 0
 """,
     # install [-D] [-o U] [-g G] [-m M] SRC DST; -o/-g dropped (unprivileged).
+    # FAKE_INSTALL_FAIL: exit 1 without writing anything.
     "install": r"""
+[[ ${FAKE_INSTALL_FAIL:-} == 1 ]] && { echo "install: fake failure" >&2; exit 1; }
 D=0; m=""
 while [[ $1 == -* ]]; do
   case $1 in -D) D=1; shift;; -o|-g) shift 2;; -m) m=$2; shift 2;; *) shift;; esac

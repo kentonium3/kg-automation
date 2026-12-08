@@ -32,7 +32,9 @@
 # 2026-12-07 cleanup in docs/runbooks/office2-os-maintenance.md).
 # It never restarts docker, never edits fstab and never touches the mounted
 # data disk. It ends by printing the manual security-baseline reset: this is an
-# out-of-band change.
+# out-of-band change. If it fails after a change already succeeded (chattr done,
+# install failed, say), the EXIT trap prints "partial install/uninstall", the
+# rerun hint and the same baseline reset.
 #
 # --uninstall: works whether or not /data is mounted (the outage case).
 # Opens and verifies the bind first (so a wrong bind stops it before anything
@@ -90,15 +92,17 @@ usage: sudo bash $(basename "$0") [--dry-run]
 EOF
 }
 
-# Print a mutating command, then run it (or not, under --dry-run).
+# Print a mutating command, then run it (or not, under --dry-run). CHANGED is
+# set only once the command has succeeded (set -e exits before it otherwise),
+# so the EXIT trap knows whether an out-of-band change is in place.
 run() {
-  CHANGED=1
   if [[ $DRY_RUN == 1 ]]; then
     printf 'DRY-RUN: would run:'; printf ' %q' "$@"; printf '\n'
     return 0
   fi
   printf '+'; printf ' %q' "$@"; printf '\n'
   "$@"
+  CHANGED=1
 }
 
 # --- checkout trust (copied from setup-backup-drive-recovery.sh, #1181) ----------
@@ -210,10 +214,22 @@ cleanup() {
   BIND=""
 }
 
+# On a failed exit after something already changed, the out-of-band change is
+# in place: say so, and print the MANUAL baseline reset (the success paths print
+# it themselves and exit 0).
 on_exit() {
   local rc=$?
   trap - EXIT
   cleanup
+  if [[ $rc != 0 && $CHANGED == 1 ]]; then
+    local what=install
+    [[ $UNINSTALL == 1 ]] && what=uninstall
+    {
+      printf '\nERROR: partial %s: some changes were made before the failure above (exit %s).\n' "$what" "$rc"
+      printf '    Fix the cause and rerun the same command; it only changes what is not yet done.\n'
+      baseline_steps
+    } >&2
+  fi
   exit "$rc"
 }
 trap on_exit EXIT

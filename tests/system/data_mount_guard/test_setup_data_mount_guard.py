@@ -192,6 +192,51 @@ def test_mount_failure_leaves_no_directory(host: FakeEnv) -> None:
     assert host.calls_to("chattr") == []
 
 
+# --- partial failure: the baseline footer ------------------------------------------
+
+FOOTER = "reset the office2 security baselines"
+
+
+def test_partial_install_prints_the_baseline_footer(host: FakeEnv) -> None:
+    """chattr +i succeeded, then install failed: the out-of-band attribute is in
+    place, so the MANUAL baseline reset must still be printed on the way out."""
+    res = host.run(FAKE_INSTALL_FAIL="1")
+    assert res.returncode != 0
+    assert host.immutable() and not host.dropin.exists()
+    assert "partial install" in res.stderr
+    assert "rerun" in res.stderr.lower()
+    assert FOOTER in res.stderr and "security-baseline-ops.md" in res.stderr
+    assert len(host.calls_to("umount")) == 1
+
+
+def test_partial_uninstall_prints_the_baseline_footer(host: FakeEnv) -> None:
+    """The drop-in was removed, then the read-back failed: footer on exit."""
+    assert host.run().returncode == 0
+    sc = host.tmp / "fakebin" / "systemctl"
+    sc.write_text(sc.read_text().replace('else /bin/rm -f "$FAKE_STATE/loaded"; fi', "fi"))
+    res = host.run("--uninstall")
+    assert res.returncode != 0
+    assert not host.dropin.exists()
+    assert "partial uninstall" in res.stderr
+    assert FOOTER in res.stderr
+
+
+@pytest.mark.parametrize("knob", ["FAKE_CHATTR_FAIL", "FAKE_MOUNT_FAIL"])
+def test_failure_before_any_change_prints_no_footer(host: FakeEnv, knob: str) -> None:
+    res = host.run(**{knob: "1"})
+    assert res.returncode != 0
+    assert not host.immutable() and not host.dropin.exists()
+    assert FOOTER not in res.stdout + res.stderr
+    assert "partial" not in res.stdout + res.stderr
+
+
+def test_non_empty_refusal_prints_no_footer(host: FakeEnv) -> None:
+    (host.underlying / "stray").write_text("x")
+    res = host.run()
+    assert res.returncode != 0
+    assert FOOTER not in res.stdout + res.stderr
+
+
 # --- dry run -----------------------------------------------------------------------
 
 
