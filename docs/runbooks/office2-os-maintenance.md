@@ -371,10 +371,13 @@ As kgale, at the console or over `ssh office2-kgale`:
 - `felix-canary`'s crash-loop stage may page **once** for `openclaw-gateway`:
   its restart counter (`NRestarts`) jumped while it retried every 10 s during
   the outage. That is expected, not a new fault.
-- The alert-bus ledger has no entry for the boot alert: the ledger lives under
-  `/data`, and the bus swallows that write failure by design. The status record
-  is `~/.local/state/felix/data-mount-check/last.json` (claude, root
-  filesystem).
+- The boot alert is **not** in the usual alert-bus ledger under `/data`. The
+  check routes its own ledger to the root filesystem, beside its status record,
+  so it never writes under the missing mountpoint: as claude, the record is
+  `~/.local/state/felix/data-mount-check/last.json` and every delivery attempt
+  is in `~/.local/state/felix/data-mount-check/alert-ledger/<date>.jsonl`. (An
+  operator-set `FELIX_ALERT_LEDGER_DIR` is respected only when it is outside
+  `/data`.)
 - If anything landed in the bare `/data` folder (before the guard was
   installed), clean it with the procedure below before installing.
 
@@ -394,7 +397,11 @@ systemctl --user stop openclaw-gateway
 
 (the second as claude), then `sudo umount /data`. Stop `docker.socket` too:
 otherwise a client connecting to the socket re-starts docker, and starting
-docker pulls in `data.mount` and mounts `/data` again. No boot alert is sent for
+docker pulls in `data.mount` and mounts `/data` again. If `umount` says `target is busy`, something still has a file open
+under `/data`. Find it with `sudo fuser -vm /data` (or `sudo lsof +f -- /data`),
+stop that process or service, and retry. Do **not** use `umount -l` (lazy): it
+detaches the path while the holders keep writing to the disk, so the bare folder
+looks unmounted when the filesystem is not, and the drill proves nothing. No boot alert is sent for
 a deliberate unmount (it is not a boot). Held claude timers that fire while
 `/data` is away fail with the `held:` line, which is expected; afterwards follow
 **Recover** step 3 and clear them with `systemctl --user reset-failed`.
@@ -410,6 +417,9 @@ in place.
 1. **Stop the dependents and unmount.** As kgale:
    `sudo systemctl stop docker.socket docker`; as claude:
    `systemctl --user stop openclaw-gateway`; then, as kgale, `sudo umount /data`.
+   If it says `target is busy`, run `sudo fuser -vm /data` (or
+   `sudo lsof +f -- /data`) to see what holds it, stop that, and retry. Never
+   `umount -l`: a lazy unmount leaves the disk in use behind the bare folder.
 2. **Check each layer:**
    - **Write guard.** As kgale, `sudo touch /data/x` fails with `touch: cannot
      touch '/data/x': Operation not permitted`. It fails for root too; that is
@@ -479,37 +489,49 @@ stat -c %d / /run/rootfs/data
 ```
 
 **The two numbers must be equal.** If they differ, `/run/rootfs/data` is the
-data disk, not the bare folder: stop, `sudo umount /run/rootfs`, and do not
-delete anything. Then:
+data disk, not the bare folder: stop, `sudo umount /run/rootfs && sudo rmdir
+/run/rootfs`, and do not change or delete anything. Every step below is gated
+on this check; if you come back to it later, run the `stat` again first. Then:
 
 ```
 sudo ls -la /run/rootfs/data
 ```
 
 Copy anything worth keeping onto the mounted `/data` first (it was written
-during the outage and may be real data). Then remove each stray entry by name,
-`sudo rm -r /run/rootfs/data/<entry>`, and clean up the bind:
+during the outage and may be real data).
 
-```
-sudo umount /run/rootfs && sudo rmdir /run/rootfs
-```
-
-**With the guard installed**, the bare directory is immutable, so the removal
-fails with `Operation not permitted`. Lift the attribute through the same
-verified bind before removing entries, and put it back afterwards:
+**With the guard installed**, the bare directory is immutable and the removal
+would fail with `Operation not permitted`. Lift the attribute through the same
+verified bind, after the `stat` check and before removing anything (skip this
+if the guard is not installed):
 
 ```
 sudo chattr -i /run/rootfs/data
 ```
 
+Remove each stray entry by name:
+
+```
+sudo rm -r /run/rootfs/data/<entry>
+```
+
+**With the guard installed**, put the attribute back while the bind is still
+mounted (`lsattr` must show `i`):
+
 ```
 sudo chattr +i /run/rootfs/data && lsattr -d /run/rootfs/data
 ```
 
-(`lsattr` must show `i`.) Alternatively run the installer's `--uninstall`, clean
-up, then install again; the installer checks that the directory is empty. With
-the guard installed nothing should be able to land there, so a non-empty bare
-folder is itself worth an issue.
+Last, clean up the bind:
+
+```
+sudo umount /run/rootfs && sudo rmdir /run/rootfs
+```
+
+Alternatively run the installer's `--uninstall`, clean up, then install again;
+the installer checks that the directory is empty. With the guard installed
+nothing should be able to land there, so a non-empty bare folder is itself
+worth an issue.
 
 ### Installing or removing the guard (Tier 0, Kent)
 
