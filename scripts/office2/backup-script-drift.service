@@ -8,6 +8,8 @@ Description=Compare the repo backup script against the deployed copy (#903)
 Documentation=https://github.com/kentonium3/kg-automation/issues/903
 
 [Service]
+# #1196: refuse to start while /data is not mounted (see data_mount_policy.json).
+ExecStartPre=/home/claude/kg-automation/scripts/office2/require-data-mount
 Type=oneshot
 WorkingDirectory=/home/claude/kg-automation
 # Absolute interpreter: office2 is python3-only and a bare `python` exits 127,

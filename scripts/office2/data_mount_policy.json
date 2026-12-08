@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "issue": "kentonium3/kg-automation#1196",
+  "guard": "/home/claude/kg-automation/scripts/office2/require-data-mount",
+  "hold": [
+    "agent-prompt-sync.service",
+    "agent-skill-sync.service",
+    "backup-script-drift.service",
+    "credential-health-check.service",
+    "credential-liveness-probe.service",
+    "crontab-capture.service",
+    "felix-canary.service",
+    "felix-core-digest.service",
+    "felix-deployer.service",
+    "felix-doc-auditor.service",
+    "felix-habits-weekly.service",
+    "felix-habit-sweeper.service",
+    "felix-health-check.service",
+    "felix-heartbeat-gate.service",
+    "felix-openclaw-updates.service",
+    "felix-trust-scan.service",
+    "felix-vikunja-sync.service"
+  ],
+  "stand_down": [
+    "felix-canary-onfailure.service",
+    "felix-habits-weekly-onfailure.service",
+    "felix-openclaw-updates-onfailure.service"
+  ],
+  "exempt": {
+    "felix-data-mount-check.service": "it is the /data alert; must run without /data"
+  },
+  "dropins": {
+    "openclaw-gateway.service": "scripts/openclaw/openclaw-gateway.service.d/data-mount.conf"
+  },
+  "not_user_units": {
+    "scripts/vikunja/vikunja.service": "system unit; Requires=docker.service, held by the docker drop-in",
+    "services/transcribe/transcribe.service": "system unit; Requires=docker.service, held by the docker drop-in",
+    "scripts/system/backup-drive-recovery/backup-drive-recover.service": "system unit; no /data use",
+    "scripts/office4/backup/office4-backup.service": "office4 unit (ADR-0008)",
+    "scripts/office2/obsidian-sync.service": "kgale user unit; vault under /home/kgale, no /data use",
+    "scripts/office2/vault-snapshot.service": "kgale user unit; vault under /home/kgale, no /data use"
+  }
+}

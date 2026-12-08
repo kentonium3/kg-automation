@@ -4,6 +4,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# #1196: refuse to start while /data is not mounted (see data_mount_policy.json).
+ExecStartPre=/home/claude/kg-automation/scripts/office2/require-data-mount
 Type=oneshot
 ExecStart=/data/services/openclaw/felix-heartbeat-gate/venv/bin/python /home/claude/kg-automation/scripts/openclaw/heartbeat_gate/run.py
 Environment=HOME=/home/claude

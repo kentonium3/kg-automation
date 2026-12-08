@@ -1,5 +1,7 @@
 [Unit]
 Description=felix-canary OnFailure shim — emit an out-of-band ERROR when a canary run fails (SC-006)
+# #1196: stand down while /data is not mounted; the boot check sends the one page.
+ConditionPathIsMountPoint=/data
 
 [Service]
 Type=oneshot

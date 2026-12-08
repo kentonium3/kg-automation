@@ -1,5 +1,7 @@
 [Unit]
 Description=felix-openclaw-updates OnFailure shim — emit an out-of-band ERROR when the weekly update check fails to complete a pass
+# #1196: stand down while /data is not mounted; the boot check sends the one page.
+ConditionPathIsMountPoint=/data
 
 [Service]
 Type=oneshot

@@ -8,6 +8,8 @@ Wants=network-online.target
 OnFailure=felix-canary-onfailure.service
 
 [Service]
+# #1196: refuse to start while /data is not mounted (see data_mount_policy.json).
+ExecStartPre=/home/claude/kg-automation/scripts/office2/require-data-mount
 Type=oneshot
 ExecStart=/usr/bin/python3 -m scripts.canary.run --once
 Environment=HOME=/home/claude

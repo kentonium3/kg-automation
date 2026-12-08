@@ -1,0 +1,46 @@
+{
+  "accept_commit": "5fd0daf426305006492c29a8c05516abfd8fb8f6",
+  "acceptance_history": [
+    {
+      "accept_commit": "5fd0daf426305006492c29a8c05516abfd8fb8f6",
+      "acceptance_mode": "local",
+      "accepted_at": "2026-12-08T01:04:10.991706+00:00",
+      "accepted_by": "claude",
+      "accepted_from_commit": "379473bf6ba7e40733390ad4d49f7354e60b3631"
+    }
+  ],
+  "acceptance_mode": "local",
+  "accepted_at": "2026-12-08T01:04:10.991706+00:00",
+  "accepted_by": "claude",
+  "accepted_from_commit": "379473bf6ba7e40733390ad4d49f7354e60b3631",
+  "coordination_branch": "kitty/mission-data-mount-guard-01M99713",
+  "create_return_branch": "feat/data-mount-guard",
+  "created_at": "2026-12-07T21:37:18.079037+00:00",
+  "flattened": false,
+  "friendly_name": "Hold /data consumers and alert when /data is not mounted",
+  "mid8": "01M99713",
+  "mission_base_sha": "e0b6db6e2ebc84480d885e9ddef1eb8ab3d11046",
+  "mission_branch": "kitty/mission-data-mount-guard-01M99713",
+  "mission_id": "01M99713Q8THGXKG3BXZKJ0JMG",
+  "mission_number": 136,
+  "mission_slug": "data-mount-guard-01M99713",
+  "mission_type": "software-dev",
+  "purpose_context": "On 2026-12-07 office2 booted with /data unmounted after a power outage; every service started anyway, failed in a dozen unrelated-looking ways, one container downloaded 1.5 GB onto the system disk, and nothing alerted. This mission makes that failure loud, single-cause and harmless (kentonium3/kg-automation#1196).",
+  "purpose_tldr": "When office2 boots without its /data disk, dependent services stay down, nothing is written to the wrong disk, and Kent gets one phone alert.",
+  "slug": "data-mount-guard-01M99713",
+  "status_phase": "1",
+  "target_branch": "feat/data-mount-guard",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-07T23:22:50.818542+00:00"
+}

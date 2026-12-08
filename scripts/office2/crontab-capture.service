@@ -12,6 +12,8 @@ Description=Capture the claude crontab into backed-up storage (#895)
 Documentation=https://github.com/kentonium3/kg-automation/issues/895
 
 [Service]
+# #1196: refuse to start while /data is not mounted (see data_mount_policy.json).
+ExecStartPre=/home/claude/kg-automation/scripts/office2/require-data-mount
 Type=oneshot
 WorkingDirectory=/home/claude/kg-automation
 # Absolute interpreter path: office2 is python3-only and a bare `python` exits

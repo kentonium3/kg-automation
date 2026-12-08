@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
   "last_updated": "2026-12-07",
-  "updated_by": "see #1181 (backup-drive-recover registered at status planned: a root system timer that recovers the backup drive when it attaches at 0 bytes after a boot; health_check none until its status file is wired to the canary; restic-backup gains the really-mounted /mnt/backups dependency and a requires on backup-drive-recover) + see #913 (office4-scheduled-backup-01M8WD9P: office4-restic-backup registered at status planned, a systemd_user_timer on office4 observed by office2 felix-canary through a key_ledger; activation flips it to active) + see #1164 (felix-deployer purpose lists its rebaseline state files, including the new rebaseline-stamp-pending.json) + see #1159 (ACTIVATE target v2.8.0-rrule.7 and exact retained rollback identity v2.8.0-rrule.6; applied as 0047/0048, ACCEPT recorded on 2026-11-30 under Kent's delegation) + see #1151 (ACTIVATE target v2.8.0-rrule.6 and exact retained rollback identity v2.8.0-rrule.5; applied as 0045/0046, ACCEPT recorded on 2026-11-30 under Kent's delegation) + kentonium3/kg-automation#1146 (announce agents felix-admin-capture, -escalation and -habits gain agents.entries.<id>.tools.deny = [conversations_*, sessions_*, message, automations] in live openclaw.json via deploys/queued/announce-agent-tool-deny.yaml; no new service, credential, port or data flow) + kentonium3/kg-automation#1135 (OpenClaw 2026.11.7 stopped injecting TOOLS.md, so its content was folded into each active agent's AGENTS.md; agent-prompt-sync no longer syncs TOOLS.md and instead archives then removes deployed copies under /data/services/openclaw/deploy/archive/retired/<agent>/ once the deployed AGENTS.md matches source; no new service, credential, port or data flow) + crash-loop-unit-alerting-01M858E8 (kentonium3/kg-automation#1133 \u2014 felix-canary gains a crash-loop stage: it reads the persistent restart counters (systemd NRestarts for system and claude user services, docker RestartCount) without privilege, pages under Kent's 2026-11-24 tick-counting rule (a rise of 3 or more since the previous canary tick, or a rise on 2 consecutive ticks; no time value is a decision input), and keeps per-unit state in /data/services/felix-canary/state/crash-loop.json; config scripts/canary/crash_loop_config.json; deploy manifest applied 2026-11-24 as deploys/applied/0043-crash-loop-unit-alerting.yaml) + kentonium3/kg-automation#1122 (office2 Node 22\u219224 [NodeSource node_24.x, 24.22.3]; openclaw-gateway + @openclaw/whatsapp 2026.7.1-2\u21922026.11.7 lockstep; channels.whatsapp.selfChatMode now true; obsidian-sync ob version corrected 0.0.8\u21920.0.10 and its better-sqlite3 rebuilt for Node 24) + kentonium3/kg-automation#1120 (office2 OS maintenance: canonical-livepatch added, Ubuntu Pro esm-apps/esm-infra sources noted) + felix-rrule-adaptation-01M7TKNX (kentonium3/kg-automation#1111 \u2014 Felix Vikunja writes on v2 PATCH; migrate_schedule.py retired; +manage_habit, schedule_loader --check-live, update_task, preview_rule, rule_inventory, rule_repair; sweeper advances by the rule via occurrences; sync seed-ledger.jsonl; weekly report classifies from the rule) + see #1113 (ACTIVATE target v2.8.0-rrule.5 and exact retained rollback identity v2.8.0-rrule.4; applied as 0041/0042, ACCEPT recorded on 2026-11-20 under Kent's delegation) + see #1107 (ACTIVATE target v2.8.0-rrule.4 and exact retained rollback identity v2.8.0-rrule.3; applied as 0039/0040, Kent recorded ACCEPT on 2026-11-19) + see #1100 (ACTIVATE target v2.8.0-rrule.3 and exact retained rollback identity v2.8.0-rrule.2; applied as 0037/0038, Kent recorded ACCEPT on 2026-11-11) + see #1095 (repeat cutover to v2.8.0-rrule.2; Kent recorded ACCEPT on 2026-11-09) + vikunja-image-deploy-01M65D3V (kentonium3/kg-automation#1087 \u2014 vikunja selects its image through the local indirection tag office2.local/vikunja:active with pull_policy: never, so a missing tag fails closed; release v2.7.1-670-420c7bcb75 is loaded from a reviewed image archive by deploys/queued/vikunja-release-stage.yaml and selected by deploys/queued/vikunja-release-activate.yaml) + offhost-deadman-pings-01M50990 (kentonium3/kg-automation#1077 \u2014 felix-canary and felix-health-check each ping their own off-host healthchecks.io dead-man check; a hosted service emails Kent when pings stop or a /fail arrives, never through ntfy) + #1068 (felix-health-check's health-check.sh no longer runs is-active on felix-core-digest.timer: is-active cannot see a #1062-dormant timer; the canary's tick freshness owns timer health; felix-core-digest expected text now points at NextElapseUSecMonotonic) + backup-failure-cause-in-alert-01M502K3 (kentonium3/kg-automation#1067 \u2014 restic-backup's pointer gains failure_reason, a closed cause code for a run that did not complete; the key_ledger declares it diagnostic_only and gains the optional cause member (contract rule 9) whose declared text the canary and felix-health-check append to a failed verdict's evidence, so the page says why the backup failed. Cause never decides health or cadence; backup.sh itself still needs Kent's manual install) + canary-deadman-backup-coverage-01M4XVY3 (kentonium3/kg-automation#1063 \u2014 felix-health-check gains a dead-man's switch on felix-canary and an independent restic-backup check, both evaluated through the canary's own evaluator on these declarations; felix-canary's health_check gains a key_ledger so a canary that ticks without success or evaluates nothing is not read as alive; health-check.sh moved into the repo, host copy retired by deploys/queued/health-check-coverage.yaml) + #1062 (dropped Persistent=true from the six monotonic systemd user timers felix-canary, felix-trust-scan, felix-heartbeat-gate, felix-core-digest, agent-prompt-sync and agent-skill-sync, and from their schedule strings. On a monotonic timer it is not inert, as #925/#948 assumed: after a slow boot it left all six dormant 2026-09-27 to 2026-10-14. Guarded by tests/tooling/test_timer_persistent_guard.py; deployed by deploys/queued/monotonic-timer-units.yaml) + qa-pipeline-decommission-01M219TT (kentonium3/kg-automation#970 \u2014 retired both spec-kitty-qa QA Pipeline components: qa-register [container, every image, /data/services/qa-register/] and qa-dispatch-webhook [process, launcher trio, /home/claude/spec-kitty-qa/ code copy, root /etc/qa-webhook.env, Tailscale Funnel :8443 off \u2014 office2 back to ZERO public-internet ingress]. Archive-first with sha256 manifests at /data/services/host-state/decommission/qa-pipeline-2026-09-08/ inside the Restic source set; teardown rides manifest deploys/queued/0030-qa-pipeline-decommission.yaml with expected_baselines [listening-ports.txt, docker-images.txt]; root half is an operator script gated by operator-complete.txt. health_check\u2192none + status\u2192retired per the #712 canary status-gate precedent; supersedes the #887 dev-class move for this host) + backup-integrity-observability-01M1414D (#902/#903/#906 \u2014 registered backup-script-drift, a daily observe-only comparator between the repo and deployed backup script; and corrected the restic-backup expected prose, which this mission makes false in two ways: prune_exit_code is now checked with a {0} good-set, and a restic pointer with no parseable snapshot timestamp no longer falls through to script_finished_at_utc and reads fresh) + crontab-backup-coverage-01M12V87 (#895 \u2014 registered crontab-capture, a new hourly systemd user timer that captures the claude crontab into /data/services/host-state/ so it is recoverable from Restic without depending on a security-monitor drift baseline; and registered agent-drift-check, which had NO inventory entry at all and therefore no canary, no staleness bound, and no coverage-gap signal despite running daily. Both use pointer-method health checks with absolute state_path and integer max_age_seconds. Neither probes /tmp.) + #886 (registered the two spec-kitty-qa QA Pipeline components running on office2 \u2014 qa-register docker DB component on :8788, and qa-dispatch-webhook on :3457 exposed PUBLICLY via Tailscale Funnel at :8443, the only public-internet ingress on the host. Both were deployed out-of-band with no deploys/queued manifest, so felix-deployer's expected-drift token never suppressed their drift and security-monitor/audit alerted every day at 03:00 for 19 days. Interim tenancy: both move to a dev-class machine per #887) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 \u2014 retired the Vikunja felix-bot user + vikunja-api token from the runtime path; every runtime Felix\u2192Vikunja consumer now authenticates as the kent user via the single vikunja-api-kent token resolved through scripts/common/vikunja_config.get_vikunja_token_path(); runtime credential references flipped vikunja-api\u2192vikunja-api-kent; intake scan flips from a felix-bot read token to the kent token, collapsing the #715 two-token model; felix-bot Vikunja user left dormant [owns Inbox 14, history preserved], not deprovisioned [out of scope]; GitHub kg-felix-bot unaffected) + #853 (vikunja image 0.24.6\u21922.4.0 \u2014 security-led upgrade, 10 fixes; supervised Tier-2 deploy with cold DB backup + automatic schema migration. Vikunja 2.4.0's v1 GET /tasks/all returns HTTP 400 code 2004 for every param shape [frozen-v1 regression] \u2192 new VikunjaClient.list_all_tasks() enumerates /projects then pages /projects/{id}/tasks [done-inclusive, updated_since passthrough, dedup by id] and replaces /tasks/all across the capture finalize provenance precheck [route_and_finalize], intake scan [scan_inbox], felix-vikunja-sync full-poll [fetch.py, projects-first], escalation [enumerate_candidates], and migrate_tasks. Agent skill docs [vikunja-api/task-intelligence SKILL.md, felix-admin-escalation TOOLS.md] still reference /tasks/all \u2014 tracked follow-up. Pro/license features license-gated + disabled [no key]; core runs free) + #848 (retire the _private folder-guard apparatus \u2014 privacy boundary now enforced by physical exclusion: sensitive growth content moved to a separate laptop/phone-only Obsidian vault office2 never joins, folder deleted and verified absent; obsidian-sync excluded_folders emptied; mark_processed/classify_content _private refusal claims reframed to the folder-independent outside-inbox-root guard) + #845 (credential-liveness-probe re-pointed off decommissioned gog to the live felix-google-personal-calendar credential; runner made generic/command-based so any credential type can opt in with its own probe command + dead_exit_codes; credential_liveness_cycle_complete heartbeat added so the canary never reads 'unknown' with zero probes configured; canary endpoint grep + dependencies updated) + #843 (felix-admin-tasker + felix-admin-calendar swapped haiku\u2192sonnet [anthropic/claude-sonnet-4-6]; last two haiku holdouts among the openclaw agents, pre-empting the announce-delivery confabulation class fixed for habits in #842/#743; out-of-band openclaw.json edit + gateway restart + manual rebaseline of openclaw-config.txt) + openclaw-skills-sync-01KXW1DQ (#775 \u2014 agent-skill-sync systemd_user_timer added: pull-based OpenClaw skill (SKILL.md) deploy/sync repo->office2 mirroring agent-prompt-sync; health_check is the INDEPENDENT skills_drift_check self-check-command (FR-009), sync writes skills-last-tick.json freshness + git-advance/copy health watermarks) + task-intake-validation-loop-01KXS06W (#749 \u2014 Tier-1 task-intake validation loop rides each inbox tick: scan_inbox.py (felix-bot read) + apply_reply.py (kent write token) added as inbox-processing capabilities; new /data/services/openclaw/state/intake/ state dir with per-digest correlation records + tick observability + apply ledger; closes #750 felix-bot-can't-attach-kent-labels via kent-token writes) + capture-atomic-finalize-01KXRM7J (#746 \u2014 note-level atomic finalize transaction: new route_and_finalize.py dispatcher component (the ONE command capture runs per note \u2014 routes every block, verifies each artifact, writes a per-block routing-log entry, then marks processed once); routing-log entries gain block_index+block_hash+kind vocabulary; prescan gains the scan_processed_without_routing_log health rail (processed-without-routing-log silent-loss signature) surfaced through WP04's IDLE gate; append_routing_entry retired from the capture standing-orders path (finalize writes the log internally); mark_processed now invoked once per note by route_and_finalize as a subprocess. No deploy manifest (pure helpers + agent prompts via self-pull + agent-prompt-sync); rebaseline not required (#621)) + #712 (second-brain-sync retired \u2014 bidirectional non-vault git sync to GitHub; consumers removed around it (the /home/claude/second-brain clone decommissioned by #659, Restic superseding its backup role), timer dead since 2026-06-12; health_check\u2192none, status\u2192retired so the canary status-gate suppresses it) + felix-canary-registry-01KX8T7B (#327 \u2014 felix-canary component-health runner registered (systemd_user_timer, tick-signal-file self-observability on last-tick.json, FR-010); restic-backup health_check normalized from method:shell to method:state-file with max_age_seconds:100800 so the shared canary freshness probe drives it uniformly (FR-007)) + felix-time-logging-01KX79HT (#703 \u2014 felix-timelog-helper service added: WhatsApp time-logging to Google Sheets, shares the #699 calendar helper's venv + credential with an added spreadsheets scope) + felix-truthful-reporting-01KX6MN5 (#683 \u2014 felix-trust-scan systemd timer added: cron-drift + completion-assertion detection, alerts via the #701 felix-alert bus) + unified-alert-bus-01KX5TYT (#701 \u2014 felix-alert bus shared library + unified operator-alerts topic added; three ntfy emitters (felix-deployer subsystem, security-monitor, felix-health-check) migrated to the bus, their per-component topics retired) + f0-exec-hardening-01KX4ZCY (#675 \u2014 exec-hardening finding + live-config reconcile: habits/tasker model drift, per-agent skills, post-#699 gog paths, gateway version) + felix-calendar-helper-01KX4H3C (#699 \u2014 calendar helper on-demand invocation + Google Calendar API dependency + felix-admin-calendar gog-skill removal; RFC #681 calendar phase) + deterministic-monitoring-checks-01KX1XNW (#676) + harden-inbox-capture-01KWVGZM (#662) + felix-admin-cron-path-fix-01KWQTY3 (#656) + finalize-inbox-file-01KW8MSQ (#325) + pull-based-deploy-pipeline-01KTYQQS (#136) + felix-calendar-subagent-extraction-01KTTA33 (#579) + #572-credential-liveness-probe + prescan-archive-anomalies-01KTMZPE (#568) + capture-agents-md-rewrite-01KTMY86 (#566) + capture-d6-helpers-extraction-01KTMS5Q (#566) + agent-prompt-deploy-pipeline-01KTMDDD (#567) + vikunja-client-and-habits-weekly-report-01KTKSFT (#542 + #561 + #562) + inbox-calendar-and-aspiration-routing-01KTHHXS + #520-felix-vikunja-sync-project-layer-and-url-config + #519-touchpoint-migration + #518-felix-vikunja-sync-driver-added + #376-remove-escalation-v1-parity + #400-audit-interpretation-moment0 + #310-tasker-jsonl-migration + #374-main-verbatim-passthrough + #362-drift-event-auto-resolution + #309-migrate-escalation-to-jsonl-state-model + #343-refactor-doc-auditor-to-scripts-first-driver + #307-backfill-habits-jsonl-from-comments + #306-habits-native-repeat-jsonl-state + #304-felix-bot-rotation + #291-felix-file-issue + #289-mutation-surfaces-enumeration + #285-cron-delivery-restore-path-c + #282-habits-d6-extract + #263-cron-delivery-mode-round2 + #100-google-workspace-foundation + #256-scope-discipline-guardrails + #253-step-5a-6-consolidation + #254-atomic-write-perm-preservation + issue-105-doc-auditor + #223-systemd-timer + #208-restic-healthcheck + #202-obsidian-sync-system-level + #203-sync-heartbeat + #199-inbox-schedules + #115-credential-health-check + #189-vikunja-compose + #185-inbox-capture-dedup + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588) + #545-reconcile-doc-auditor-status + freshness-max-age-backfill (#720 \u2014 populated max_age_seconds on 11 live freshness/log-scan health_checks so the canary evaluates staleness instead of liveness-only; bound = ~2x tick interval for sub-hourly, cycle+margin for daily) + pointer-key-ledger-01M189P6/WP02 (kentonium3/kg-automation#934 -- declared restic-backup's health_check.key_ledger: all fourteen schema-v2 pointer keys machine-readably adjudicated [ten] or marked diagnostic_only with a stated reason [four], and taught validate_architecture_data.py the eight structural rules from kitty-specs/pointer-key-ledger-01M189P6/contracts/key-ledger.md so a malformed, self-contradictory, or unreconciled ledger cannot merge; reduced health_check.expected/note to point at the ledger as authoritative instead of restating it in prose) + #892/#894 (obsidian-sync-heartbeat health_check moved from log-tail to state-file: the log-tail probe judged health purely by whether the last log line's leading token parsed as a recent timestamp, so the producer's own logger.error failure line -- freshly timestamped -- read as a fresh healthy marker; scripts/obsidian/sync-heartbeat.py now writes an asserted-state pointer to /data/services/obsidian-sync-heartbeat/state/last-tick.json on every exit path including the sync-process-down early return, adjudicated via a key_ledger [sync_process_running, propagation_ok, schema_version, completed_at_utc as freshness anchor]; both the pointer and the legacy failure-counter state file moved off /tmp, which is emptied at every boot, closing the spurious per-reboot ERROR page and escalation-counter reset)",
+  "updated_by": "see #1196 (data-mount-guard-01M99713: felix-data-mount-check registered at status planned, a once-per-boot claude user timer that pages once when /data is not mounted; the 17 held claude services and openclaw-gateway gain a requires /data dependency (start guard require-data-mount, delivered by deploys/queued/data-mount-guard-units.yaml); vikunja and transcribe-api gain a PLANNED requires /data through the Tier-0 docker.service drop-in, not installed until Kent runs setup-data-mount-guard.sh) + see #1181 (backup-drive-recover registered at status planned: a root system timer that recovers the backup drive when it attaches at 0 bytes after a boot; health_check none until its status file is wired to the canary; restic-backup gains the really-mounted /mnt/backups dependency and a requires on backup-drive-recover) + see #913 (office4-scheduled-backup-01M8WD9P: office4-restic-backup registered at status planned, a systemd_user_timer on office4 observed by office2 felix-canary through a key_ledger; activation flips it to active) + see #1164 (felix-deployer purpose lists its rebaseline state files, including the new rebaseline-stamp-pending.json) + see #1159 (ACTIVATE target v2.8.0-rrule.7 and exact retained rollback identity v2.8.0-rrule.6; applied as 0047/0048, ACCEPT recorded on 2026-11-30 under Kent's delegation) + see #1151 (ACTIVATE target v2.8.0-rrule.6 and exact retained rollback identity v2.8.0-rrule.5; applied as 0045/0046, ACCEPT recorded on 2026-11-30 under Kent's delegation) + kentonium3/kg-automation#1146 (announce agents felix-admin-capture, -escalation and -habits gain agents.entries.<id>.tools.deny = [conversations_*, sessions_*, message, automations] in live openclaw.json via deploys/queued/announce-agent-tool-deny.yaml; no new service, credential, port or data flow) + kentonium3/kg-automation#1135 (OpenClaw 2026.11.7 stopped injecting TOOLS.md, so its content was folded into each active agent's AGENTS.md; agent-prompt-sync no longer syncs TOOLS.md and instead archives then removes deployed copies under /data/services/openclaw/deploy/archive/retired/<agent>/ once the deployed AGENTS.md matches source; no new service, credential, port or data flow) + crash-loop-unit-alerting-01M858E8 (kentonium3/kg-automation#1133 \u2014 felix-canary gains a crash-loop stage: it reads the persistent restart counters (systemd NRestarts for system and claude user services, docker RestartCount) without privilege, pages under Kent's 2026-11-24 tick-counting rule (a rise of 3 or more since the previous canary tick, or a rise on 2 consecutive ticks; no time value is a decision input), and keeps per-unit state in /data/services/felix-canary/state/crash-loop.json; config scripts/canary/crash_loop_config.json; deploy manifest applied 2026-11-24 as deploys/applied/0043-crash-loop-unit-alerting.yaml) + kentonium3/kg-automation#1122 (office2 Node 22\u219224 [NodeSource node_24.x, 24.22.3]; openclaw-gateway + @openclaw/whatsapp 2026.7.1-2\u21922026.11.7 lockstep; channels.whatsapp.selfChatMode now true; obsidian-sync ob version corrected 0.0.8\u21920.0.10 and its better-sqlite3 rebuilt for Node 24) + kentonium3/kg-automation#1120 (office2 OS maintenance: canonical-livepatch added, Ubuntu Pro esm-apps/esm-infra sources noted) + felix-rrule-adaptation-01M7TKNX (kentonium3/kg-automation#1111 \u2014 Felix Vikunja writes on v2 PATCH; migrate_schedule.py retired; +manage_habit, schedule_loader --check-live, update_task, preview_rule, rule_inventory, rule_repair; sweeper advances by the rule via occurrences; sync seed-ledger.jsonl; weekly report classifies from the rule) + see #1113 (ACTIVATE target v2.8.0-rrule.5 and exact retained rollback identity v2.8.0-rrule.4; applied as 0041/0042, ACCEPT recorded on 2026-11-20 under Kent's delegation) + see #1107 (ACTIVATE target v2.8.0-rrule.4 and exact retained rollback identity v2.8.0-rrule.3; applied as 0039/0040, Kent recorded ACCEPT on 2026-11-19) + see #1100 (ACTIVATE target v2.8.0-rrule.3 and exact retained rollback identity v2.8.0-rrule.2; applied as 0037/0038, Kent recorded ACCEPT on 2026-11-11) + see #1095 (repeat cutover to v2.8.0-rrule.2; Kent recorded ACCEPT on 2026-11-09) + vikunja-image-deploy-01M65D3V (kentonium3/kg-automation#1087 \u2014 vikunja selects its image through the local indirection tag office2.local/vikunja:active with pull_policy: never, so a missing tag fails closed; release v2.7.1-670-420c7bcb75 is loaded from a reviewed image archive by deploys/queued/vikunja-release-stage.yaml and selected by deploys/queued/vikunja-release-activate.yaml) + offhost-deadman-pings-01M50990 (kentonium3/kg-automation#1077 \u2014 felix-canary and felix-health-check each ping their own off-host healthchecks.io dead-man check; a hosted service emails Kent when pings stop or a /fail arrives, never through ntfy) + #1068 (felix-health-check's health-check.sh no longer runs is-active on felix-core-digest.timer: is-active cannot see a #1062-dormant timer; the canary's tick freshness owns timer health; felix-core-digest expected text now points at NextElapseUSecMonotonic) + backup-failure-cause-in-alert-01M502K3 (kentonium3/kg-automation#1067 \u2014 restic-backup's pointer gains failure_reason, a closed cause code for a run that did not complete; the key_ledger declares it diagnostic_only and gains the optional cause member (contract rule 9) whose declared text the canary and felix-health-check append to a failed verdict's evidence, so the page says why the backup failed. Cause never decides health or cadence; backup.sh itself still needs Kent's manual install) + canary-deadman-backup-coverage-01M4XVY3 (kentonium3/kg-automation#1063 \u2014 felix-health-check gains a dead-man's switch on felix-canary and an independent restic-backup check, both evaluated through the canary's own evaluator on these declarations; felix-canary's health_check gains a key_ledger so a canary that ticks without success or evaluates nothing is not read as alive; health-check.sh moved into the repo, host copy retired by deploys/queued/health-check-coverage.yaml) + #1062 (dropped Persistent=true from the six monotonic systemd user timers felix-canary, felix-trust-scan, felix-heartbeat-gate, felix-core-digest, agent-prompt-sync and agent-skill-sync, and from their schedule strings. On a monotonic timer it is not inert, as #925/#948 assumed: after a slow boot it left all six dormant 2026-09-27 to 2026-10-14. Guarded by tests/tooling/test_timer_persistent_guard.py; deployed by deploys/queued/monotonic-timer-units.yaml) + qa-pipeline-decommission-01M219TT (kentonium3/kg-automation#970 \u2014 retired both spec-kitty-qa QA Pipeline components: qa-register [container, every image, /data/services/qa-register/] and qa-dispatch-webhook [process, launcher trio, /home/claude/spec-kitty-qa/ code copy, root /etc/qa-webhook.env, Tailscale Funnel :8443 off \u2014 office2 back to ZERO public-internet ingress]. Archive-first with sha256 manifests at /data/services/host-state/decommission/qa-pipeline-2026-09-08/ inside the Restic source set; teardown rides manifest deploys/queued/0030-qa-pipeline-decommission.yaml with expected_baselines [listening-ports.txt, docker-images.txt]; root half is an operator script gated by operator-complete.txt. health_check\u2192none + status\u2192retired per the #712 canary status-gate precedent; supersedes the #887 dev-class move for this host) + backup-integrity-observability-01M1414D (#902/#903/#906 \u2014 registered backup-script-drift, a daily observe-only comparator between the repo and deployed backup script; and corrected the restic-backup expected prose, which this mission makes false in two ways: prune_exit_code is now checked with a {0} good-set, and a restic pointer with no parseable snapshot timestamp no longer falls through to script_finished_at_utc and reads fresh) + crontab-backup-coverage-01M12V87 (#895 \u2014 registered crontab-capture, a new hourly systemd user timer that captures the claude crontab into /data/services/host-state/ so it is recoverable from Restic without depending on a security-monitor drift baseline; and registered agent-drift-check, which had NO inventory entry at all and therefore no canary, no staleness bound, and no coverage-gap signal despite running daily. Both use pointer-method health checks with absolute state_path and integer max_age_seconds. Neither probes /tmp.) + #886 (registered the two spec-kitty-qa QA Pipeline components running on office2 \u2014 qa-register docker DB component on :8788, and qa-dispatch-webhook on :3457 exposed PUBLICLY via Tailscale Funnel at :8443, the only public-internet ingress on the host. Both were deployed out-of-band with no deploys/queued manifest, so felix-deployer's expected-drift token never suppressed their drift and security-monitor/audit alerted every day at 03:00 for 19 days. Interim tenancy: both move to a dev-class machine per #887) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 \u2014 retired the Vikunja felix-bot user + vikunja-api token from the runtime path; every runtime Felix\u2192Vikunja consumer now authenticates as the kent user via the single vikunja-api-kent token resolved through scripts/common/vikunja_config.get_vikunja_token_path(); runtime credential references flipped vikunja-api\u2192vikunja-api-kent; intake scan flips from a felix-bot read token to the kent token, collapsing the #715 two-token model; felix-bot Vikunja user left dormant [owns Inbox 14, history preserved], not deprovisioned [out of scope]; GitHub kg-felix-bot unaffected) + #853 (vikunja image 0.24.6\u21922.4.0 \u2014 security-led upgrade, 10 fixes; supervised Tier-2 deploy with cold DB backup + automatic schema migration. Vikunja 2.4.0's v1 GET /tasks/all returns HTTP 400 code 2004 for every param shape [frozen-v1 regression] \u2192 new VikunjaClient.list_all_tasks() enumerates /projects then pages /projects/{id}/tasks [done-inclusive, updated_since passthrough, dedup by id] and replaces /tasks/all across the capture finalize provenance precheck [route_and_finalize], intake scan [scan_inbox], felix-vikunja-sync full-poll [fetch.py, projects-first], escalation [enumerate_candidates], and migrate_tasks. Agent skill docs [vikunja-api/task-intelligence SKILL.md, felix-admin-escalation TOOLS.md] still reference /tasks/all \u2014 tracked follow-up. Pro/license features license-gated + disabled [no key]; core runs free) + #848 (retire the _private folder-guard apparatus \u2014 privacy boundary now enforced by physical exclusion: sensitive growth content moved to a separate laptop/phone-only Obsidian vault office2 never joins, folder deleted and verified absent; obsidian-sync excluded_folders emptied; mark_processed/classify_content _private refusal claims reframed to the folder-independent outside-inbox-root guard) + #845 (credential-liveness-probe re-pointed off decommissioned gog to the live felix-google-personal-calendar credential; runner made generic/command-based so any credential type can opt in with its own probe command + dead_exit_codes; credential_liveness_cycle_complete heartbeat added so the canary never reads 'unknown' with zero probes configured; canary endpoint grep + dependencies updated) + #843 (felix-admin-tasker + felix-admin-calendar swapped haiku\u2192sonnet [anthropic/claude-sonnet-4-6]; last two haiku holdouts among the openclaw agents, pre-empting the announce-delivery confabulation class fixed for habits in #842/#743; out-of-band openclaw.json edit + gateway restart + manual rebaseline of openclaw-config.txt) + openclaw-skills-sync-01KXW1DQ (#775 \u2014 agent-skill-sync systemd_user_timer added: pull-based OpenClaw skill (SKILL.md) deploy/sync repo->office2 mirroring agent-prompt-sync; health_check is the INDEPENDENT skills_drift_check self-check-command (FR-009), sync writes skills-last-tick.json freshness + git-advance/copy health watermarks) + task-intake-validation-loop-01KXS06W (#749 \u2014 Tier-1 task-intake validation loop rides each inbox tick: scan_inbox.py (felix-bot read) + apply_reply.py (kent write token) added as inbox-processing capabilities; new /data/services/openclaw/state/intake/ state dir with per-digest correlation records + tick observability + apply ledger; closes #750 felix-bot-can't-attach-kent-labels via kent-token writes) + capture-atomic-finalize-01KXRM7J (#746 \u2014 note-level atomic finalize transaction: new route_and_finalize.py dispatcher component (the ONE command capture runs per note \u2014 routes every block, verifies each artifact, writes a per-block routing-log entry, then marks processed once); routing-log entries gain block_index+block_hash+kind vocabulary; prescan gains the scan_processed_without_routing_log health rail (processed-without-routing-log silent-loss signature) surfaced through WP04's IDLE gate; append_routing_entry retired from the capture standing-orders path (finalize writes the log internally); mark_processed now invoked once per note by route_and_finalize as a subprocess. No deploy manifest (pure helpers + agent prompts via self-pull + agent-prompt-sync); rebaseline not required (#621)) + #712 (second-brain-sync retired \u2014 bidirectional non-vault git sync to GitHub; consumers removed around it (the /home/claude/second-brain clone decommissioned by #659, Restic superseding its backup role), timer dead since 2026-06-12; health_check\u2192none, status\u2192retired so the canary status-gate suppresses it) + felix-canary-registry-01KX8T7B (#327 \u2014 felix-canary component-health runner registered (systemd_user_timer, tick-signal-file self-observability on last-tick.json, FR-010); restic-backup health_check normalized from method:shell to method:state-file with max_age_seconds:100800 so the shared canary freshness probe drives it uniformly (FR-007)) + felix-time-logging-01KX79HT (#703 \u2014 felix-timelog-helper service added: WhatsApp time-logging to Google Sheets, shares the #699 calendar helper's venv + credential with an added spreadsheets scope) + felix-truthful-reporting-01KX6MN5 (#683 \u2014 felix-trust-scan systemd timer added: cron-drift + completion-assertion detection, alerts via the #701 felix-alert bus) + unified-alert-bus-01KX5TYT (#701 \u2014 felix-alert bus shared library + unified operator-alerts topic added; three ntfy emitters (felix-deployer subsystem, security-monitor, felix-health-check) migrated to the bus, their per-component topics retired) + f0-exec-hardening-01KX4ZCY (#675 \u2014 exec-hardening finding + live-config reconcile: habits/tasker model drift, per-agent skills, post-#699 gog paths, gateway version) + felix-calendar-helper-01KX4H3C (#699 \u2014 calendar helper on-demand invocation + Google Calendar API dependency + felix-admin-calendar gog-skill removal; RFC #681 calendar phase) + deterministic-monitoring-checks-01KX1XNW (#676) + harden-inbox-capture-01KWVGZM (#662) + felix-admin-cron-path-fix-01KWQTY3 (#656) + finalize-inbox-file-01KW8MSQ (#325) + pull-based-deploy-pipeline-01KTYQQS (#136) + felix-calendar-subagent-extraction-01KTTA33 (#579) + #572-credential-liveness-probe + prescan-archive-anomalies-01KTMZPE (#568) + capture-agents-md-rewrite-01KTMY86 (#566) + capture-d6-helpers-extraction-01KTMS5Q (#566) + agent-prompt-deploy-pipeline-01KTMDDD (#567) + vikunja-client-and-habits-weekly-report-01KTKSFT (#542 + #561 + #562) + inbox-calendar-and-aspiration-routing-01KTHHXS + #520-felix-vikunja-sync-project-layer-and-url-config + #519-touchpoint-migration + #518-felix-vikunja-sync-driver-added + #376-remove-escalation-v1-parity + #400-audit-interpretation-moment0 + #310-tasker-jsonl-migration + #374-main-verbatim-passthrough + #362-drift-event-auto-resolution + #309-migrate-escalation-to-jsonl-state-model + #343-refactor-doc-auditor-to-scripts-first-driver + #307-backfill-habits-jsonl-from-comments + #306-habits-native-repeat-jsonl-state + #304-felix-bot-rotation + #291-felix-file-issue + #289-mutation-surfaces-enumeration + #285-cron-delivery-restore-path-c + #282-habits-d6-extract + #263-cron-delivery-mode-round2 + #100-google-workspace-foundation + #256-scope-discipline-guardrails + #253-step-5a-6-consolidation + #254-atomic-write-perm-preservation + issue-105-doc-auditor + #223-systemd-timer + #208-restic-healthcheck + #202-obsidian-sync-system-level + #203-sync-heartbeat + #199-inbox-schedules + #115-credential-health-check + #189-vikunja-compose + #185-inbox-capture-dedup + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588) + #545-reconcile-doc-auditor-status + freshness-max-age-backfill (#720 \u2014 populated max_age_seconds on 11 live freshness/log-scan health_checks so the canary evaluates staleness instead of liveness-only; bound = ~2x tick interval for sub-hourly, cycle+margin for daily) + pointer-key-ledger-01M189P6/WP02 (kentonium3/kg-automation#934 -- declared restic-backup's health_check.key_ledger: all fourteen schema-v2 pointer keys machine-readably adjudicated [ten] or marked diagnostic_only with a stated reason [four], and taught validate_architecture_data.py the eight structural rules from kitty-specs/pointer-key-ledger-01M189P6/contracts/key-ledger.md so a malformed, self-contradictory, or unreconciled ledger cannot merge; reduced health_check.expected/note to point at the ledger as authoritative instead of restating it in prose) + #892/#894 (obsidian-sync-heartbeat health_check moved from log-tail to state-file: the log-tail probe judged health purely by whether the last log line's leading token parsed as a recent timestamp, so the producer's own logger.error failure line -- freshly timestamped -- read as a fresh healthy marker; scripts/obsidian/sync-heartbeat.py now writes an asserted-state pointer to /data/services/obsidian-sync-heartbeat/state/last-tick.json on every exit path including the sync-process-down early return, adjudicated via a key_ledger [sync_process_running, propagation_ok, schema_version, completed_at_utc as freshness anchor]; both the pointer and the legacy failure-counter state file moved off /tmp, which is emptied at every boot, closing the spurious per-reboot ERROR page and escalation-counter reset)",
   "services": [
     {
       "name": "issue-queue-agents",
@@ -35,6 +35,11 @@
       "notes": "F006 added Goals project. HTTPS via Tailscale Serve with auto-provisioned certs. Type=oneshot + RemainAfterExit=yes systemd unit invokes `docker compose up -d`; compose declares `restart: unless-stopped` so Docker handles container restarts including across daemon restarts (#189, replacing the legacy `Type=simple` + `docker run --rm` pattern that died on the docker.io\u2192docker-ce migration in #80). As of #853 (2026-07-22): upgraded 0.24.6\u21922.4.0 (security-led). Vikunja renumbered 0.x\u21922.x; migrations run automatically at startup and are one-way (rollback = restore pre-migration DB copy + revert image tag). 2.4.0's v1 GET /tasks/all is broken (HTTP 400 code 2004) \u2014 Felix integrations use project-scoped enumeration (VikunjaClient.list_all_tasks) instead. Pro features license-gated and disabled (no key); core runs free. First-cutover history (see #1087, 2026-10-30): selected v2.7.1-670-420c7bcb75 through office2.local/vikunja:active with pull_policy: never, retaining 2.4.0 for that cutover only. Repeat cutover history (see #1095, 2026-11-09): selected v2.8.0-rrule.2 (sha256:648e6f5e48b4197d5546c010c6fbed3e56daff35a3ce79270a29c7b307ddecc6); Kent recorded ACCEPT. Repeat cutover history (see #1100, 2026-11-11): selected v2.8.0-rrule.3 (sha256:046151b0cd9b5d9f0770c918189d1d49e92eb631387495b9568b40148308709c); Kent recorded ACCEPT. Repeat cutover history (see #1107, 2026-11-19): selected v2.8.0-rrule.4 (sha256:841a8a08e309b32bb6c413f6d3cb6783510a834904e3cb1acac5fb5a5d03bc56); Kent recorded ACCEPT. ACTIVATE target (see #1159): release v2.8.0-rrule.7, source revision 9213eb66ace0cb7be3e5f779832d7cdbb9167d0b, archive sha256 cf25e6b96b60cb8adb63a244eb2e167319770105772806dfd2bf34a5d3c5d8e8, image config ID sha256:1830649248203bf866a1f94ee3d52c7bc2bb90b7c0c11a67df24b8535f8ef06b, pinned in services/vikunja/release.json. Image selection stays office2.local/vikunja:active with pull_policy: never. The retained rollback identity is office2.local/vikunja:v2.8.0-rrule.6 (sha256:84d4dd44e13217c326d4f2edb72686fdc01e8c8e5944d5b4fd3bacbc0365d15a), archive sha256 88bae4968c42447054877e4ce29029e84ad2ecb761a163a117ca549d0686582a. Its own cutover (see #1151, applied manifests 0045/0046, 2026-11-30) was accepted under Kent's delegation; office2.local/vikunja:v2.8.0-rrule.5 also remains. Rollback requires restoring the write-boundary snapshot before selecting the previous image. Applied as 0047/0048 on 2026-11-30; acceptance checks passed with writes closed and ACCEPT was recorded under Kent's delegation. Felix use of the fork (felix-rrule-adaptation-01M7TKNX, #1111): task-field writes go through PATCH /api/v2/tasks/{id} (RFC 7396 merge patch) and creates through POST /api/v2/projects/{id}/tasks, because a v1 POST /tasks/{id} replaces the task and strips its RRULE and v1 PATCH answers 405; reads stay on v1 lists plus GET /api/v2/tasks/{id}; GET /api/v2/tasks/{id}/occurrences and POST /api/v2/tasks/occurrences/preview are new reads. The configured base URL stays /api/v1 and VikunjaClient derives /api/v2 from it.",
       "risk_tier": 2,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "PLANNED (#1196, Tier 0, not installed until Kent runs scripts/system/data-mount-guard/setup-data-mount-guard.sh): held with docker.service, whose drop-in /etc/systemd/system/docker.service.d/10-data-mount.conf (source scripts/system/data-mount-guard/docker-data-mount.conf) sets RequiresMountsFor=/data and BindsTo=data.mount. Without /data docker fails with `Dependency failed` and this unit (Requires=docker.service) is held with it; an unmount of /data stops docker, and the containers with it (live-restore is off). Until then the bare /data folder is not write-protected either, so the 2026-12-07 failure mode (Docker auto-creating bind-mount sources on the root filesystem) remains possible."
+        },
         {
           "target": "docker",
           "type": "requires",
@@ -314,6 +319,11 @@
       },
       "dependencies": [
         {
+          "target": "/data",
+          "type": "requires",
+          "description": "PLANNED (#1196, Tier 0, not installed until Kent runs scripts/system/data-mount-guard/setup-data-mount-guard.sh): held with docker.service, whose drop-in /etc/systemd/system/docker.service.d/10-data-mount.conf (source scripts/system/data-mount-guard/docker-data-mount.conf) sets RequiresMountsFor=/data and BindsTo=data.mount. Without /data docker fails with `Dependency failed` and this unit (Requires=docker.service) is held with it; an unmount of /data stops docker, and the containers with it (live-restore is off). Until then the bare /data folder is not write-protected either, so the 2026-12-07 failure mode (Docker auto-creating bind-mount sources on the root filesystem) remains possible."
+        },
+        {
           "target": "docker",
           "type": "requires",
           "description": "Runs as Docker container via systemd"
@@ -331,7 +341,7 @@
         "timeout_seconds": 10
       },
       "source_in_repo": "services/transcribe/",
-      "updated_by": "#190",
+      "updated_by": "#190 + #1196",
       "deploy_flow": "Edit in repo \u2192 push \u2192 git pull on office2 (/home/claude/kg-automation) \u2192 docker compose up -d --build (or systemctl restart transcribe). Models bind mount at /data/services/transcribe/models/ stays unchanged.",
       "config_files": [
         {
@@ -1118,6 +1128,11 @@
       "risk_tier": 2,
       "dependencies": [
         {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the drop-in openclaw-gateway.service.d/data-mount.conf (scripts/openclaw/openclaw-gateway.service.d/data-mount.conf) adds ExecStartPre=require-data-mount. In practice the gateway fails one step earlier, at environment load (`Failed to load environment files`), because the host-side env.conf drop-in names /data/services/openclaw/secrets/openclaw-gateway.env as a required EnvironmentFile. Either way it does not start; Restart=always retries every 10 s, so it comes back by itself once /data is mounted. Installed by deploys/queued/data-mount-guard-units.yaml."
+        },
+        {
           "target": "anthropic-api",
           "type": "requires",
           "description": "External API for LLM inference (Claude models)"
@@ -1862,10 +1877,17 @@
       "session_mode_note": "Each tick is a fresh Python process with no carried-over state. The audit log on disk is the only durable surface.",
       "deployed_by": "#567",
       "deployed_on": "2026-06-08",
-      "updated_by": "agent-prompt-deploy-pipeline-01KTMDDD",
+      "updated_by": "agent-prompt-deploy-pipeline-01KTMDDD + #1196",
       "last_updated": "2026-06-08",
       "status": "active",
       "purpose": "Auto-sync Felix agent prompt files from the repo on office2 into the deployed openclaw workspace dirs. Closes the deploy gap exposed by #563 (truncated prompts surfacing as silent content loss) and unsticks stranded changes from #558 + #561.",
+      "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        }
+      ],
       "health_check": {
         "method": "tick-signal-file",
         "max_age_seconds": 600,
@@ -1910,7 +1932,7 @@
       "session_mode_note": "Each tick is a fresh Python process; the append-only audit log + freshness pointer on disk are the only durable surfaces.",
       "deployed_by": "#775",
       "deployed_on": "2026-07-19",
-      "updated_by": "openclaw-skills-sync-01KXW1DQ",
+      "updated_by": "openclaw-skills-sync-01KXW1DQ + #1196",
       "last_updated": "2026-07-19",
       "status": "active",
       "purpose": "Keep the six OpenClaw agent skills (SKILL.md) faithful from repo -> office2, closing the silent-drift gap (#563 class) for the skills surface. Deploy/sync MECHANISM only; skill CONTENT refresh is #714.",
@@ -1938,6 +1960,11 @@
       ],
       "dependencies": [
         {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
+        {
           "target": "felix-alert-bus",
           "type": "optional",
           "description": "ntfy alert path for git-advance / copy-failure health watermarks (best-effort)"
@@ -1961,7 +1988,7 @@
       "session_mode_note": "Post-#343: each tick is a fresh Python process with no carried-over LLM session. Persistent state lives entirely on GitHub (labels, issues) and in `last-tick.json` + activity log; the driver carries nothing in memory between ticks.",
       "deployed_by": "#105",
       "deployed_on": "2026-05-10",
-      "updated_by": "#400 + 2026-05-31 suspension reflected + #545 status reconciled active->suspended (matches operational_status)",
+      "updated_by": "#400 + 2026-05-31 suspension reflected + #545 status reconciled active->suspended (matches operational_status) + #1196",
       "last_updated": "2026-06-19",
       "status": "suspended",
       "purpose": "Documentation audit \u2014 processes Doc Audit and Weekly Doc Audit issues; classifies docs as high-confidence edit (commits directly) or judgment gap (files docs-debt issue); detects missing artifacts. Post-#343 implemented as a scripts-first Python driver that calls the Anthropic SDK directly at narrow judgment moments. Post-#362 adds Moment 0 drift interpretation (drift-event-derived audits). Post-#391 the drift Moment 0 invocation site is `signals/drift_event.py::DriftEventSignalSource.commit()` delegating to `routing/drift_moment0.py::route_drift_event()`. Post-#400 adds a SECOND Moment 0 surface for commit-derived `Doc audit:` issues (`scripts/doc_audit/judgment/audit_interpretation.py`): when `handle_audit_routing.py` finds no deterministic-pattern proposals AND `[audit_interpretation].enabled = true`, the no-proposals branch invokes per-doc LLM evaluation (PROPOSED_EDIT routed through tier_classification, JUDGMENT_REQUIRED appended to a consolidated comment on the audit issue, NO_CHANGE_NEEDED auto-closes when all in-scope docs return that verdict). Per-doc verdicts land in `/data/services/openclaw/state/doc_audit/audit-events-ledger.jsonl`. When `[audit_interpretation].enabled = false` the no-proposals branch falls back to the pre-#400 lock-release + 'no automatable edits' comment.",
@@ -2006,6 +2033,11 @@
       "autonomy_level": "Assisted (Level 1)",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "anthropic-api-key",
           "type": "requires",
@@ -2513,7 +2545,7 @@
       "status": "active",
       "purpose": "Observation intelligence layer \u2014 reads agent JSONL logs and OpenClaw logs, generates per-agent Markdown digests for Obsidian (summarize.py), AND extracts defined signals from OpenClaw logs to file threshold-triggered GitHub issues deterministically via kg-felix-bot (tick.py; introduced by #490).",
       "runbook": "docs/runbooks/observation-ops.md (summary digest), docs/runbooks/signal-driven-monitoring-ops.md (signal extraction + cutover)",
-      "updated_by": "#659",
+      "updated_by": "#659 + #1196",
       "last_updated": "2026-06-01",
       "risk_tier": 3,
       "capabilities": {
@@ -2522,6 +2554,11 @@
         "files_issues_note": "Introduced by #490 \u2014 tick.py extracts named signals from /tmp/openclaw/openclaw-*.log and files issues via felix-file-issue.py when a signal crosses its threshold. Deterministic (no LLM); identity is kg-felix-bot."
       },
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "/home/kgale/second-brain/agents/logs/",
           "type": "requires",
@@ -2594,13 +2631,18 @@
       "session_mode": "stateless",
       "purpose": "Replaces OpenClaw's general-purpose Sonnet heartbeat with a zero-LLM deterministic router. Mission: signal-driven-monitoring-haiku-gate-01KT22PC (original Haiku-tier gate); determinized by deterministic-monitoring-checks-01KX1XNW (#676) to remove the remaining per-tick LLM call. Cuts expensive-tier invocation cost to $0 for the tick decision itself (NFR-001/NFR-003) while preserving novel-signal escalation (FR-002) and HEARTBEAT.md scheduled-task semantics (FR-010 of the original mission).",
       "runbook": "docs/runbooks/signal-driven-monitoring-ops.md",
-      "updated_by": "676",
+      "updated_by": "676 + #1196",
       "last_updated": "2026-07-08",
       "model": null,
       "model_policy_note": "No model \u2014 the tick decision path is Python-standard-library-only (no anthropic SDK import, no API key read) per deterministic-monitoring-checks-01KX1XNW (#676). The prior claude-haiku-4-5 / pinned model dependency is REMOVED from the hot path.",
       "autonomy_level": "Observed (Level 2)",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "felix-core-digest",
           "type": "requires",
@@ -2716,12 +2758,17 @@
       "timeout_seconds_note": "TimeoutStartSec=10min systemd outer failsafe.",
       "deployed_by": "676",
       "deployed_on": "2026-07-08",
-      "updated_by": "canary-deadman-backup-coverage-01M4XVY3 (#1063; was #676)",
+      "updated_by": "canary-deadman-backup-coverage-01M4XVY3 (#1063; was #676) + #1196",
       "status": "active",
       "purpose": "Twice-daily system health check, moved OFF the Sonnet `main` agent per deterministic-monitoring-checks-01KX1XNW (#676). Each run (1) evaluates two COVERAGE checks through the canary's own evaluator (scripts.canary.health.evaluate) on the inventory declarations of felix-canary (the dead-man's switch on the canary: is it still ticking, affirmatively, per its key_ledger) and restic-backup (backup health per its key_ledger, a second path independent of the canary process); (2) runs the version-controlled bash health check scripts/office2/felix_health_check/health-check.sh from the deployed checkout via subprocess (not exec); (3) combines both with precedence FAILURES_DETECTED > SCRIPT_MISSING > UNKNOWN > ALL_HEALTHY, so ALL_HEALTHY is only issued when every check, coverage included, affirmatively passed and any inability to evaluate alerts as UNKNOWN; (4) stamps last-run.json (status, ran_at_utc, exit_code, delivery, plus script_status, script_path and coverage_checks) and pushes one felix-alert on any non-healthy outcome, each coverage finding as its own alert detail. The canary watches this component back via the health_check below, so the two watch each other (#1063). Shared-fate limit: both run on office2 from the same checkout and alert through the same channel (#1069). Replaces the two former openclaw crons health-check-morning / health-check-evening (NFR-002 of #676: zero main sessions per run). Also pings its own off-host healthchecks.io dead-man check after every run (#1077, RFC #1069): success when it ran and the felix-alert channel could deliver, /fail otherwise; healthchecks.io emails Kent when pings stop. Ping URL from /home/claude/.config/felix/deadman/env (credential felix-deadman-ping-urls).",
       "runbook": "kitty-specs/deterministic-monitoring-checks-01KX1XNW/contracts/health-check-runner.contract.md",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "scripts/office2/felix_health_check/health-check.sh",
           "type": "requires",
@@ -2784,12 +2831,17 @@
       "timeout_seconds_note": "Type=oneshot with no explicit TimeoutStartSec override; timer mode always exits 0 on internal fault (see run-mode note below), so there is no systemd failed/restart-loop risk to bound.",
       "deployed_by": "683",
       "deployed_on": "2026-07-10",
-      "updated_by": "683 (felix-truthful-reporting-01KX6MN5, WP05)",
+      "updated_by": "683 (felix-truthful-reporting-01KX6MN5, WP05) + #1196",
       "status": "active",
       "purpose": "Detection half of the Felix Truthful Reporting Guardrails (kentonium3/kg-automation#683). Each tick runs three deterministic scans and alerts via the #701 unified alert bus (felix-alert topic; C-002, no parallel channel): (1) cron-drift detection \u2014 diffs live OpenClaw crons (`openclaw cron list --all --json`, `--all` so disabled jobs are included) against the committed approved-cron baseline (approved-crons.json), the load-bearing agent-independent guard against unrequested standing infrastructure (FR-003/FR-005/FR-006(b)); (2) completion-assertion verification \u2014 checks artifact ids named in completion-assertion ledger records (auto-emitted by artifact-creation helpers, e.g. the Vikunja task helper) against their owning system, grounding completion claims (FR-004/FR-005/FR-006(a)). (3) deployed-unit-vs-repo drift detection (kentonium3/kg-automation#817) \u2014 diffs each deployed systemd-user unit against its repo canonical (globbed from scripts/office2, scripts/openclaw/deploy, scripts/sync/systemd, scripts/deploy/felix-deployer), functional-content-normalized (comments/whitespace ignored), catching the #816 class of a stale deployed unit (ExecStart/PYTHONPATH) that fails silently; openclaw-gateway.service is OpenClaw-managed and excluded; coverage reported in the tick summary; lean v1 alerts on content_drift only (declared-registry + missing-deployment detection deferred). Run-mode exit-code contract: timer mode (default, this unit's ExecStart) always exits 0 \u2014 a scan fault is caught, recorded in `errors[]`, and reported as `ok:false` in the JSON summary, never a non-zero process exit (NFR-001); preflight/explicit mode (`--preflight`/`--once`) may exit 2 on a hard scan-inability fault (used by the deploy self-test). Finding drift itself is never a non-zero exit in either mode. Explicit non-goal: a pure verbal completion claim with no artifact and no assertion is not detectable (doctrine-only, FR-006 blind spot).",
       "runbook": "docs/runbooks/trust-reporting-detector.md",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "alert-bus",
           "type": "requires",
@@ -2852,12 +2904,17 @@
       "systemd_user": "claude",
       "schedule": "every 15 minutes",
       "deployed_by": "327",
-      "updated_by": "crash-loop-unit-alerting-01M858E8 (kentonium3/kg-automation#1133) + 327 (felix-canary-registry-01KX8T7B, WP05)",
+      "updated_by": "crash-loop-unit-alerting-01M858E8 (kentonium3/kg-automation#1133) + 327 (felix-canary-registry-01KX8T7B, WP05) + #1196",
       "status": "active",
       "purpose": "The Felix component-health canary runner (kentonium3/kg-automation#327, FR-010 self-observability). Each tick reads this service-inventory.json, evaluates each alert-eligible component's health_check via the shared deterministic freshness/probe layer (scripts/canary/probes.py; no LLM), and emits findings through the #701 felix-alert bus. Registering the runner itself makes a stalled runner detectable: a stopped timer no longer refreshes its own tick-signal, so the freshness probe below (and any external observer of last-tick.json) surfaces the outage rather than the canary silently going dark. Also pings its own off-host healthchecks.io dead-man check after every run (#1077, RFC #1069): success when it ran and the felix-alert channel could deliver, /fail otherwise; healthchecks.io emails Kent when pings stop. Ping URL from /home/claude/.config/felix/deadman/env (credential felix-deadman-ping-urls). Crash-loop detection (crash-loop-unit-alerting-01M858E8 (kentonium3/kg-automation#1133)): after the inventory components, a crash-loop stage reads the persistent restart counters (systemd NRestarts for every loaded system service and every claude user service whose Restart= is not no; docker RestartCount for every container whose restart policy is not no) in three scopes (system, user, container), unprivileged, and compares each with its value at the previous complete tick. Under Kent's 2026-11-24 ruling it counts ticks, not time: it pages when the counter rose by 3 or more since the previous tick, or rose on 2 consecutive ticks (defaults threshold 3, consecutive_rise_ticks 2), keeps one episode per unit (alert, a re-remind when the trigger holds again at least 24 ticks, about 6 h, after the last page, cleared after 2 quiet ticks), caps a tick at 3 individual alerts plus 1 aggregate, and routes a scope it could not read as the canary component crash-loop:<scope> with outcome unknown. Config: scripts/canary/crash_loop_config.json. State: /data/services/felix-canary/state/crash-loop.json, guarded by crash-loop.lock beside it. Detection only: it never restarts or stops anything. Deploy manifest applied 2026-11-24T14:38:52Z as deploys/applied/0043-crash-loop-unit-alerting.yaml.",
       "runbook": "docs/runbooks/canary-registry-ops.md",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "alert-bus",
           "type": "requires",
@@ -2966,6 +3023,63 @@
       ]
     },
     {
+      "name": "felix-data-mount-check",
+      "type": "systemd_user_timer",
+      "host": "office2",
+      "user": "claude",
+      "systemd_unit": "felix-data-mount-check.timer (user unit) + felix-data-mount-check.service (user oneshot, TimeoutStartSec=600)",
+      "systemd_user": "claude",
+      "schedule": "once per boot: OnStartupSec=60s, AccuracySec=1s (counted from the claude user manager's start); no OnCalendar, no Persistent",
+      "script": "/home/claude/kg-automation/scripts/office2/data_mount_check.py",
+      "exec_start": "/usr/bin/python3 -m scripts.office2.data_mount_check",
+      "deployed_by": "deploys/queued/data-mount-guard-units.yaml",
+      "introduced_by": "#1196",
+      "updated_by": "#1196",
+      "status": "planned",
+      "status_note": "planned until deploys/queued/data-mount-guard-units.yaml is applied by felix-deployer and its post-verification passes; flip to active then (the canary then probes the timer).",
+      "purpose": "Boot check for the /data data disk (#1196). Once per boot, 60 s after the claude user manager starts, it checks whether /data is a mount point. If not, it sends ONE critical alert through the felix-alert bus (source office2/data-mount-check, title `office2: /data not mounted after boot`) naming the disk-check log (`sudo journalctl -b -u 'systemd-fsck@*'`), the `--report` diagnostic and the runbook. It retries until delivery is confirmed (45 s apart, 480 s deadline), and stops early if /data comes back. A per-boot status record keyed by the kernel boot_id makes the decision terminal, so a rerun in the same boot does not page again. It needs nothing on /data: code and status file are on the root filesystem, and the topic comes from ~/.config/felix/alert-bus/env. The alert-bus ledger write under /data fails and is swallowed by the bus. Operator modes: `--report` (mount, docker and held-unit state; never emits or writes), `--dry-run` (decide and print; never emits or writes), `--ignore-boot-record` (drill: run even if this boot already has a decision). Exempt from the /data hold by policy (scripts/office2/data_mount_policy.json `exempt`).",
+      "runbook": "docs/runbooks/office2-os-maintenance.md",
+      "risk_tier": 3,
+      "dependencies": [
+        {
+          "target": "alert-bus",
+          "type": "requires",
+          "description": "Emits through scripts.common.alert_bus.emit() (Python API, not the shell wrapper). Topic from EnvironmentFile=-/home/claude/.config/felix/alert-bus/env (root filesystem). A missing topic is retried until the deadline and recorded as the last_reason; the check never crashes on the bus."
+        },
+        {
+          "target": "/data",
+          "type": "monitors",
+          "description": "Observes whether /data is a mount point (os.path.ismount); deliberately has no /data dependency of its own, so it runs when /data is missing."
+        }
+      ],
+      "health_check": {
+        "method": "systemd-status",
+        "endpoint": "systemctl --user status felix-data-mount-check.timer",
+        "expected": "active",
+        "timeout_seconds": 5,
+        "status_file": "/home/claude/.local/state/felix/data-mount-check/last.json",
+        "note": "Liveness of the timer only: after its one OnStartupSec firing a timer stays `active (elapsed)`, so a disabled or missing timer is what this catches. The outcome of each boot's check is in the status file (boot_id, checked_at_utc, mounted, source, alerted, attempts, last_reason, recovered, decided, schema_version), which the canary does not read: a once-per-boot record has no freshness bound. A run that exhausted its retries without a confirmed delivery exits 1 and shows in `systemctl --user --failed` (no OnFailure=, by design: it is the alert)."
+      },
+      "config_files": [
+        {
+          "path": "~/.config/systemd/user/felix-data-mount-check.service",
+          "format": "systemd-unit",
+          "source_in_repo": "scripts/office2/felix-data-mount-check.service"
+        },
+        {
+          "path": "~/.config/systemd/user/felix-data-mount-check.timer",
+          "format": "systemd-unit",
+          "source_in_repo": "scripts/office2/felix-data-mount-check.timer"
+        },
+        {
+          "path": "scripts/office2/data_mount_policy.json",
+          "format": "json",
+          "source_in_repo": "scripts/office2/data_mount_policy.json",
+          "note": "Read by --report: the hold and dropins units it lists as held by /data."
+        }
+      ]
+    },
+    {
       "name": "felix-openclaw-updates",
       "type": "systemd_user_timer",
       "host": "office2",
@@ -2975,12 +3089,17 @@
       "systemd_user": "claude",
       "schedule": "weekly (Monday 07:00 America/New_York)",
       "deployed_by": "628",
-      "updated_by": "628",
+      "updated_by": "628 + #1196",
       "status": "active",
       "purpose": "Weekly OpenClaw ecosystem update-availability check (kentonium3/kg-automation#628). Each tick checks the openclaw core global package (`npm outdated -g openclaw`) plus every installed @openclaw/* channel plugin (~/.openclaw/npm/projects/ enumeration vs the npm registry). Output discipline: SILENT no-op when the ecosystem is current; a single WARN digest via the #701 felix-alert bus only when >=1 update is available or a component check failed. Detection-only \u2014 the upgrade itself is an attended Tier-0 change per docs/runbooks/openclaw-ecosystem-upgrade.md. Prevents the #588/#617 class of silent core-vs-plugin drift by surfacing available upgrades before they bite.",
       "runbook": "docs/runbooks/openclaw-ecosystem-upgrade.md",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "alert-bus",
           "type": "requires",
@@ -3033,12 +3152,17 @@
       "systemd_user": "claude",
       "schedule": "Monday 06:00 America/New_York",
       "deployed_by": "723",
-      "updated_by": "deterministic-cron-hardening-01KXA4PX (#723 \u2014 deterministic weekly-report driver added; replaces the retired habits-weekly-report openclaw cron on habit-checkin)",
+      "updated_by": "deterministic-cron-hardening-01KXA4PX (#723 \u2014 deterministic weekly-report driver added; replaces the retired habits-weekly-report openclaw cron on habit-checkin) + #1196",
       "status": "active",
       "purpose": "Deterministic weekly habit-report driver (kentonium3/kg-automation#723, FR-009/FR-010). Runs scripts/habits/weekly_report_driver.py on a Monday 06:00 America/New_York systemd timer: invokes the existing weekly-report helper (scripts/habits/query_active_habits_weekly.py) in-process, composes the outbound message, delivers it via `openclaw message send --json`, confirms delivery truthfully against the empirically-verified C1 predicate, and writes a freshness tick \u2014 with no LLM turn anywhere in the path. Replaces the retired habits-weekly-report openclaw cron (see habit-checkin service entry) as the mission's transactional cutover: exactly one producer (this timer) is active for the weekly report at any time.",
       "runbook": "docs/runbooks/habits-ops.md",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "alert-bus",
           "type": "requires",
@@ -3100,11 +3224,16 @@
       "timeout_seconds_note": "TimeoutStartSec=10min systemd outer failsafe; expected cycle <10 seconds (NFR-001).",
       "deployed_by": "#115",
       "deployed_on": "2026-05-11",
-      "updated_by": "#115",
+      "updated_by": "#115 + #1196",
       "status": "active",
       "purpose": "Daily credential expiry health check. Reads credential-manifest.json; for fixed-cadence credentials, alerts via paired GitHub issue + Vikunja task (due_date = boundary - 7 days) when last_reviewed + cadence is within 30 days. For monitor-activity credentials, alerts via GitHub issue only when activity signal drifts. Closes R-003.",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "credential-manifest.json",
           "type": "requires",
@@ -3168,12 +3297,17 @@
       "log_path": "journalctl --user -u credential-liveness-probe.service",
       "deployed_by": "#572-credential-liveness-probe",
       "deployed_on": "2026-06-09",
-      "updated_by": "#845 (probe re-pointed off decommissioned gog to the live Google credential; runner made generic + heartbeat marker added) + #846 (removed gog-era env coupling from the unit + deploy script: dropped Environment=GOG_KEYRING_BACKEND=file and EnvironmentFile=openclaw-gateway.env from credential-liveness-probe.service, and the gog-binary + gateway-env prechecks from the deploy script \u2014 the generic probes need none of these; redeployed via manifest pipeline)",
+      "updated_by": "#845 (probe re-pointed off decommissioned gog to the live Google credential; runner made generic + heartbeat marker added) + #846 (removed gog-era env coupling from the unit + deploy script: dropped Environment=GOG_KEYRING_BACKEND=file and EnvironmentFile=openclaw-gateway.env from credential-liveness-probe.service, and the gog-binary + gateway-env prechecks from the deploy script \u2014 the generic probes need none of these; redeployed via manifest pipeline) + #1196",
       "last_updated": "2026-07-22",
       "status": "active",
       "purpose": "Credential liveness probe \u2014 runs each monitored credential's declared `liveness_probe.command` every 6h and files a GitHub issue when a probe reports the credential dead (exit code in the block's `dead_exit_codes`). Surfaces dead credentials within \u22646h instead of waiting for a user-facing failure. GENERIC as of kentonium3/kg-automation#845: the runner is credential-agnostic (any credential type \u2014 Google OAuth, Vikunja token, GitHub PAT \u2014 opts in with its own probe command + dead-exit-codes), replacing the gog-specific probe whose only subject was removed by #819 (#629 gog decommission). First re-pointed subject: `felix-google-personal-calendar` via `calendar_helper --self-check` under the felix-calendar venv (exit 0=alive, 3=dead). A `credential_liveness_cycle_complete` heartbeat is emitted on every completed cycle so the canary never falls to 'unknown' when zero probes are configured. Issue body includes the credential's `recovery_command`.",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "openclaw-gateway.service",
           "type": "requires",
@@ -3286,7 +3420,7 @@
       "status": "active",
       "purpose": "Close Kent's 48hr response window on yesterday's (and older) morning check-ins. Records auto_skipped events in habits-history.jsonl (preserving accountability) and, for day-specific habits, advances their Vikunja due_date to the next designated weekday so the habit appears in the right next morning's check-in.",
       "runbook": "docs/runbooks/habits-ops.md",
-      "updated_by": "felix-rrule-adaptation-01M7TKNX (#1111) + #408",
+      "updated_by": "felix-rrule-adaptation-01M7TKNX (#1111) + #408 + #1196",
       "last_updated": "2026-11-20",
       "operational_note": "Timer stopped and disabled at 19:09Z on 2026-11-19 (Kent's go, #1111 containment); the service unit is untouched. Re-enable only on Kent's go after the fix is live (docs/runbooks/habits-ops.md \u00a7 Re-enabling the sweeper).",
       "risk_tier": 3,
@@ -3298,6 +3432,11 @@
         "llm_calls_note": "Zero LLM calls. Fully deterministic per Directive 6."
       },
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "vikunja",
           "type": "requires",
@@ -3362,12 +3501,17 @@
       "log_path": "journalctl --user -u felix-vikunja-sync.service",
       "deployed_by": "#518",
       "deployed_on": "2026-06-04",
-      "updated_by": "#520-felix-vikunja-sync-project-layer-and-url-config",
+      "updated_by": "#520-felix-vikunja-sync-project-layer-and-url-config + #1196",
       "last_updated": "2026-06-05",
       "status": "active",
       "purpose": "Centralized deterministic reconciliation driver for the Felix-Vikunja task + project layers per ADR-0003. Post-#520: full-poll model \u2014 fetches GET /tasks/all + GET /projects on every tick (no updated_since delta). 7-phase pipeline (Phase 0 preamble \u2192 Phase 1 fetch \u2192 Phase 2 set-diff \u2192 Phase 3 classify \u2192 Phase 4 emit \u2192 Phase 5 update \u2192 Phase 5b deletion-cleanup \u2192 Phase 6 complete). Detects divergences from the local task cache via 3-way set-diff, classifies via UC-1..UC-4, appends conflict rows to conflict-events.jsonl, delivers unsafe-class events via WhatsApp. Also audits the project layer (new/changed/deleted projects stored in project-cache.json for downstream discovery \u2014 no WhatsApp delivery for project events). Phase 5b handles task deletions: appends task_deleted to habits-history.jsonl, prunes phase3-schedule.yaml, cache removal in Phase 6. Read-only against Vikunja. Vikunja base URL read from scripts/common/vikunja_config.py at every cycle start (env var VIKUNJA_BASE_URL \u2192 /data/services/openclaw/config/vikunja-base-url.txt).",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "vikunja-api-kent",
           "type": "consumes",
@@ -3444,10 +3588,15 @@
       "deployed_by": "#136",
       "last_updated": "2026-11-30",
       "last_updated_by": "#1164",
-      "updated_by": "#1164 (rebaseline-cutover-writer-pause-01M8Q5VN: confirmation-window state files) + #136 (pull-based-deploy-pipeline-01KTYQQS)",
+      "updated_by": "#1164 (rebaseline-cutover-writer-pause-01M8Q5VN: confirmation-window state files) + #136 (pull-based-deploy-pipeline-01KTYQQS) + #1196",
       "risk_tier": 3,
       "status": "active",
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "ntfy.sh",
           "type": "requires",
@@ -3785,6 +3934,11 @@
       "risk_tier": 3,
       "dependencies": [
         {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
+        {
           "target": "restic-backup",
           "type": "produces-for",
           "description": "Writes the captured crontab under /data/services/, an existing Restic source path, so the nightly backup picks it up with no change to the source set. This is a one-way producer relationship: the backup does not know this component exists."
@@ -3848,6 +4002,11 @@
       "runbook": "docs/runbooks/restic-backup-ops.md",
       "risk_tier": 3,
       "dependencies": [
+        {
+          "target": "/data",
+          "type": "requires",
+          "description": "Held while /data is not mounted (#1196): the unit's first ExecStartPre is scripts/office2/require-data-mount, which fails the start with `held: /data is not mounted (kentonium3/kg-automation#1196)`, so the unit shows in `systemctl --user --failed` with one cause. Installed by deploys/queued/data-mount-guard-units.yaml; policy in scripts/office2/data_mount_policy.json (hold). Recovery: docs/runbooks/office2-os-maintenance.md, Boot without /data."
+        },
         {
           "target": "restic-backup",
           "type": "monitors",

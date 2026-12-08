@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the /data mount check 60 s after the claude user manager starts (#1196)
+
+[Timer]
+# Relative to the user manager start, which is after local-fs.target on every boot.
+# No Persistent= and no OnCalendar=: this runs once per boot, never on a schedule.
+OnStartupSec=60s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
