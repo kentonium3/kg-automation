@@ -464,6 +464,53 @@ def test_real_bus_without_topic_or_writable_ledger_does_not_raise(
     assert result.ok is False and result.reason == "NTFY_MISSING_TOPIC"
 
 
+def _files_under(root: Path) -> list[Path]:
+    return sorted(p for p in root.rglob("*") if p.is_file())
+
+
+@pytest.mark.parametrize("operator_ledger", ["unset", "under-mountpoint"])
+def test_real_bus_ledger_never_lands_under_an_unmounted_mountpoint(
+    env: dict, monkeypatch: pytest.MonkeyPatch, operator_ledger: str
+) -> None:
+    """Codex post-merge finding: the bus ledger must not write under the mountpoint.
+
+    Real ``alert_bus.emit`` (no topic -> NTFY_MISSING_TOPIC) against a writable,
+    not-mounted fake mountpoint. The ledger is routed beside the status file.
+    """
+    monkeypatch.delenv("FELIX_ALERT_NTFY_TOPIC", raising=False)
+    mountpoint: Path = env["mountpoint"]
+    if operator_ledger == "unset":
+        monkeypatch.delenv("FELIX_ALERT_LEDGER_DIR", raising=False)
+        before = None
+    else:
+        before = str(mountpoint / "services" / "alert-bus" / "ledger")
+        monkeypatch.setenv("FELIX_ALERT_LEDGER_DIR", before)
+
+    status, code = _run(env, mounted=False, emit=None, deadline_s=60.0)
+
+    assert code == 1 and status.last_reason == "NTFY_MISSING_TOPIC"
+    assert list(mountpoint.rglob("*")) == []
+    ledger = env["status_path"].parent / dmc.LEDGER_SUBDIR
+    written = _files_under(ledger)
+    assert written and all(p.suffix == ".jsonl" for p in written)
+    assert os.environ.get("FELIX_ALERT_LEDGER_DIR") == before
+
+
+def test_real_bus_respects_an_operator_ledger_outside_the_mountpoint(
+    env: dict, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("FELIX_ALERT_NTFY_TOPIC", raising=False)
+    operator = tmp_path / "operator-ledger"
+    monkeypatch.setenv("FELIX_ALERT_LEDGER_DIR", str(operator))
+
+    _run(env, mounted=False, emit=None, deadline_s=60.0)
+
+    assert _files_under(operator)
+    assert not (env["status_path"].parent / dmc.LEDGER_SUBDIR).exists()
+    assert list(env["mountpoint"].rglob("*")) == []
+    assert os.environ["FELIX_ALERT_LEDGER_DIR"] == str(operator)
+
+
 def test_delivery_attempt_bound_is_within_the_attempt_timeout() -> None:
     """T002 step 5: the bus's own subprocess bound is the per-attempt bound."""
     from scripts.common.alert_bus import delivery

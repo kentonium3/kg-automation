@@ -19,12 +19,15 @@ That equals :data:`DEFAULT_ATTEMPT_TIMEOUT_S`, so no worker thread is used; a te
 the relationship so a later change to the bus fails loudly here.
 
 The status file lives on the root filesystem and is refused if it would land under
-the mountpoint being checked. Stdlib only; office2 is python3-only.
+the mountpoint being checked. The bus ledger for this check's alerts is routed beside
+it (``<status dir>/alert-ledger``) so nothing is written under the mountpoint; see
+:func:`choose_ledger_dir`. Stdlib only; office2 is python3-only.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import subprocess
@@ -165,12 +168,16 @@ def read_status(path: Path) -> BootCheckStatus | None:
         return None
 
 
-def _check_status_path(path: Path, mountpoint: Path) -> None:
+def _under(path: Path, mountpoint: Path) -> bool:
     resolved = path.resolve()
     mp = mountpoint.resolve()
-    if resolved == mp or resolved.is_relative_to(mp):
+    return resolved == mp or resolved.is_relative_to(mp)
+
+
+def _check_status_path(path: Path, mountpoint: Path) -> None:
+    if _under(path, mountpoint):
         raise StatusPathError(
-            f"refusing status path {path} (resolves to {resolved}): it is under the "
+            f"refusing status path {path} (resolves to {path.resolve()}): it is under the "
             f"mountpoint {mountpoint}"
         )
 
@@ -251,10 +258,52 @@ def build_alert(*, boot_id: str, checked_at_utc: str) -> Alert:
     )
 
 
-def _bus_emit(alert: Alert) -> AlertResult:
+LEDGER_ENV = "FELIX_ALERT_LEDGER_DIR"
+LEDGER_SUBDIR = "alert-ledger"
+
+
+def choose_ledger_dir(status_path: Path, mountpoint: Path) -> Path | None:
+    """Where the bus ledger must go for this check; ``None`` means leave it alone.
+
+    The bus's default ledger (``/data/services/alert-bus/ledger``) sits under the
+    very mountpoint this check pages about. When ``/data`` is not mounted, a
+    claude-writable leftover tree there would take JSONL onto the root fs: that
+    breaks "never writes under the mountpoint" and later blocks the guard
+    installer's empty-dir check. So:
+
+    - unset ``FELIX_ALERT_LEDGER_DIR`` -> route to ``<status dir>/alert-ledger``
+      (root fs; the status path is already refused if it lands under the mountpoint);
+    - an operator-set value that resolves under the mountpoint -> override it the
+      same way, because honouring it would recreate the defect;
+    - an operator-set value outside the mountpoint -> respect it (``None``): the
+      operator relocated the ledger deliberately and it is safe.
+    """
+    configured = os.environ.get(LEDGER_ENV, "").strip()
+    if configured and not _under(Path(configured), mountpoint):
+        return None
+    return status_path.parent / LEDGER_SUBDIR
+
+
+def _bus_emit(alert: Alert, *, ledger_dir: Path | None = None) -> AlertResult:
+    """Emit through the bus; with *ledger_dir*, route its ledger there for this call only.
+
+    ``FELIX_ALERT_LEDGER_DIR`` is set for the duration of the call and restored
+    (or removed) afterwards. The check is single-threaded, so the process-wide
+    env change cannot race another emitter.
+    """
     from scripts.common.alert_bus import emit
 
-    return emit(alert)
+    if ledger_dir is None:
+        return emit(alert)
+    previous = os.environ.get(LEDGER_ENV)
+    os.environ[LEDGER_ENV] = str(ledger_dir)
+    try:
+        return emit(alert)
+    finally:
+        if previous is None:
+            os.environ.pop(LEDGER_ENV, None)
+        else:
+            os.environ[LEDGER_ENV] = previous
 
 
 def safe_emit(alert: Alert, emitter: Emitter | None = None) -> AlertResult:
@@ -341,6 +390,8 @@ def run_check(
         return status, EXIT_OK
 
     alert = build_alert(boot_id=current_boot, checked_at_utc=checked_at)
+    if emit is None:
+        emit = functools.partial(_bus_emit, ledger_dir=choose_ledger_dir(path, mountpoint))
     while True:
         if status.attempts > 0 and is_mount(mountpoint):
             status = replace(
