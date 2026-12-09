@@ -75,7 +75,7 @@ re-added, along with `direnv allow`. Tracked as kg-automation#911 (dotfiles spli
 | Alias | Path | Auth |
 |---|---|---|
 | `office2-claude` / `office2-codex` / `office2-kgale` | tailnet `100.92.197.90` | Tailscale SSH |
-| `office2-kgale-lan` | LAN `192.168.1.158` | SSH key (`~/.ssh/id_ed25519_office4`) |
+| `office2-kgale-lan` | LAN `192.168.1.158` (router DHCP reservation, #1202) | SSH key (`~/.ssh/id_ed25519_office4`) |
 
 🔑 **The fact that surprises everyone.** With Tailscale SSH `action: "accept"`,
 **tailscaled terminates the connection itself** and authorises on *tailnet device

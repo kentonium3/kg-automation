@@ -148,7 +148,7 @@ restic restore latest --target /tmp/restore --include /data/services/vikunja/dat
 restic restore latest --target /tmp/restore --include /data/services/vikunja/
 ```
 
-## office4 Backup (#913, planned)
+## office4 Backup (#913, live since 2026-12-03)
 
 office4 has its own, separate restic job and repository. It is not part of office2's backup.
 

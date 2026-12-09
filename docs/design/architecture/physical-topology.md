@@ -59,7 +59,7 @@ target, and has no `claude` or `codex` Unix user. See
 [ADR-0008](<./adr/0008-three-machine-model.md>) for the decision, the placement test for
 new workloads, and the constraints that follow.
 
-**Backup (#913, planned).** office4 backs up `/home/kgale` nightly to office2's backup drive
+**Backup (#913, live since 2026-12-03).** office4 backs up `/home/kgale` nightly to office2's backup drive
 (`/mnt/backups/office4/repo`) over the **LAN**, as the jailed SFTP account `office4-backup` on
 office2's sshd. The job is installed by hand on office4 and observed from office2 by the
 canary; see [office4-backup-ops](<../../runbooks/office4-backup-ops.md>).

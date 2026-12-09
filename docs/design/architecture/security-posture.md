@@ -52,7 +52,10 @@ ambiguous pending-intent limitations and rollback.
 - **One LAN-only SSH path carries data (#913, 2026-12-02):** office4 (`192.168.1.97`) reaches
   office2's sshd on `192.168.1.158:22` as the jailed SFTP account `office4-backup` for its
   nightly restic backup. It is not a new port or listener (sshd on 22 already existed), and it
-  is not on the tailnet. See *Service accounts* under the Agent Access Model.
+  is not on the tailnet. See *Service accounts* under the Agent Access Model. office2's
+  `.158` is a router DHCP reservation, not host-static (#1202). The path stays on the LAN
+  deliberately: moving it to the tailnet would put it behind Tailscale SSH, which ends the
+  session itself, so sshd's `Match`/chroot jail would no longer apply.
 - Docker's default networking bypasses iptables/ufw — explicit IP binding is the primary control for non-Serve services
 
 **Tailscale Serve**: Vikunja is fronted by Tailscale Serve, which terminates TLS on port 443 and proxies to the container on localhost:3456. Certs are auto-provisioned from Let's Encrypt and auto-renewed. Access is tailnet-only.

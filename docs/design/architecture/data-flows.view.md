@@ -50,7 +50,7 @@ graph LR
         crontab_src[("claude crontab<br/>/var/spool/cron")]
         crontab_capture["crontab-capture.timer<br/>hourly, Persistent"]
         crontab_artifact[("claude.crontab<br/>/data/services/host-state/")]
-        o4_repo[("office4 restic repo<br/>/mnt/backups/office4/repo<br/>(#913, planned)")]
+        o4_repo[("office4 restic repo<br/>/mnt/backups/office4/repo<br/>(#913)")]
         o4_record[("office4 backup record<br/>/mnt/backups/office4/state/<br/>last-backup.json (0640)")]
 
         subgraph doc_audit["Doc-Auditor (#343 scripts-first; Moment 0 + ledger added #362; cron path corrected #391)"]
@@ -254,7 +254,7 @@ graph LR
     crontab_capture -->|"atomic write, on change only"| crontab_artifact
     crontab_artifact -.->|"already inside an existing<br/>Restic source path"| restic
 
-    %% office4 nightly backup (#913, planned) — LAN SFTP, jailed account office4-backup
+    %% office4 nightly backup (#913, live since 2026-12-03) — LAN SFTP, jailed account office4-backup
     o4_home -->|"restic backup --host Office4"| o4_backup
     o4_backup -->|"restic sftp, LAN 192.168.1.158:22<br/>as office4-backup (chroot)"| o4_repo
     o4_backup -->|"EXIT trap, every run"| o4_local

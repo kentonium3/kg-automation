@@ -68,7 +68,7 @@ office2 (/data/services, /data/transcripts, /home/*) → Restic → /mnt/backups
 
 Runs at 4AM daily via claude's crontab. GFS retention policy. Excludes transcribe models, temp files, and caches.
 
-### office4 Nightly Backup (#913, planned)
+### office4 Nightly Backup (#913, live since 2026-12-03)
 
 ```
 office4 /home/kgale (minus excludes.txt)
