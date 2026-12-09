@@ -1,7 +1,7 @@
 {
   "schema_version": "1.2",
-  "last_updated": "2026-12-02",
-  "updated_by": "office4-scheduled-backup-01M8WD9P (kentonium3/kg-automation#913 — +lan_sftp_paths: office4 → office2 sshd on the LAN as the jailed account office4-backup, planned) + qa-pipeline-decommission-01M219TT (kentonium3/kg-automation#970 — dropped the three QA Pipeline port assignments: qa-register :8788, qa-dispatch-webhook :3457, and the Tailscale Funnel :8443 that was the host's only public-internet ingress. Effective when deploy manifest 0030 + its operator script apply, office2 is back to ZERO public ingress; the access rule below records the 2026-08-04..2026-09-08 exposure window and the permanent DNS/CT-log residue) + #886 (registered the spec-kitty-qa QA Pipeline ports on office2 \u2014 qa-register :8788, qa-dispatch-webhook :3457, and the Tailscale Funnel on :8443 which is the host's only public-internet ingress; corrected the access rule that still claimed no services were publicly exposed) + #575-tailscale-ssh-docs + #909 (registered office4 \u2014 Kent's attended primary development machine \u2014 as the fourth tailnet device; office4 is an unmanaged peer and runs no registered service; Tailscale SSH is off there (RunSSH: false), so tailscale_ssh is unchanged. It does run standard sshd on :22 reachable over the tailnet, authenticated by authorized_keys \u2014 that is not a registered service, so port_assignments and access_rules are also unchanged; see ADR-0008) + #932/#931 (narrowed acl_users to three named accounts, removing root \u2014 Tailscale SSH honoured it in bypass of PermitRootLogin no; enabled Tailscale SSH on office4 so both hosts use one mechanism; corrected the notes field, which described a passthrough to sshd that does not occur)",
+  "last_updated": "2026-12-09",
+  "updated_by": "#1202 (office2 192.168.1.158 is a router DHCP reservation; office4-backup-sftp status planned -> active) + office4-scheduled-backup-01M8WD9P (kentonium3/kg-automation#913 — +lan_sftp_paths: office4 → office2 sshd on the LAN as the jailed account office4-backup, planned) + qa-pipeline-decommission-01M219TT (kentonium3/kg-automation#970 — dropped the three QA Pipeline port assignments: qa-register :8788, qa-dispatch-webhook :3457, and the Tailscale Funnel :8443 that was the host's only public-internet ingress. Effective when deploy manifest 0030 + its operator script apply, office2 is back to ZERO public ingress; the access rule below records the 2026-08-04..2026-09-08 exposure window and the permanent DNS/CT-log residue) + #886 (registered the spec-kitty-qa QA Pipeline ports on office2 \u2014 qa-register :8788, qa-dispatch-webhook :3457, and the Tailscale Funnel on :8443 which is the host's only public-internet ingress; corrected the access rule that still claimed no services were publicly exposed) + #575-tailscale-ssh-docs + #909 (registered office4 \u2014 Kent's attended primary development machine \u2014 as the fourth tailnet device; office4 is an unmanaged peer and runs no registered service; Tailscale SSH is off there (RunSSH: false), so tailscale_ssh is unchanged. It does run standard sshd on :22 reachable over the tailnet, authenticated by authorized_keys \u2014 that is not a registered service, so port_assignments and access_rules are also unchanged; see ADR-0008) + #932/#931 (narrowed acl_users to three named accounts, removing root \u2014 Tailscale SSH honoured it in bypass of PermitRootLogin no; enabled Tailscale SSH on office4 so both hosts use one mechanism; corrected the notes field, which described a passthrough to sshd that does not occur)",
   "network": {
     "type": "tailscale",
     "tailnet_owner": "kentgale@",
@@ -71,16 +71,17 @@
     "SSH connections to port 22 on the Tailscale IP are intercepted by Tailscale SSH first (action: accept), then passed to sshd for authorized_keys auth — see tailscale_ssh block above + ADR-0004",
     "ZERO services are exposed to the public internet (effective when deploy manifest 0030 + its operator script apply): the qa-dispatch-webhook's Tailscale Funnel on :8443 \u2014 the host's only public ingress, live 2026-08-04..2026-09-08 (#886) \u2014 was retired by mission qa-pipeline-decommission-01M219TT (#970). Every office2 service is tailnet-only. Residue: office2.tail0f5f56.ts.net remains in public DNS and Certificate Transparency logs permanently. Treat any future public exposure as requiring an explicit entry here.",
     "No port forwarding or NAT traversal outside Tailscale",
-    "One LAN-only SSH path carries data (#913): office4 (192.168.1.97) → office2 sshd 192.168.1.158:22 as the chroot-jailed SFTP account office4-backup, for office4's nightly backup. No new port or listener; see lan_sftp_paths"
+    "One LAN-only SSH path carries data (#913): office4 (192.168.1.97) → office2 sshd 192.168.1.158:22 (a router DHCP reservation, #1202) as the chroot-jailed SFTP account office4-backup, for office4's nightly backup. No new port or listener; see lan_sftp_paths"
   ],
   "lan_sftp_paths": [
     {
       "name": "office4-backup-sftp",
-      "status": "planned",
+      "status": "active",
       "from_host": "office4",
       "from_ip": "192.168.1.97",
       "to_host": "office2",
       "to_ip": "192.168.1.158",
+      "to_ip_assignment": "router DHCP reservation (Fios G1100 entry office2-ethernet, MAC 34:17:eb:ca:86:99), not host-static. If it is lost, office2 takes a new lease and this path fails with repo_unreachable (2026-12-08/09 outage, #1202). See hardware-inventory.json office2 network.local_ip_assignment.",
       "port": 22,
       "protocol": "ssh (sftp subsystem only)",
       "server": "office2 sshd (standard OpenSSH, not Tailscale SSH)",
@@ -91,7 +92,7 @@
       "carries": "office4's nightly restic repository traffic and the uploaded backup record (data-flows.json: office4-nightly-backup, office4-backup-record-observation)",
       "new_listener": false,
       "introduced_by": "office4-scheduled-backup-01M8WD9P (#913)",
-      "notes": "status planned until Kent runs setup-office4-backup-account.sh. office4's address does not gate access (the Match is on the user); it is recorded because the setup script's sshd -T check uses it. Runbook: docs/runbooks/office4-backup-ops.md."
+      "notes": "Active since 2026-12-03 (nightly backup live, #913). office4's address does not gate access (the Match is on the user); it is recorded because the setup script's sshd -T check uses it. Runbook: docs/runbooks/office4-backup-ops.md."
     }
   ]
 }

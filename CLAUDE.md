@@ -57,7 +57,7 @@ target.
 | SSH as codex | `ssh office2-codex` |
 | SSH as kgale (human) | `ssh office2-kgale` |
 
-- **Local IP**: 192.168.1.158
+- **Local IP**: 192.168.1.158 (wired). This is a **DHCP reservation on the Fios router**, not set on the host: entry `office2-ethernet`, MAC `34:17:eb:ca:86:99`. If office2 ever appears on another LAN address, the reservation is gone (router swap or reset, new NIC). Re-create it rather than chasing the new address (#1202). office2's Wi-Fi (`.157`, dynamic) is for a printer only; nothing should target it.
 - **Tailscale IP**: 100.92.197.90
 - **Data drive**: `/data` (2.7TB)
 - SSH host aliases (`office2-claude`, `office2-codex`, `office2-kgale`) are defined in `~/.ssh/config` on **office4**; the Mac has at least `office2-claude` and `office2-kgale`. A machine without them resolves `office2-claude` as a literal hostname *and* falls back to the local username, silently defeating the claude-user rule above (kentonium3/kg-automation#929).

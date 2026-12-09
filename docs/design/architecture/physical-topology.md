@@ -19,7 +19,8 @@ Authoritative data: [`data/hardware-inventory.json`](<./data/hardware-inventory.
 | RAM | 32 GB |
 | GPU | NVIDIA GeForce GTX 1060 6GB (Pascal GP106, compute 6.1) — driver 535.288.01, CUDA 12.2 |
 | OS | Ubuntu 24.04 LTS (kernel 6.8.0-111-generic) |
-| Local IP | 192.168.1.158 |
+| Local IP | 192.168.1.158 (wired `enp3s0`). A DHCP reservation on the Fios G1100 router (entry `office2-ethernet`, MAC `34:17:eb:ca:86:99`), not host-static; re-create it after a router swap or reset, or a NIC change (#1202). |
+| Wi-Fi IP | 192.168.1.157 (`wlp4s0`, dynamic). Kept on to reach a printer on another floor; never a service target. |
 | Tailscale IP | 100.92.197.90 |
 | Role | Always-on hub — runs all services |
 

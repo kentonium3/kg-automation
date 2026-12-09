@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-12-07",
-  "updated_by": "#1181 (office2 backup drive: connection is xHCI 4-3, the 0-byte boot quirk is a bridge wedge, fstab_options gain x-systemd.automount) + office4-scheduled-backup-01M8WD9P (#913 — office4 local_ip 192.168.1.97, verified on office4 2026-12-02; the LAN backup path depends on the LAN) + ops-gpu-install + #191 + #212 + #909 (added office4 as a thin unmanaged-peer entry matching the kents-macbook-pro / iphone-14-pro-max shape; appended so office2 stays hosts[0] for the positional reference in docs/runbooks/ollama-ops.md; see ADR-0008)",
+  "last_updated": "2026-12-09",
+  "updated_by": "#1202 (office2 local_ip is a router DHCP reservation, not host-static; Wi-Fi address and purpose recorded) + #1181 (office2 backup drive: connection is xHCI 4-3, the 0-byte boot quirk is a bridge wedge, fstab_options gain x-systemd.automount) + office4-scheduled-backup-01M8WD9P (#913 — office4 local_ip 192.168.1.97, verified on office4 2026-12-02; the LAN backup path depends on the LAN) + ops-gpu-install + #191 + #212 + #909 (added office4 as a thin unmanaged-peer entry matching the kents-macbook-pro / iphone-14-pro-max shape; appended so office2 stays hosts[0] for the positional reference in docs/runbooks/ollama-ops.md; see ADR-0008)",
   "hosts": [
     {
       "hostname": "office2",
@@ -40,6 +40,9 @@
       ],
       "network": {
         "local_ip": "192.168.1.158",
+        "local_ip_assignment": "DHCP reservation on the Fios Quantum Gateway (G1100, https://myfiosgateway.com): entry office2-ethernet, MAC 34:17:eb:ca:86:99 (enp3s0, Realtek RTL8111) -> 192.168.1.158, Static, never expires. Not configured on the host (netplan is plain DHCP). Re-create the entry after a router replacement/factory reset or a NIC/motherboard change. Set 2026-12-09 (#1202) after office2 came back from the 2026-12-07 reboots on a new lease (.253) and office4's backup lost office2.",
+        "wifi_ip": "192.168.1.157",
+        "wifi_note": "wlp4s0 (MAC f8:16:54:34:e7:98) stays on deliberately: it reaches a printer on another floor through an access point bridged into the same 192.168.1.0/24. Dynamic lease (router entry 'office2'). Wired is the preferred route (metric 100 vs 600). Services must use the wired address or the tailnet, never the Wi-Fi address.",
         "tailscale_ip": "100.92.197.90",
         "tailscale_hostname": "office2"
       }

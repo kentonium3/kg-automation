@@ -574,6 +574,16 @@ retention. See design D3.
 - **Wired to the LAN.** The backup only runs when office4 can reach
   `192.168.1.158`. Away from the LAN, runs fail with `repo_unreachable` and the
   freshness rule pages after 28 hours.
+- **office2's `.158` is a router DHCP reservation**, not set on office2 (Fios
+  G1100 entry `office2-ethernet`, MAC `34:17:eb:ca:86:99`). If it is lost (router
+  swap or reset, new NIC), office2 takes another lease and every run fails with
+  `cannot reach office2-backup over SFTP`. Seen 2026-12-08/09 (#1202). To
+  recover: check office2's wired address (`ssh office2-claude 'ip -4 addr show
+  enp3s0'`). If it is not `.158`, re-create the reservation, then on office2 run
+  `sudo networkctl reconfigure enp3s0`; `networkctl renew` kept the old address.
+  Then run the backup once by hand (`systemctl --user start
+  office4-backup.service`) so the canary clears before the nightly run. Do not
+  point `office2-backup` at the new address: the reservation is the fix.
 
 ## What never to do
 
