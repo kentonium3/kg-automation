@@ -79,15 +79,19 @@ def _set(path: str, value: Any) -> dict[str, Any]:
         (_set("health_check.deadline.message", "missed {night}"), []),
         (_set("health_check.deadline.message", "missed {window_start!r}"), []),
         (_set("health_check.deadline.message", "missed {window_start:>30}"), []),
+        (_set("health_check.deadline.arrival_key", ["script_finished_at_utc"]), []),
+        # A non-string service name elsewhere must not crash the id count.
+        (_set("health_check.deadline.component_id", ["nightly"]), [{"bad": "name"}]),
     ],
     ids=[
         "method-not-state-file", "bad-hhmm", "window-after-deadline", "bad-zone",
         "duplicate-id", "id-equals-entry-name", "arrival-key-undeclared",
         "wrong-placeholder", "extra-placeholder", "no-placeholder",
         "malformed-brace", "unknown-field", "conversion", "format-spec",
+        "arrival-key-not-string", "non-string-ids",
     ],
 )
-def test_malformed_deadline_block_is_rejected(entry: dict, extra_names: list[str]) -> None:
+def test_malformed_deadline_block_is_rejected(entry: dict, extra_names: list[Any]) -> None:
     """Risk: each malformed block would merge and silently disable the page."""
     others = [{"name": name, "type": "systemd_user_timer"} for name in extra_names]
     doc = {"services": [entry, *others]}

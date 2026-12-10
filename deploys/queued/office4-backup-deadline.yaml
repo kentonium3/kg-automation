@@ -3,7 +3,7 @@ name: office4-backup-deadline
 issue: kentonium3/kg-automation#1205
 tier: 3
 entrypoint: scripts/deploy/verify-office4-backup-deadline.py
-audited_surface: false
+audited_surface: true
 verification:
   pre:
   - scripts/deploy/verify-office4-backup-deadline.py --dry-run
@@ -24,8 +24,11 @@ notes: 'Ships the felix-canary nightly deadline rule for the office4 backup (#12
   not a deploy target (ADR-0008); it takes effect when the installer is re-run on
   office4.
 
-  Rebaseline: not required — no audited surface changes (audited-surfaces.json covers
-  only the canary unit files, unchanged).
+  audited_surface: true because this manifest matches the deploy-pipeline surface
+  (deploys/queued/*.yaml), which has no affected_baselines and no hashed file drifts,
+  so felix-deployer reconciles the rebaseline automatically and no baseline is expected
+  to drift: pending_clean, then cleared_clean on a later tick; the applied record may
+  only show pending_clean.
 
   Rollback: remove the deadline block from the office4-restic-backup inventory entry
   (the canary stops evaluating the nightly key).'

@@ -396,7 +396,8 @@ def check_deadline(
         for section in ("adjudicated", "diagnostic_only"):
             if isinstance(ledger.get(section), dict):
                 declared.update(ledger[section])
-    if block.get("arrival_key") not in declared:
+    arrival_key = block.get("arrival_key")
+    if not isinstance(arrival_key, str) or arrival_key not in declared:
         yield bad(f"arrival_key {block.get('arrival_key')!r} is not declared in key_ledger")
 
     message = block.get("message")
@@ -435,7 +436,7 @@ def _deadline_id_counts(doc: dict) -> dict[str, int]:
     for entry in services:
         if not isinstance(entry, dict):
             continue
-        names = {entry.get("name"), entry.get("id")}
+        names = {n for n in (entry.get("name"), entry.get("id")) if isinstance(n, str)}
         hc = entry.get("health_check")
         if isinstance(hc, dict) and isinstance(hc.get("deadline"), dict):
             # Counted apart from the names: a deadline id equal to the entry's

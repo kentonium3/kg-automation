@@ -562,7 +562,7 @@
     {
       "name": "office4-restic-backup",
       "type": "systemd_user_timer",
-      "schedule": "OnCalendar=*-*-* 03:30:00 (Persistent, +0-10 min); on failure retries with exponential backoff 15min->2h, at most 6 attempts per night (#1205)",
+      "schedule": "OnCalendar=*-*-* 03:30:00 (Persistent, +0-10 min); on failure retries with exponential backoff 15min->2h, at most 6 attempts per night when attempts fail in under about 2.6 h (#1205)",
       "script": "/home/kgale/.local/lib/office4-backup/office4-backup.sh",
       "host": "office4",
       "observed_on": "office2",

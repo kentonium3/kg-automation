@@ -659,13 +659,18 @@ retention. See design D3.
     night after runs normally. office2 pages each missed morning. To recover,
     run `systemctl --user reset-failed office4-backup.service`.
   - Slow failures (a backup that starts and then dies) can push retries past
-    09:00. The page still fires.
+    09:00. The missed page still fires if no record has arrived since 03:20
+    ET; if an earlier failed attempt already uploaded tonight's record, the
+    nightly key reads healthy and the component's `failed` alert covers it.
   - Runs that fail just before the 3 h timeout (over about 2.65 h each time)
     outrun the window, so retries continue about every 5 h until a run
-    succeeds or Kent intervenes. office2 pages at 09:00 regardless.
+    succeeds or Kent intervenes. office2 pages at 09:00 if no record has
+    arrived since 03:20 ET; otherwise the `failed` alert covers it.
   - Suspend during backoff pauses the restart timer, so retries finish later.
-  - A retry still running at 09:00 gets the missed page, then a recovered
-    notice when it succeeds.
+  - A retry still running at 09:00 gets the missed page if no record has
+    arrived since 03:20 ET, then a recovered notice when it succeeds. If an
+    earlier failed attempt already uploaded tonight's record, there is no
+    missed page; the `failed` alert covers it.
 
 ## What never to do
 
