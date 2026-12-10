@@ -884,8 +884,10 @@ def test_positive_changes_are_verified_and_replay_is_zero_write() -> None:
     assert metadata[0] == ("PATCH", "/issues/1")
     assert metadata[-1] == ("DELETE", "/issues/1/labels/needs-triage")
     assert api.writes[0][:2] == ("POST", "/issues/1/comments")
-    assert "Classified as Bug; managed labels: area/ui." in api.comments[1][0]["body"]
-    assert "Priority: P2." in api.comments[1][0]["body"]
+    visible = api.comments[1][0]["body"].split("\n-->\n", 1)[1]
+    assert "Added area/ui; removed bug; type Bug — Expected control is absent." in visible
+    assert "Added P2 — Keyboard workaround is available." in visible
+    assert "unrelated" not in visible and "managed labels" not in visible
     fresh = api.snapshot()
     assert not eligible_snapshot(fresh, api.policy)["targets"]
     assert needs_apply(fresh, api.policy) is False
@@ -900,6 +902,90 @@ def test_positive_changes_are_verified_and_replay_is_zero_write() -> None:
         == 0
     )
     assert len(api.writes) == before and len(api.comments[1]) == 1
+
+
+def _visible_comment(api: API, number: int = 1) -> str:
+    return str(api.comments[number][0]["body"].split("\n-->\n", 1)[1])
+
+
+def test_classification_comment_omits_unchanged_human_priority() -> None:
+    api = API()
+    api.issues[1]["labels"].append({"name": "P1"})
+    snapshot = api.snapshot()
+    apply(api.github(), api.policy, snapshot, bundle(snapshot))
+    visible = _visible_comment(api)
+    assert "Added area/ui; removed bug; type Bug" in visible
+    assert "Expected control is absent." in visible
+    assert "Keyboard workaround" not in visible
+    assert "P1" not in visible and "P2" not in visible
+
+
+def test_priority_only_comment_omits_unchanged_classification() -> None:
+    api = API()
+    api.issues[1]["type"] = {"name": "Bug"}
+    api.issues[1]["labels"] = [{"name": "area/ui"}, {"name": "unrelated"}]
+    snapshot = api.snapshot()
+    apply(api.github(), api.policy, snapshot, bundle(snapshot))
+    assert _visible_comment(api) == "Added P2 — Keyboard workaround is available."
+
+
+def test_triage_only_comment_does_not_repeat_ticket_or_stage_rationales() -> None:
+    api = API()
+    api.issues[1]["type"] = {"name": "Bug"}
+    api.issues[1]["labels"] = [{"name": "area/ui"}, {"name": "needs-triage"}]
+    snapshot = api.snapshot()
+    apply(api.github(), api.policy, snapshot, bundle(snapshot, priority=None))
+    assert _visible_comment(api) == "Removed needs-triage after classification."
+
+
+def test_successful_noop_never_creates_a_receipt_comment() -> None:
+    api = API()
+    api.issues[1]["type"] = {"name": "Bug"}
+    api.issues[1]["labels"] = [{"name": "area/ui"}, {"name": "unrelated"}]
+    snapshot = api.snapshot()
+    result = apply(api.github(), api.policy, snapshot, bundle(snapshot, priority=None))
+    assert result["processed"] == 1 and result["changed"] == 0
+    assert not api.writes and not api.comments[1]
+
+
+def test_duplicate_only_comment_preserves_link_reason_without_stage_recaps() -> None:
+    api = API(2)
+    api.issues[1]["type"] = {"name": "Bug"}
+    api.issues[1]["labels"] = [{"name": "area/ui"}]
+    snapshot = api.snapshot()
+    duplicate = {
+        "issue": 2,
+        "rationale": "Both fail at the same empty-input boundary.",
+        "evidence": ["issue:1", "issue:2"],
+    }
+    apply(
+        api.github(), api.policy, snapshot,
+        bundle(snapshot, priority=None, duplicates=[duplicate]),
+    )
+    assert _visible_comment(api) == (
+        "Related duplicate #2 — Both fail at the same empty-input boundary."
+    )
+
+
+def test_hosted_comment_keeps_provenance_hidden() -> None:
+    from scripts.issue_queue.writer import _body
+
+    api = API()
+    snapshot = api.snapshot()
+    apply(api.github(), api.policy, snapshot, bundle(snapshot))
+    row = receipt(api)
+    context = {
+        "repository": "example/project",
+        "workflow_repository": "kentonium3/kg-automation",
+        "workflow_revision": "b" * 40,
+        "run_id": 50,
+        "run_attempt": 1,
+    }
+    row["provenance"] = {"origin": context, "resumptions": [{**context, "run_id": 51}]}
+    body = _body(row, api.policy)
+    raw, visible = body.removeprefix(RECEIPT_PREFIX).split("\n-->\n", 1)
+    assert json.loads(raw) == row
+    assert "Origin run" not in visible and "resumption" not in visible
 
 
 def test_hosted_group_preserves_origin_and_all_partial_resumption_runs(
@@ -975,8 +1061,12 @@ def test_normal_completed_classification_updates_do_not_exhaust_recovery_history
         context = hosted_writer(monkeypatch, run)
         api.issues[1]["body"] = f"Updated report with evidence revision {run}."
         fresh = api.snapshot()
+        proposed = bundle(fresh)
+        proposed["decisions"][0]["classifier"]["labels"] = (
+            ["area/ui"] if run % 2 else ["epic"]
+        )
         assert (
-            apply(api.github(), api.policy, fresh, bundle(fresh), provenance=context)[
+            apply(api.github(), api.policy, fresh, proposed, provenance=context)[
                 "changed"
             ]
             == 1
@@ -1100,10 +1190,18 @@ def test_human_priority_removal_and_remove_readd_are_sticky() -> None:
         if restore:
             api.label(1, "P2", actor="maintainer")
         fresh = api.snapshot()
+        previous = receipt(api)
+        writes = len(api.writes)
         apply(api.github(), api.policy, fresh, bundle(fresh, priority="P1"))
         priorities = {x["name"] for x in api.issues[1]["labels"]} & {"P1", "P2"}
         assert priorities == ({"P2"} if restore else set())
-        assert receipt(api)["priority_owned"] is False
+        assert receipt(api) == previous and len(api.writes) == writes
+        # An unchanged review need not rewrite ownership; actor history still
+        # prevents reacquisition on the next review using that older receipt.
+        fresh = api.snapshot()
+        apply(api.github(), api.policy, fresh, bundle(fresh, priority="P1"))
+        assert ({x["name"] for x in api.issues[1]["labels"]} & {"P1", "P2"}) == priorities
+        assert len(api.writes) == writes
         fresh = api.snapshot()
         assert (
             apply(
@@ -1505,9 +1603,10 @@ def test_incomplete_abstention_can_explain_without_removing_triage() -> None:
     proposed["decisions"][0]["organizer"] = None
     result = apply(api.github(), api.policy, s, proposed)
     assert result["abstained"] == 1
+    assert result["changed"] == 0
     assert api.issues[1]["type"] is None
     assert "needs-triage" in {x["name"] for x in api.issues[1]["labels"]}
-    assert all("/comments" in path for _, path, _ in api.writes)
+    assert not api.writes and not api.comments[1]
 
 
 def test_first_pending_receipt_lost_response_is_found_on_retry() -> None:

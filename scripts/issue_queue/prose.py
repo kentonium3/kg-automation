@@ -25,9 +25,8 @@ def render_prose(value: Any, limit: int = 500) -> str:
         or re.search(r"root.?cause|caused by|structural fix", value, re.IGNORECASE)
     ):
         raise ProseError("Unsafe administrative rationale")
-    return (
-        re.sub(r"#(?=\d)", "", value)
-        .replace("`", "")
-        .replace("*", "")
-        .replace("_", " ")
-    )
+    rendered = re.sub(r"#(?=\d)", "", value).replace("`", "").replace("*", "")
+    # An intraword underscore is an identifier character, not Markdown.
+    # Boundary/doubled underscores still require rendering and are rejected
+    # by the unchanged-prose proposal contract.
+    return re.sub(r"(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])", " ", rendered)

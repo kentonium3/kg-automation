@@ -22,7 +22,7 @@ from tests.issue_queue.test_writer import API, group, receipt
 
 
 @pytest.mark.parametrize("stage", ["classify", "organize", "group"])
-def test_prose_refusal_precedes_writer_with_exact_usage_and_neutral_writer_success(
+def test_prose_refusal_isolates_issue_with_exact_usage_and_neutral_writer_success(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -57,14 +57,15 @@ def test_prose_refusal_precedes_writer_with_exact_usage_and_neutral_writer_succe
     def outputs(text: str) -> list[dict[str, Any]]:
         if stage == "group":
             return [{"groups": [group(parent=None) | {"rationale": text}]}]
-        return [
-            classifier(
-                evidence=["issue:1"], rationale=text if stage == "classify" else good
-            ),
-            organizer(
-                evidence=["issue:1"], rationale=text if stage == "organize" else good
-            ),
-        ]
+        classification = classifier(
+            evidence=["issue:1"], rationale=text if stage == "classify" else good
+        )
+        organization = organizer(
+            evidence=["issue:1"], rationale=text if stage == "organize" else good
+        )
+        if text == bad:
+            return [classification, classification] if stage == "classify" else [classification, organization, organization]
+        return [classification, organization]
 
     actual_writer = getattr(cli, "apply")
 
@@ -78,15 +79,19 @@ def test_prose_refusal_precedes_writer_with_exact_usage_and_neutral_writer_succe
         cli.main(
             [*infer_args, "--failure-output", str(rejected)], inference_request=request
         )
-        == 1
+        == (1 if stage == "group" else 0)
     )
     captured = capsys.readouterr()
     result = json.loads(captured.out)
-    calls = 2 if stage == "organize" else 1
-    assert (
-        result["error_code"] == "proposal_text_invalid"
-        and result["error_stage"] == stage
-    )
+    calls = {"classify": 2, "organize": 3, "group": 1}[stage]
+    if stage == "group":
+        assert result["error_code"] == "proposal_text_invalid" and result["error_stage"] == stage
+        assert not output.exists()
+    else:
+        assert result["status"] == "partial" and result["rejected"] == 1 and result["processed"] == 0
+        assert json.loads(output.read_text())["rejections"] == [
+            {"issue": 1, "error_code": "proposal_text_invalid", "stage": stage}
+        ]
     assert result["usage"]["calls"] == calls and result["usage"]["unknown_calls"] == 0
     assert (
         result["usage"]["input_tokens"] == 100 * calls
@@ -96,8 +101,12 @@ def test_prose_refusal_precedes_writer_with_exact_usage_and_neutral_writer_succe
         len([call for call in request.calls if call[1].endswith("/v1/messages")])
         == calls
     )
-    assert not output.exists() and not api.writes
+    assert not api.writes
     artifact = json.loads(rejected.read_bytes())
+    if stage != "group":
+        assert artifact["version"] == 2 and artifact["untrusted"] is True
+        assert len(artifact["failures"]) == 1
+        artifact = artifact["failures"][0]
     assert (
         artifact["untrusted"] is True
         and artifact["error_code"] == "proposal_text_invalid"
@@ -108,6 +117,12 @@ def test_prose_refusal_precedes_writer_with_exact_usage_and_neutral_writer_succe
         for surface in (captured.out, captured.err, summary.read_text())
     )
     monkeypatch.setattr(cli, "apply", actual_writer)
+    if stage != "group":
+        assert cli.main(
+            ["apply", "--snapshot", str(snapshot), "--bundle", str(output)],
+            github_request=api,
+        ) == 1
+        assert not api.writes
     assert cli.main(infer_args, inference_request=HTTP(outputs(good))) == 0
     validated = json.loads(output.read_text())
     assert good in json.dumps(validated)
@@ -190,7 +205,8 @@ def test_rejected_application_evidence_is_separate_and_public_metadata_only(
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setenv("GITHUB_OUTPUT", str(command_output))
     artifact, validated = tmp_path / "rejected.json", tmp_path / "new-bundle.json"
-    http = HTTP(outputs)
+    # The final invalid output is regenerated once, never repaired in place.
+    http = HTTP([*outputs, copy.deepcopy(outputs[-1])])
     assert (
         cli.main(
             [
@@ -205,18 +221,25 @@ def test_rejected_application_evidence_is_separate_and_public_metadata_only(
             inference_request=http,
             github_request=api,
         )
-        == 1
+        == 0
     )
     captured = capsys.readouterr()
     result = json.loads(captured.out)
-    assert result["error_code"] == code and result["error_stage"] == stage
+    calls += 1
+    assert result["status"] == "partial" and result["rejected"] == 1
+    bundle = json.loads(validated.read_text())
+    assert bundle["decisions"] == [] and bundle["rejections"] == [
+        {"issue": 1, "error_code": code, "stage": stage}
+    ]
     assert result["usage"]["calls"] == calls
     assert result["usage"]["input_tokens"] == 100 * calls
     assert result["usage"]["output_tokens"] == 50 * calls
     assert result["usage"]["unknown_calls"] == 0
-    assert not validated.exists() and not api.writes
+    assert not api.writes
     evidence = json.loads(artifact.read_bytes())
-    assert evidence["untrusted"] is True
+    assert evidence["version"] == 2 and evidence["untrusted"] is True
+    assert len(evidence["failures"]) == 1
+    evidence = evidence["failures"][0]
     assert evidence["error_code"] == code and evidence["error_stage"] == stage
     assert evidence["targets"] == [1]
     assert len(artifact.read_bytes()) <= 65536
@@ -387,11 +410,8 @@ def test_optional_diagnostic_failure_preserves_primary_usage(
 
         monkeypatch.setattr(model_module, "_capture_proposal_failure", broken)
     else:
-
-        def broken_open(*args: Any, **kwargs: Any) -> Any:
-            raise OSError("CANARY_PRIVATE_WRITE")
-
-        monkeypatch.setattr(cli, "open", broken_open, raising=False)
+        # Optional diagnostics report a failed write without affecting bundle I/O.
+        monkeypatch.setattr(cli, "_diagnostic_write", lambda *args, **kwargs: False)
     validated, artifact = tmp_path / "new.json", tmp_path / "rejected.json"
     command_output = tmp_path / "github-output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(command_output))
@@ -406,16 +426,19 @@ def test_optional_diagnostic_failure_preserves_primary_usage(
                 "--failure-output",
                 str(artifact),
             ],
-            inference_request=HTTP([classifier(rationale="x" * 501)]),
+            inference_request=HTTP([classifier(rationale="x" * 501)] * 2),
         )
-        == 1
+        == 0
     )
     captured = capsys.readouterr()
     result = json.loads(captured.out)
-    assert result["error_code"] == "proposal_text_invalid"
-    assert result["error_stage"] == "classify"
-    assert result["usage"]["calls"] == 1 and result["usage"]["input_tokens"] == 100
-    assert not validated.exists() and not artifact.exists()
+    assert result["status"] == "partial" and result["rejected"] == 1
+    assert json.loads(validated.read_text())["rejections"] == [
+        {"issue": 1, "error_code": "proposal_text_invalid", "stage": "classify"}
+    ]
+    assert result["usage"]["calls"] == 2 and result["usage"]["input_tokens"] == 200
+    assert result["usage"]["unknown_calls"] == 0
+    assert not artifact.exists()
     assert not command_output.exists()
     assert "CANARY_PRIVATE" not in captured.out + captured.err
 
@@ -447,9 +470,9 @@ def test_rejected_typed_projection_excludes_unknown_and_wrong_type_subtrees(
                 "--failure-output",
                 str(artifact),
             ],
-            inference_request=HTTP([classifier(evidence=["issue:1"], **value)]),
+            inference_request=HTTP([classifier(evidence=["issue:1"], **value)] * 2),
         )
-        == 1
+        == 0
     )
     raw = artifact.read_text()
     assert (
@@ -457,7 +480,9 @@ def test_rejected_typed_projection_excludes_unknown_and_wrong_type_subtrees(
         and "access_token" not in raw
         and "headers" not in raw
     )
-    assert json.loads(raw)["omissions"]
+    envelope = json.loads(raw)
+    assert envelope["version"] == 2 and envelope["untrusted"] is True
+    assert len(envelope["failures"]) == 1 and envelope["failures"][0]["omissions"]
 
 
 def test_group_rejection_captures_group_stage_without_writer(
@@ -1342,10 +1367,9 @@ def test_hosted_cli_receipt_binds_original_handoff_and_resumption_run(
         initial["status"] == "pending" and initial["provenance"]["origin"] == expected
     )
     assert api.writes[0][:2] == ("POST", "/issues/1/comments")
-    assert (
-        "https://github.com/example/project/actions/runs/123/attempts/1"
-        in api.comments[1][0]["body"]
-    )
+    assert initial["provenance"] == {"origin": expected, "resumptions": []}
+    visible = api.comments[1][0]["body"].partition("\n-->\n")[2]
+    assert "Origin run" not in visible and "actions/runs/123" not in visible
     assert "attacker.invalid" not in api.comments[1][0]["body"]
     writes = len(api.writes)
     hosted(monkeypatch, run="111", attempt="2")  # encounter order need not be numeric
@@ -1371,6 +1395,8 @@ def test_hosted_cli_receipt_binds_original_handoff_and_resumption_run(
     lineage = receipt(api)["provenance"]
     assert lineage["origin"] == expected
     assert lineage["resumptions"] == [{**expected, "run_id": 111, "run_attempt": 2}]
+    visible = api.comments[1][0]["body"].partition("\n-->\n")[2]
+    assert "Origin run" not in visible and "Latest resumption" not in visible
     writes = len(api.writes)
     hosted(monkeypatch, run="124")
     for key in list(os.environ):

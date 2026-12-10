@@ -312,6 +312,111 @@ def classifier(**updates: Any) -> dict[str, Any]:
     }
 
 
+def rejected_proposal(s: dict[str, Any], outputs: list[dict[str, Any]]) -> dict[str, str]:
+    """Check strict rejection independently of the new issue-isolation envelope."""
+    if s["mode"] == "group":
+        with pytest.raises(ProposalError) as rejected:
+            infer(s, s["policy"], request=HTTP(outputs))
+        return {"error_code": rejected.value.diagnostic_code}
+    bounded = copy.deepcopy(s)
+    bounded["policy"]["limits"]["max_calls"] = 2
+    bounded["policy_hash"] = canonical_hash(bounded["policy"])
+    result = infer(bounded, bounded["policy"], request=HTTP(outputs))
+    assert result["decisions"] == [] and len(result["rejections"]) == 1
+    return result["rejections"][0]
+
+
+def test_invalid_proposal_is_freshly_regenerated_once() -> None:
+    s = snapshot()
+    request = HTTP([classifier(evidence=["issue:999"]), classifier(), organizer()])
+    failures: list[bytes] = []
+    bundle = infer(s, s["policy"], request=request, failure_evidence=failures)
+    assert bundle["usage"]["calls"] == 3
+    assert len(bundle["decisions"]) == 1 and bundle["rejections"] == []
+    assert failures == []
+
+
+def test_two_invalid_generations_are_isolated_without_repair() -> None:
+    s = snapshot()
+    bad = classifier(evidence=["issue:999"])
+    failures: list[bytes] = []
+    bundle = infer(s, s["policy"], request=HTTP([bad, bad]), failure_evidence=failures)
+    assert bundle["decisions"] == []
+    assert bundle["usage"]["calls"] == 2
+    assert bundle["rejections"] == [{"issue": 1, "error_code": "proposal_evidence_invalid", "stage": "classify"}]
+    assert json.loads(failures[0])["proposal"]["evidence"] == ["issue:999"]
+
+
+def test_single_issue_retry_allowance_is_not_reused_by_organizer() -> None:
+    s = snapshot()
+    request = HTTP([classifier(evidence=[]), classifier(), organizer(evidence=[])])
+    bundle = infer(s, s["policy"], request=request)
+    assert bundle["decisions"] == []
+    assert bundle["usage"]["calls"] == 3
+    assert bundle["rejections"][0]["stage"] == "organize"
+
+
+def test_organizer_can_use_one_fresh_regeneration_with_budget() -> None:
+    s = snapshot()
+    request = HTTP([classifier(), organizer(evidence=[]), organizer()])
+    bundle = infer(s, s["policy"], request=request)
+    assert len(bundle["decisions"]) == 1 and bundle["rejections"] == []
+    assert bundle["usage"]["calls"] == 3
+
+
+@pytest.mark.parametrize("field,value", [("issue", 999), ("error_code", "arbitrary"), ("stage", "group"), ("stage", [])])
+def test_rejection_records_cannot_expand_scope_or_error_authority(field: str, value: Any) -> None:
+    s = snapshot()
+    bundle = infer(s, s["policy"], request=HTTP([classifier(evidence=[]), classifier(evidence=[])]))
+    bundle["rejections"][0][field] = value
+    with pytest.raises(ProposalError):
+        validate_bundle(bundle, s, s["policy"])
+
+
+def test_decision_and_rejection_cannot_claim_same_target() -> None:
+    s = snapshot()
+    bundle = infer(s, s["policy"], request=HTTP())
+    bundle["rejections"] = [{"issue": 1, "error_code": "proposal_text_invalid", "stage": "classify"}]
+    with pytest.raises(ProposalError):
+        validate_bundle(bundle, s, s["policy"])
+
+
+def test_exhausted_rejection_keeps_later_valid_target_and_evidence() -> None:
+    s = snapshot()
+    second = copy.deepcopy(s["targets"][0])
+    second["number"] = 2
+    second["fingerprint"] = fingerprint(second, s["policy"]["bot_login"])
+    s["targets"].append(second)
+    s["policy"]["limits"]["max_calls"] = 4
+    s["policy_hash"] = canonical_hash(s["policy"])
+    failures: list[bytes] = []
+    request = HTTP([classifier(evidence=["issue:999"]), classifier(evidence=["issue:2"]), organizer(evidence=["issue:2"])])
+    bundle = infer(s, s["policy"], request=request, failure_evidence=failures)
+    assert [decision["issue"] for decision in bundle["decisions"]] == [2]
+    assert bundle["rejections"] == [{"issue": 1, "error_code": "proposal_evidence_invalid", "stage": "classify"}]
+    assert bundle["usage"]["calls"] == 3
+    assert len(failures) == 1 and json.loads(failures[0])["targets"] == [1]
+    assert validate_bundle(bundle, s, s["policy"]) == bundle
+
+
+def test_organizer_rejection_discards_classification_without_spending_retry_budget() -> None:
+    s = snapshot()
+    s["policy"]["limits"]["max_calls"] = 2
+    s["policy_hash"] = canonical_hash(s["policy"])
+    bundle = infer(s, s["policy"], request=HTTP([classifier(), organizer(evidence=["issue:999"])]))
+    assert bundle["decisions"] == []
+    assert bundle["rejections"] == [{"issue": 1, "error_code": "proposal_evidence_invalid", "stage": "organize"}]
+    assert bundle["usage"]["calls"] == 2
+
+
+def test_schema_evidence_is_limited_to_actual_classification_context() -> None:
+    s = snapshot()
+    request = HTTP()
+    infer(s, s["policy"], request=request)
+    body = next(body for _, url, _, body in request.calls if url.endswith("/v1/messages"))
+    assert set(body["output_config"]["format"]["schema"]["properties"]["evidence"]["items"]["enum"]) == {"issue:1", "comment:11", "event:12"}
+
+
 @pytest.mark.parametrize(
     "kind",
     [
@@ -691,15 +796,15 @@ def test_production_system_payload_assigns_identifiers_only_to_evidence(
     # a snapshot of the prompt or a substitute prompt assembled by the test.
     assert "only in evidence arrays" in system
     assert "scheme-shaped" in system and "colon not followed by a space" in system
-    assert "Issue 59" in system and "rationale" in system
-    assert "500 characters" in system
+    assert "rationale" in system
+    assert "500" in system
     assert "even in disclaimers" in system
     assert (
         "root cause" in system and "caused by" in system and "structural fix" in system
     )
     assert "square brackets" in system and "backslash" in system
     assert "backticks" in system and "asterisks" in system and "underscores" in system
-    assert "300 characters" in system
+    assert "200 characters" in system
     if stage == "organize":
         assert "each duplicate rationale" in system
         assert "each duplicate evidence" in system
@@ -787,9 +892,7 @@ def test_evidence_identifier_rejected_in_prose_but_same_fixture_prose_passes(
             result = infer(s, s["policy"], request=HTTP(outputs))
             assert text in json.dumps(result)
         else:
-            with pytest.raises(ProposalError) as rejected:
-                infer(s, s["policy"], request=HTTP(outputs))
-            assert rejected.value.diagnostic_code == "proposal_text_invalid"
+            assert rejected_proposal(s, outputs)["error_code"] == "proposal_text_invalid"
 
 
 def test_colon_space_is_valid_prose_with_required_evidence_preserved() -> None:
@@ -852,9 +955,7 @@ def test_each_prose_field_rejects_negated_diagnostic_literal_and_accepts_neutral
         if accepted:
             assert text in json.dumps(infer(s, s["policy"], request=HTTP(outputs)))
         else:
-            with pytest.raises(ProposalError) as rejected:
-                infer(s, s["policy"], request=HTTP(outputs))
-            assert rejected.value.diagnostic_code == "proposal_text_invalid"
+            assert rejected_proposal(s, outputs)["error_code"] == "proposal_text_invalid"
 
 
 def test_explicit_group_mode_reuses_parent_and_catchup_does_not_group() -> None:
@@ -948,23 +1049,10 @@ def test_duplicates_reference_known_collected_issues_and_both_evidence_ids() -> 
     assert positive["decisions"][0]["organizer"]["duplicates"] == [duplicate]
     for number in [1, 999]:
         invalid = {**duplicate, "issue": number}
-        with pytest.raises(ProposalError):
-            infer(
-                s,
-                s["policy"],
-                request=HTTP([classifier(), organizer(duplicates=[invalid])]),
-            )
-    with pytest.raises(ProposalError):
-        infer(
-            s,
-            s["policy"],
-            request=HTTP(
-                [
-                    classifier(),
-                    organizer(duplicates=[{**duplicate, "evidence": ["issue:1"]}]),
-                ]
-            ),
-        )
+        assert rejected_proposal(s, [classifier(), organizer(duplicates=[invalid])])
+    assert rejected_proposal(
+        s, [classifier(), organizer(duplicates=[{**duplicate, "evidence": ["issue:1"]}])]
+    )["error_code"] == "proposal_evidence_invalid"
 
 
 def test_real_hold_label_abstains_without_model_calls() -> None:
@@ -1091,12 +1179,7 @@ def test_disabled_policy_never_acquires_credentials_for_stale_nonempty_snapshot(
 
 def test_malformed_priority_does_not_escape_typed_validation() -> None:
     assert infer(snapshot(), policy(), request=HTTP())["decisions"]
-    with pytest.raises(ProposalError):
-        infer(
-            snapshot(),
-            policy(),
-            request=HTTP([classifier(), organizer(priority={"close": True})]),
-        )
+    assert rejected_proposal(snapshot(), [classifier(), organizer(priority={"close": True})])
 
 
 def test_token_scope_defaults_to_inference_until_developer_is_explicit(
@@ -1157,6 +1240,11 @@ def test_actual_request_budget_prunes_oldest_closed_context_and_preserves_target
     assert contexts[1]["completeness"] == {"open": True, "closed": False}
     kept = [issue["number"] for issue in contexts[1]["candidates"]]
     assert 1 in kept and 10 in kept and 12 not in kept
+    allowed = requests[1]["output_config"]["format"]["schema"]["properties"]["evidence"]["items"]["enum"]
+    assert "issue:12" not in allowed
+    assert set(allowed) == {"issue:1", "comment:11", "event:12"} | {
+        f"issue:{number}" for number in kept
+    }
     assert contexts[0]["target"]["body"] == original["targets"][0]["body"]
     assert contexts[1]["target"]["body"] == original["targets"][0]["body"]
     sizes = [
@@ -1199,12 +1287,7 @@ def test_duplicate_cannot_cite_a_closed_report_pruned_from_actual_request() -> N
         "rationale": "Both describe the same behavior.",
         "evidence": ["issue:1", "issue:12"],
     }
-    with pytest.raises(ProposalError, match="duplicate"):
-        infer(
-            s,
-            s["policy"],
-            request=HTTP([classifier(), organizer(duplicates=[duplicate])]),
-        )
+    assert rejected_proposal(s, [classifier(), organizer(duplicates=[duplicate])])["error_code"] == "duplicate_relationship_invalid"
 
 
 def test_group_closed_pruning_preserves_open_coverage_for_neutral_parent() -> None:
@@ -1330,12 +1413,7 @@ def test_generated_link_syntax_is_rejected_but_plain_rationale_is_accepted(
     assert infer(
         snapshot(), policy(), request=HTTP([classifier(rationale=plain), organizer()])
     )["decisions"]
-    with pytest.raises(ProposalError):
-        infer(
-            snapshot(),
-            policy(),
-            request=HTTP([classifier(rationale=rationale), organizer()]),
-        )
+    assert rejected_proposal(snapshot(), [classifier(rationale=rationale), organizer()])["error_code"] == "proposal_text_invalid"
 
 
 def test_usage_preserves_per_call_token_counts_for_whole_call_pricing_tiers() -> None:
@@ -1414,10 +1492,12 @@ def test_failed_paid_responses_retain_only_safe_numeric_usage() -> None:
     assert usage["calls"] == 1 and usage["unknown_calls"] == 0
     assert usage["per_call"] == [{"input_tokens": 100, "output_tokens": 50}]
     assert usage["input_tokens"] == 100 and usage["output_tokens"] == 50
-    with pytest.raises(ProposalError) as invalid:
-        infer(snapshot(), policy(), request=HTTP([classifier(type="Unknown")]))
-    assert invalid.value.usage is not None
-    assert invalid.value.usage["per_call"] == usage["per_call"]
+    bounded = snapshot()
+    bounded["policy"]["limits"]["max_calls"] = 2
+    bounded["policy_hash"] = canonical_hash(bounded["policy"])
+    invalid = infer(bounded, bounded["policy"], request=HTTP([classifier(type="Unknown")]))
+    assert invalid["rejections"][0]["error_code"] == "classification_not_allowed"
+    assert invalid["usage"]["per_call"] == usage["per_call"]
     assert set(usage) == {
         "calls",
         "input_tokens",

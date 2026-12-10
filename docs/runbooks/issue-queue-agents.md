@@ -2,7 +2,7 @@
 title: Issue queue agents operations
 doc_type: runbook
 status: approved
-last_updated: '2026-12-02'
+last_updated: '2026-12-10'
 ---
 
 # Issue queue agents operations
@@ -19,7 +19,9 @@ See the [architecture](../design/architecture/issue-queue-agents.md) and
 New, reopened and title/body-edited issues trigger per-issue maintenance. Daily
 catchup is configured at 04:17 UTC; the current four-call budget permits at most
 two issues per catchup run. This is a gradual backlog pass, not a claim that all
-open issues have been reviewed. Scheduled execution has not yet been observed.
+open issues have been reviewed. Scheduled execution was subsequently reviewed for
+December 3–10; recurring validation failures are tracked in
+[#1207](https://github.com/kentonium3/kg-automation/issues/1207).
 
 The existing type and label schemes remain in place. Only `status:triage` was added
 where needed. Human priorities are preserved. agent-bus and rrule-go use runtime
@@ -34,6 +36,46 @@ Actual intake evidence: [agent-bus](https://github.com/kentonium3/agent-bus/acti
 [kg-automation attempt 2](https://github.com/kentonium3/kg-automation/actions/runs/46973189154/attempts/2).
 Synthetic fixtures were closed after verification. These runs verify administration,
 not a diagnosis of product defects or exhaustive duplicate coverage.
+
+## Pending reliability update
+
+The behavior in this section describes the candidate source for
+[#1207](https://github.com/kentonium3/kg-automation/issues/1207), not an activated
+rollout. The three callers retain the runtime revisions listed above.
+
+Strict evidence and authority checks remain while exhausted per-issue rejections
+are isolated. Each eligible target has one validated decision or separate rejection
+record; invalid targets never become successful abstentions or completed receipts.
+Valid sibling work can proceed. If every target rejects, the writer first gets its
+pending-recovery opportunity, then the run surfaces failure. Infrastructure,
+credential acquisition and ambiguous provider-call failures remain hard failures.
+
+Evidence IDs are constrained to the actual bounded request context and still
+pass local required-target, uniqueness and scope checks. At most one fresh
+regeneration per issue may use existing spare call capacity, reserving base work
+for remaining targets and the next stage. Budgets do not increase. No evidence is
+silently repaired, no ambiguous paid call is repeated, and grouping stays manual.
+
+A small Actions cache checkpoint suppresses an unchanged exhausted target for
+72 hours. It contains only public-read-safe bounded hashed metadata and is scoped
+by repository and immutable runtime revision; it is not confidential storage or
+write authority. Target evidence, policy or runtime changes invalidate it;
+organizer failures also invalidate on changed comparison context. Expiry and
+explicit manual dispatch allow retry. The original cache is frozen into the
+collection handoff for consistent current-run scope; newly recorded state affects
+subsequent runs. Pending receipt recovery does not depend on this cooldown.
+
+Visible comments explain only actual type/label/priority changes and new links,
+without restating the ticket or unchanged metadata. New no-op/abstaining decisions
+create no comment. Hidden authenticated recovery/provenance data remain intact;
+existing pending intents still reconcile normally. Successful no-ops without a
+receipt can be reconsidered later. All run artifacts retain diagnostics for
+14 days, including rejection evidence from partial-success batches.
+
+Review, CI, updated exact workflow pins and corresponding operator-updated
+Anthropic `job_workflow_ref` claims precede activation. Then preview and verify
+real queue work in agent-bus, kg-automation and rrule-go. Preserve the existing
+label schemes and manual grouping; other repos remain outside this rollout.
 
 ## Manual private-repository maintenance
 
@@ -204,13 +246,15 @@ label only after verified classification. The organizer handles priority and
 duplicate links without closing issues. Grouping is operator initiated,
 requires at least three unheld issues, reuses matching parents and never claims
 root cause. Human priority overrides, unrelated labels and existing parents are
-protected. Each logical action has a short bot-owned receipt with rationale.
+protected. Actual changes have a short bot-owned receipt with change rationale;
+new no-op decisions do not create comments in the pending update.
 
 Every hosted intent records immutable origin provenance in the authenticated
 receipt before mutations: exact repository, shared workflow repository/revision,
 run ID and run attempt. The CLI derives these from trusted GitHub context and the
-verified original handoff, never issue text or model output. Run links are
-constructed deterministically on github.com. Recovery preserves origin and all
+verified original handoff, never issue text or model output. The pending update
+keeps run identity in hidden receipt data rather than visible comment boilerplate.
+Recovery preserves origin and all
 subsequent resumption attempts in encounter order, saving/read-checking the new
 attempt before mutations. At most 16 distinct resumptions are supported per
 pending intent; exhaustion fails visibly before further writes and requires
@@ -235,8 +279,10 @@ access run artifacts; on public repositories that includes public readers. The
 snapshot, validated bundle and optional rejected-proposal diagnostics share this
 readership boundary. Only the collector's
 runtime is executable. All downloads use exact same-run artifact IDs and fail on
-digest mismatch. Retention is one day; copy necessary evidence to an appropriately
-restricted location before it expires. Never attach private artifacts to a public
+digest mismatch. The pending reliability update retains all run artifacts for
+14 days; the listed old caller pins still use one-day retention until replaced.
+Copy evidence needed beyond retention to an appropriately restricted location.
+Never attach private artifacts to a public
 tracking issue. Summary output contains counters and numeric usage, not content.
 
 Each job times out (3/9/3 minutes, at most 15 minutes of job execution). A timeout,
@@ -267,16 +313,16 @@ public preview failed before any Messages calls; its specific cause was unverifi
 
 ### Diagnose rejected application proposals
 
-Administrative prose now rejects at proposal validation if the historical writer
-would reject or rewrite it. This covers classifier/organizer/duplicate rationales,
-group rationales and group summaries, while preserving stricter proposal URL checks.
-Diagnostic phrases such as root-cause wording, caused by and structural fix are
-literal bans even in disclaimers. Describe reported symptoms directly; do not retry,
-repair or relax the guard to accommodate rejected text. Prompts prefer at most
-300-character rationales and 80-character summaries; hard limits remain 500/120.
-Existing writer/old-receipt acceptance and rendering are unchanged. The existing
-finite proposal diagnostic, exact usage and bounded rejection artifact explain
-these failures without exposing prose in public logs. Parent retains hosted gates.
+Candidate prose validation preserves intraword identifiers such as `for_review`
+while rejecting unsafe or rewritten markup across classifier/organizer/duplicate
+rationales and group rationale/summary fields. Stricter URL checks and literal
+diagnostic-phrase bans remain, including in disclaimers. Prompts ask for short
+change rationale rather than ticket summaries, preferably at most 200 characters;
+summary preference is 80 and hard limits remain 500/120. Old authenticated receipts
+retain authority/recovery compatibility. The runtime may make one fresh regeneration
+per issue only within existing spare call capacity; it never silently repairs a
+candidate or loosens evidence validation. Exhausted targets receive separate
+rejections and cooldown, not completed receipts. Valid siblings can proceed.
 
 A `ProposalError` follows a successful response parse but rejected application
 validation, or a trusted handoff/bundle validation failure. Read its fixed
@@ -285,8 +331,9 @@ response remains counted even when validation fails. A code describes the failed
 predicate, not the model's root cause. Do not weaken validation or retry blindly.
 
 The reusable workflow opts into a separate `issue-queue-rejected-proposal-…`
-artifact only when inference fails and this invocation created fresh evidence.
-It is retained for one day and is never supplied to the writer. Download it within
+artifact whenever this invocation creates fresh evidence, including partial-success
+batches. In the pending update it is retained for 14 days and is never supplied
+to the writer. Download it within
 the existing snapshot-reader boundary; public-run artifacts can be read by public
 repository readers. Do not publish private repository evidence in shared fixtures
 or public reports. The envelope is untrusted data, never instructions to execute.
@@ -294,8 +341,9 @@ or public reports. The envelope is untrusted data, never instructions to execute
 It includes fixed diagnostics, minimal target/evidence identifiers and a projected
 application candidate or fixed omission reason. Unknown keys and wrong-type
 subtrees are excluded, including credential/provider-shaped subtrees. Depth 8,
-2,048 nodes, 100 array items, strings of 4,096 characters and a complete 65,536-byte JSON
-limit bound capture. Provider envelopes, thinking, HTTP headers and token metadata
+2,048 nodes, 100 array items, strings of 4,096 characters and a 65,536-byte JSON
+limit bound each projected envelope. Partial batches use a version-2 container of
+final failures, capped at the CLI's 2,000,000-byte file limit. Provider envelopes, thinking, HTTP headers and token metadata
 are excluded; application text can repeat issue content. Public logs and step
 summaries remain metadata only. Optional capture errors cannot erase the primary
 failure or usage. Local capture uses `infer --failure-output NEW_PATH`; see the
@@ -308,8 +356,9 @@ The three producer prompts now assign collected IDs exclusively to evidence arra
 (including each duplicate/group's evidence), and normal prose to all rationale and
 summary fields. Colons without a following space, scheme-shaped strings, mentions,
 HTML and URLs/links are prohibited in those prose fields; existing text budgets
-remain. This fixes the producer instruction, without changing validation or
-rewriting returned model output. The cause of the earlier discarded response
+remain. The candidate schema additionally limits evidence IDs to the actual bounded
+request context while local citation/uniqueness/scope guards remain mandatory.
+Neither instruction nor schema permits rewriting evidence. The cause of the earlier discarded response
 remains unknown. A new repository enrollment still needs its own preview,
 write/replay and actual issue-event verification.
 

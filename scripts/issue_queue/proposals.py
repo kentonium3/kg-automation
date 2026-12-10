@@ -43,6 +43,7 @@ _PROPOSAL_CODES = {
     "Grouping requires explicit grouping mode": "group_mode_invalid",
 }
 _CODES = frozenset(_PROPOSAL_CODES.values()) | {"proposal_validation_failed"}
+REJECTION_CODES = _CODES
 _STAGES = frozenset({"validation", "classify", "organize", "group"})
 
 
@@ -557,8 +558,11 @@ def validate_bundle(
     """Validate all proposals and trusted envelope before any writer may inspect them."""
     policy = validate_policy(policy)
     validate_snapshot(snapshot, policy)
+    if not isinstance(bundle, dict):
+        raise ProposalError("Unknown or missing proposal fields")
+    rejections = bundle.get("rejections", [])
     out = _object(
-        bundle,
+        {key: value for key, value in bundle.items() if key != "rejections"},
         {
             "version",
             "repository",
@@ -594,6 +598,22 @@ def validate_bundle(
             raise ProposalError("Successful classification lacks organizer decision")
         else:
             validate_organizer(decision["organizer"], targets[number], snapshot, policy)
+    for rejection in _list(rejections, policy["limits"]["max_targets"]):
+        rejection = _object(rejection, {"issue", "error_code", "stage"})
+        number = _number(rejection["issue"])
+        if (
+            number not in targets
+            or number in seen
+            or snapshot["mode"] == "group"
+            or type(rejection["stage"]) is not str
+            or rejection["stage"] not in {"classify", "organize"}
+            or type(rejection["error_code"]) is not str
+            or rejection["error_code"] not in REJECTION_CODES
+        ):
+            raise ProposalError("Invalid rejected target")
+        seen.add(number)
+    if "rejections" in bundle:
+        out = {**out, "rejections": rejections}
     if snapshot["mode"] != "group" and seen != set(targets):
         raise ProposalError("Proposal omits collected target")
     validate_groups(out["groups"], snapshot, policy)
@@ -673,9 +693,20 @@ def _nullable_enum(values: list[str]) -> dict[str, Any]:
     return {"anyOf": [{"type": "string", "enum": values}, {"type": "null"}]}
 
 
-def output_schema(mode: str, policy: dict[str, Any]) -> dict[str, Any]:
+def output_schema(
+    mode: str, policy: dict[str, Any], allowed_evidence: set[str] | None = None
+) -> dict[str, Any]:
     """Anthropic-compatible schema; local validation owns all unsupported bounds."""
-    evidence = _array({"type": "string"})
+    evidence = _array(
+        {
+            "type": "string",
+            **(
+                {"enum": sorted(allowed_evidence)}
+                if allowed_evidence is not None
+                else {}
+            ),
+        }
+    )
     rationale = {"type": "string"}
     if mode == "classify":
         names = policy["classifier_labels"]

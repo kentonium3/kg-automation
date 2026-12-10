@@ -28,6 +28,7 @@ from .proposals import (
     validate_snapshot,
 )
 from .snapshot import CollectionError, collect
+from .cooldown import sanitize_state, suppressed_targets, update_state
 from .writer import (
     WriterError,
     apply,
@@ -204,6 +205,12 @@ def _failure_write(destination: Path, error: ProposalError) -> bool:
     data = proposal_failure_evidence(error)
     if data is None:
         return False
+    return _diagnostic_write(destination, data)
+
+
+def _diagnostic_write(destination: Path, data: bytes) -> bool:
+    if len(data) > MAX_FILE_BYTES:
+        return False
     created = False
     try:
         # Recheck ancestors immediately before exclusive creation; never overwrite
@@ -239,10 +246,10 @@ def _takeover(enabled: bool) -> str | None:
 
 def _handoff(
     path: str, takeover: bool
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
     value = _read(path)
     if (
-        set(value)
+        set(value) - {"failure_state"}
         != {
             "version",
             "policy_revision",
@@ -283,7 +290,24 @@ def _handoff(
         )
     ):
         raise CLIError("Collection handoff contradicts trusted hosted run context")
-    return snapshot, policy, provenance
+    state = sanitize_state(value.get("failure_state"), policy["repository"], snapshot["generated_at"])
+    return snapshot, policy, provenance, state
+
+
+def _suppressed(snapshot: dict[str, Any], state: dict[str, Any], takeover: bool) -> set[int]:
+    if takeover or snapshot["mode"] == "group" or os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        return set()
+    return suppressed_targets(state, snapshot)
+
+
+def _cached_state(path: str | None, snapshot: dict[str, Any]) -> dict[str, Any]:
+    value: Any = None
+    if path:
+        try:
+            value = _read(path)
+        except (CLIError, OSError, ValueError):
+            pass
+    return sanitize_state(value, snapshot["repository"], snapshot["generated_at"])
 
 
 def _github(repository: str, request: Transport | None) -> GitHub:
@@ -306,6 +330,8 @@ def _emit(summary: dict[str, Any]) -> None:
                 "changed",
                 "abstained",
                 "failed",
+                "rejected",
+                "cooling_down",
                 "resumed",
                 "would_change",
             )
@@ -373,6 +399,31 @@ def _digest_fields(value: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _boundary_diagnostics(error: Exception, stage: str) -> dict[str, Any]:
+    """Finite codes only; never publish exception text or source content."""
+    if isinstance(error, CollectionError):
+        code = {
+            "Incomplete repository taxonomy": "collection_taxonomy_incomplete",
+            "Configured labels or issue types are unavailable": "collection_taxonomy_unavailable",
+            "Invalid comment evidence": "collection_comments_invalid",
+            "Invalid actor event evidence": "collection_events_invalid",
+            "Issue context exceeds configured input budget": "collection_budget_exceeded",
+            "Issue hierarchy cycle": "collection_hierarchy_cycle",
+        }.get(str(error), "collection_invalid")
+    elif isinstance(error, GitHubError):
+        code = "github_request_failed"
+    elif isinstance(error, PolicyError):
+        code = "policy_invalid"
+    elif isinstance(error, WriterError):
+        code = "writer_rejected"
+    else:
+        code = "command_invalid"
+    result: dict[str, Any] = {"error_code": code, "error_stage": stage}
+    if isinstance(error, GitHubError) and type(error.status) is int and 100 <= error.status <= 599:
+        result["http_status"] = error.status
+    return result
+
+
 def _expected_digest(value: str) -> str:
     if value and not re.fullmatch(r"[a-f0-9]{64}", value):
         raise argparse.ArgumentTypeError(
@@ -426,6 +477,7 @@ def _parser() -> argparse.ArgumentParser:
         "--runtime-revision", default=os.environ.get("ISSUE_QUEUE_RUNTIME_SHA", "")
     )
     collector.add_argument("--output", required=True)
+    collector.add_argument("--failure-state")
     for name in ("infer", "preview", "apply"):
         sub = commands.add_parser(
             name, help=f"{name.title()} a bounded collected handoff"
@@ -435,6 +487,7 @@ def _parser() -> argparse.ArgumentParser:
         if name == "infer":
             sub.add_argument("--output", required=True)
             sub.add_argument("--failure-output")
+            sub.add_argument("--failure-state-output")
         else:
             sub.add_argument(
                 "--expected-actions-digest", type=_expected_digest, default=""
@@ -459,6 +512,7 @@ def main(
         "processed": 0,
     }
     failure_destination: Path | None = None
+    state_destination: Path | None = None
     try:
         if (
             (
@@ -474,6 +528,12 @@ def main(
             failure_destination = _failure_destination(
                 args.failure_output, args.snapshot, args.output
             )
+        if args.command == "infer" and args.failure_state_output:
+            state_destination = _failure_destination(
+                args.failure_state_output, args.snapshot, args.output
+            )
+            if state_destination == failure_destination:
+                raise CLIError("Diagnostic destinations must differ")
         actor = _takeover(args.takeover)
         if args.command == "collect":
             if (
@@ -498,8 +558,10 @@ def main(
             original = collect(
                 github, policy, args.mode, args.issue, issue_numbers=args.issues
             )
-            eligible = eligible_snapshot(original, policy, takeover=args.takeover)
-            apply_needed = needs_apply(original, policy, takeover=args.takeover)
+            state = _cached_state(args.failure_state, original)
+            suppressed = _suppressed(original, state, args.takeover)
+            eligible = eligible_snapshot(original, policy, takeover=args.takeover, suppressed=suppressed)
+            apply_needed = needs_apply(original, policy, takeover=args.takeover, suppressed=suppressed)
             inference_needed = bool(eligible["targets"]) and apply_needed
             _write(
                 args.output,
@@ -511,6 +573,7 @@ def main(
                     "actor": actor,
                     "snapshot": original,
                     "provenance": provenance,
+                    "failure_state": state,
                 },
             )
             _outputs({"needs_apply": apply_needed, "needs_inference": inference_needed})
@@ -519,17 +582,28 @@ def main(
                 eligible=len(eligible["targets"]),
                 needs_apply=apply_needed,
                 needs_inference=inference_needed,
+                cooling_down=len(suppressed),
             )
         else:
-            original, policy, provenance = _handoff(args.snapshot, args.takeover)
+            original, policy, provenance, state = _handoff(args.snapshot, args.takeover)
             model = policy["model"]
-            eligible = eligible_snapshot(original, policy, takeover=args.takeover)
+            suppressed = _suppressed(original, state, args.takeover)
+            eligible = eligible_snapshot(original, policy, takeover=args.takeover, suppressed=suppressed)
             if args.command == "infer":
-                bundle = infer(eligible, policy, request=inference_request)
+                rejected_evidence: list[bytes] = []
+                bundle = infer(eligible, policy, request=inference_request, failure_evidence=rejected_evidence)
                 usage = _safe_usage(bundle["usage"])
                 _write(args.output, bundle)
+                rejections = bundle.get("rejections", [])
+                if state_destination is not None:
+                    _write(str(state_destination), update_state(state, eligible, rejections, {d["issue"] for d in bundle["decisions"]}))
+                if rejected_evidence and failure_destination is not None:
+                    data = json.dumps({"version": 2, "untrusted": True, "failures": [json.loads(item) for item in rejected_evidence]}, ensure_ascii=True).encode()
+                    if _diagnostic_write(failure_destination, data):
+                        _outputs({"failure_evidence": True})
                 result.update(
-                    processed=len(bundle["decisions"]), groups=len(bundle["groups"])
+                    processed=len(bundle["decisions"]), groups=len(bundle["groups"]), rejected=len(rejections),
+                    status="partial" if rejections else "success",
                 )
             else:
                 bundle = validate_bundle(_read(args.bundle), eligible, policy)
@@ -545,8 +619,13 @@ def main(
                         actor=actor,
                         provenance=provenance,
                         expected_actions_digest=args.expected_actions_digest,
+                        suppressed=suppressed,
                     )
                 )
+                rejected = len(bundle.get("rejections", []))
+                result["rejected"] = rejected
+                if rejected:
+                    result["status"] = "partial" if bundle["decisions"] else "failed"
         result["usage"] = usage
         result["usage_origin"] = (
             "inference"
@@ -561,7 +640,7 @@ def main(
         if "actions_digest" in result:
             _outputs({"actions_digest": result["actions_digest"]})
         _emit(result)
-        return 0
+        return 1 if result["status"] == "failed" else 0
     except (
         CLIError,
         PolicyError,
@@ -620,6 +699,8 @@ def main(
                 except OSError:
                     # Artifact still exists, but no fresh-upload signal was emitted.
                     pass
+        else:
+            result.update(_boundary_diagnostics(exc, args.command))
         if "actions_digest" in result:
             try:
                 _outputs({"actions_digest": result["actions_digest"]})

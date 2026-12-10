@@ -88,7 +88,7 @@ def test_writer_and_proposal_keep_exact_hard_bounds(maximum: int) -> None:
         "Ratio 1:2 observed.",
         "**Reported** symptom.",
         "A `code` name.",
-        "report_name differs.",
+        "_emphasis_ differs.",
         "Issue #59 describes a symptom.",
         "www.example.com",
     ],
@@ -107,6 +107,8 @@ def test_model_prose_rejects_writer_refusal_or_rewrite_and_stricter_links(
         "Reports share the observed symptom.",
         " Issue 59 describes an absent control. ",
         "Reported symptom: Save is absent.",
+        "report_name differs.",
+        "The for_review transition violates the documented contract.",
     ],
 )
 def test_model_accepted_prose_is_returned_original_and_writer_unchanged(
@@ -114,3 +116,14 @@ def test_model_accepted_prose_is_returned_original_and_writer_unchanged(
 ) -> None:
     assert _text(value) is value
     assert _plain(_text(value)) == value
+
+
+def test_december_10_identifier_rationale_is_preserved_exactly() -> None:
+    value = (
+        "Issue 710 reports that move-task to for_review fails with an illegal transition "
+        "in consumer repositories, even though the pre-review gate is documented as "
+        "warn-only and non-blocking. The plain transition is blocked from lane worktrees, "
+        "which contradicts the documented contract."
+    )
+    assert len(value) == 278
+    assert _text(value) == _plain(value) == value

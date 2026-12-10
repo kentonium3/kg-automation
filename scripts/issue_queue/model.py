@@ -34,6 +34,8 @@ from .proposals import (
     capture_proposal_failure as _capture_proposal_failure,
     evidence_ids,
     output_schema,
+    proposal_diagnostics,
+    proposal_failure_evidence,
     validate_bundle,
     validate_classifier,
     validate_groups,
@@ -420,6 +422,9 @@ class _Client:
             },
         }
         while True:
+            body["output_config"]["format"]["schema"] = output_schema(
+                mode, self.policy, _context_evidence(mode, bounded)
+            )
             body["messages"][0]["content"] = json.dumps(bounded, ensure_ascii=True)
             characters = len(_wire(body))
             if characters <= self.policy["limits"]["max_input_chars"]:
@@ -566,6 +571,19 @@ def _classifier_context(
     }
 
 
+def _context_evidence(mode: str, context: dict[str, Any]) -> set[str]:
+    """Only identifiers present in the final, possibly pruned request."""
+    targets = (
+        context.get("targets", []) if mode == "group" else [context["target"]]
+    )
+    allowed: set[str] = set()
+    for target in targets:
+        allowed.update(evidence_ids(target))
+    if mode != "classify":
+        allowed.update(f"issue:{issue['number']}" for issue in context["candidates"])
+    return allowed
+
+
 def _organizer_context(
     issue: dict[str, Any], snapshot: dict[str, Any], policy: dict[str, Any]
 ) -> dict[str, Any]:
@@ -591,7 +609,11 @@ def _comparison_scope(
 
 
 def infer(
-    snapshot: dict[str, Any], policy: dict[str, Any], request: Transport | None = None
+    snapshot: dict[str, Any],
+    policy: dict[str, Any],
+    request: Transport | None = None,
+    *,
+    failure_evidence: list[bytes] | None = None,
 ) -> dict[str, Any]:
     """Infer proposals only; never mutate GitHub, emit raw content or expose tokens.
 
@@ -612,7 +634,7 @@ def infer(
             raise InferenceError(
                 "Eligible targets exceed mode-specific inference budget"
             )
-        return _infer(snapshot, policy, client)
+        return _infer(snapshot, policy, client, failure_evidence)
     except (InferenceError, ProposalError) as error:
         # Metrics are numeric-only and defensively copied; provider content,
         # credentials and discarded thinking cannot escape through this field.
@@ -621,7 +643,10 @@ def infer(
 
 
 def _infer(
-    snapshot: dict[str, Any], policy: dict[str, Any], client: _Client
+    snapshot: dict[str, Any],
+    policy: dict[str, Any],
+    client: _Client,
+    failure_evidence: list[bytes] | None = None,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "version": 1,
@@ -629,6 +654,7 @@ def _infer(
         "policy_hash": snapshot["policy_hash"],
         "mode": snapshot["mode"],
         "decisions": [],
+        "rejections": [],
         "groups": [],
         "usage": {
             "calls": 0,
@@ -691,7 +717,7 @@ def _infer(
                 raise
             result["grouping"]["status"] = "analyzed"
     else:
-        for issue in snapshot["targets"]:
+        for index, issue in enumerate(snapshot["targets"]):
             if not _complete(issue, policy):
                 classification: dict[str, Any] = {
                     "abstain": True,
@@ -708,43 +734,79 @@ def _infer(
                     }
                 )
                 continue
-            proposal, _ = client.message("classify", _classifier_context(issue, policy))
+            remaining = sum(
+                _complete(item, policy) for item in snapshot["targets"][index + 1 :]
+            )
+            retried = False
+
+            def generate(
+                stage: str, request_context: dict[str, Any]
+            ) -> dict[str, Any]:
+                nonlocal retried
+                while True:
+                    proposal, actual = client.message(stage, request_context)
+                    try:
+                        return (
+                            validate_classifier(proposal, issue, policy)
+                            if stage == "classify"
+                            else validate_organizer(
+                                proposal,
+                                issue,
+                                _comparison_scope(snapshot, actual),
+                                policy,
+                            )
+                        )
+                    except ProposalError as error:
+                        capture_proposal_failure(
+                            error,
+                            stage,
+                            proposal,
+                            [issue["number"]],
+                            _context_evidence(stage, actual),
+                        )
+                        # Reserve remaining targets' classifier/organizer pairs
+                        # plus this retry and any following organizer call.
+                        needed = 2 * remaining + (2 if stage == "classify" else 1)
+                        available = (
+                            policy["limits"]["max_calls"] - client.usage["calls"]
+                        )
+                        if not retried and available >= needed:
+                            retried = True
+                            continue
+                        raise
+
             try:
-                classification = validate_classifier(proposal, issue, policy)
+                classification = generate(
+                    "classify", _classifier_context(issue, policy)
+                )
+                organization = None
+                if not classification["abstain"]:
+                    projected = copy.deepcopy(issue)
+                    projected["type"] = classification["type"]
+                    projected["labels"] = sorted(
+                        (
+                            set(issue["labels"])
+                            - set(policy["classifier_labels"])
+                            - {policy["triage_label"]}
+                        )
+                        | set(classification["labels"])
+                    )
+                    organization = generate(
+                        "organize", _organizer_context(projected, snapshot, policy)
+                    )
             except ProposalError as error:
-                capture_proposal_failure(
-                    error, "classify", proposal, [issue["number"]], evidence_ids(issue)
+                diagnostic = proposal_diagnostics(error)
+                result["rejections"].append(
+                    {
+                        "issue": issue["number"],
+                        "error_code": diagnostic["error_code"],
+                        "stage": diagnostic["error_stage"],
+                    }
                 )
-                raise
-            organization = None
-            if not classification["abstain"]:
-                projected = copy.deepcopy(issue)
-                projected["type"] = classification["type"]
-                projected["labels"] = sorted(
-                    (
-                        set(issue["labels"])
-                        - set(policy["classifier_labels"])
-                        - {policy["triage_label"]}
-                    )
-                    | set(classification["labels"])
-                )
-                proposal, context = client.message(
-                    "organize", _organizer_context(projected, snapshot, policy)
-                )
-                try:
-                    organization = validate_organizer(
-                        proposal, issue, _comparison_scope(snapshot, context), policy
-                    )
-                except ProposalError as error:
-                    capture_proposal_failure(
-                        error,
-                        "organize",
-                        proposal,
-                        [issue["number"]],
-                        evidence_ids(issue)
-                        | {f"issue:{i['number']}" for i in context["candidates"]},
-                    )
-                    raise
+                evidence = proposal_failure_evidence(error)
+                if failure_evidence is not None and evidence is not None:
+                    failure_evidence.append(evidence)
+                continue
             result["decisions"].append(
                 {
                     "issue": issue["number"],
