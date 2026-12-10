@@ -27,8 +27,10 @@ notes: 'Ships the felix-canary nightly deadline rule for the office4 backup (#12
   audited_surface: true because this manifest matches the deploy-pipeline surface
   (deploys/queued/*.yaml), which has no affected_baselines and no hashed file drifts,
   so felix-deployer reconciles the rebaseline automatically and no baseline is expected
-  to drift: pending_clean, then cleared_clean on a later tick; the applied record may
-  only show pending_clean.
+  to drift: pending_clean, then cleared_clean on a later tick; the applied record
+  may only show pending_clean.
 
   Rollback: remove the deadline block from the office4-restic-backup inventory entry
   (the canary stops evaluating the nightly key).'
+apply_mode: manifest
+applied_at: '2026-12-10T17:58:40Z'
