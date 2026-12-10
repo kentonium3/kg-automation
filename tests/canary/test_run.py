@@ -531,3 +531,119 @@ def test_self_check_reports_error_on_unwritable_state_dir(monkeypatch, capsys):
     rc = run_mod.main(["--self-check"])
     assert rc == 1
     assert "status=error" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------- #
+# Deadline stage (#1205, contract deadline-rule.md §2-§4).
+# --------------------------------------------------------------------------- #
+_BACKUP = "office4-restic-backup"
+_NIGHTLY = "office4-restic-backup-nightly"
+_BACKUP_STATE = "/mnt/backups/office4/state/last-backup.json"
+
+
+def _deadline_inventory() -> dict:
+    return {
+        "services": [
+            {
+                "name": _BACKUP,
+                "type": "systemd_user_timer",
+                "status": "active",
+                "health_check": {
+                    "method": "state-file",
+                    "state_path": _BACKUP_STATE,
+                    "max_age_seconds": 100800,
+                    "deadline": {
+                        "component_id": _NIGHTLY,
+                        "local_time": "09:00",
+                        "window_start_local": "03:20",
+                        "timezone": "America/New_York",
+                        "arrival_key": "script_finished_at_utc",
+                        "message": "office4 backup missed: no record since {window_start}.",
+                    },
+                },
+            }
+        ]
+    }
+
+
+def test_deadline_stage_pages_once_per_missed_night_and_recovers(tmp_path):
+    """Risk: the nightly page double-fires, never fires, is lost to a read fault,
+    swallows the recovery, or a new missed night waits on the old episode
+    (I1, I5, I6); and the component's own key must be untouched (FR-008/FR-009).
+    """
+    from scripts.common.et_datetime import ET_ZONE
+
+    def et(day: int, h: int, mi: int) -> datetime:
+        return datetime(2026, 12, day, h, mi, tzinfo=ET_ZONE)
+
+    inv = _deadline_inventory()
+    em = _recording_emit()
+    record: dict = {"value": None}  # None → file missing; Exception → raised
+
+    def read_state(path: str) -> dict:
+        assert path == _BACKUP_STATE
+        value = record["value"]
+        if value is None:
+            raise FileNotFoundError(path)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    def run(now: datetime, p: dict, own_outcome: str = "healthy") -> dict:
+        ev = _make_evaluate({_BACKUP: own_outcome})
+        summary = run_mod.run_pass(
+            now=now, inventory=inv, emit_fn=em, evaluate_fn=ev,
+            read_state=read_state, **p,
+        )
+        own = json.loads(p["dedup_path"].read_text())[_BACKUP]
+        assert own["last_outcome"] == own_outcome  # FR-008: own key unchanged
+        return summary
+
+    def nightly(p: dict) -> dict | None:
+        return json.loads(p["dedup_path"].read_text()).get(_NIGHTLY)
+
+    def sent(start: int) -> list[tuple[str, Severity]]:
+        return [(a.title, a.severity) for a in em.sent[start:]]
+
+    p = _paths(tmp_path / "a")
+    # 1. Night 7, 09:05: no record → one ERROR page on the nightly key only.
+    run(et(7, 9, 5), p, own_outcome="stale")
+    assert sent(0) == [
+        (f"{_BACKUP} health: stale", Severity.ERROR),
+        (f"{_NIGHTLY} health: missed", Severity.ERROR),
+    ]
+    # 2. 09:20: unchanged → nothing new.
+    run(et(7, 9, 20), p, own_outcome="stale")
+    assert len(em.sent) == 2
+    # 3. 09:35: unreadable → no alert, episode untouched, skip line in errors.
+    before = nightly(p)
+    record["value"] = PermissionError("denied")
+    summary = run(et(7, 9, 35), p, own_outcome="stale")
+    assert len(em.sent) == 2
+    assert nightly(p) == before
+    assert f"deadline:{_NIGHTLY}:skip" in summary["errors"]
+    # 4. 09:50: still no record → no double page.
+    record["value"] = None
+    run(et(7, 9, 50), p, own_outcome="stale")
+    assert len(em.sent) == 2
+    # 5. Day 8, 03:45: the record arrives → INFO recovered, without the missed text.
+    record["value"] = {"script_finished_at_utc": et(8, 3, 45).isoformat()}
+    run(et(8, 3, 45), p, own_outcome="failed")
+    recovered = [a for a in em.sent[2:] if a.source == f"felix-canary:{_NIGHTLY}"]
+    assert [(a.title, a.severity) for a in recovered] == [
+        (f"{_NIGHTLY} health: recovered", Severity.INFO)
+    ]
+    assert "missed" not in recovered[0].description
+
+    # 6. office2 down overnight: night 7 first paged at day 8 08:45; night 8
+    # also missed → a fresh page at day 8 09:05 (I6), not held by dedup.
+    q = _paths(tmp_path / "b")
+    record["value"] = None
+    start = len(em.sent)
+    run(et(8, 8, 45), q)
+    run(et(8, 9, 5), q)
+    assert sent(start) == [
+        (f"{_NIGHTLY} health: missed", Severity.ERROR),
+        (f"{_NIGHTLY} health: missed", Severity.ERROR),
+    ]
+    assert nightly(q)["last_signal"] == "missed:2026-12-08"

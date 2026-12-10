@@ -1,0 +1,77 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-09T23:30:37.407648Z",
+      "decision_id": "01M9EJA1PZ7DABYNVKFM1HHPTS",
+      "final_answer": "A: deadline rule on office2 (recommended)",
+      "input_key": "detection_signal_path",
+      "mission_id": "01M9EJ9K5T3XSDE38T821CB3KW",
+      "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+      "opened_by": "cli",
+      "options": [
+        "A: deadline rule on office2 (recommended)",
+        "B: tailnet status path from office4",
+        "C: office2 probes office4",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How should office2 learn that office4's nightly backup missed (given the record travels over the same SFTP path that fails)? A) deadline rule on office2: page if no fresh record by a set morning time, worded as 'missed tonight; office4 may not reach office2'; B) add a tailnet status path from office4; C) office2 probes office4 over the tailnet",
+      "rationale": "Kent chose A 2026-12-09: office2-only, deterministic, no new office4->office2 path, no ADR-0008 or jail change. Deadline time not yet stated; 09:00 ET proposed.",
+      "resolved_at": "2026-12-10T00:52:52.903387Z",
+      "resolved_by": "kent",
+      "slot_key": "specify.detection.signal-path",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-10T00:53:09.718406Z",
+      "decision_id": "01M9EQ15YPNYK5TBDDN000J53B",
+      "final_answer": "09:00 ET (recommended)",
+      "input_key": "detection_deadline",
+      "mission_id": "01M9EJ9K5T3XSDE38T821CB3KW",
+      "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+      "opened_by": "cli",
+      "options": [
+        "09:00 ET (recommended)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What local time should office2 page if no fresh office4 backup record has arrived?",
+      "rationale": "Kent 2026-12-09: '9:00a is fine'.",
+      "resolved_at": "2026-12-10T00:53:11.090055Z",
+      "resolved_by": "kent",
+      "slot_key": "specify.detection.deadline",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-10T00:53:12.586016Z",
+      "decision_id": "01M9EQ18R9T7N22R9KNRV0HSKE",
+      "final_answer": "Exponential backoff 15min -> 2h cap over 5 retries, no jitter (recommended)",
+      "input_key": "retry_schedule",
+      "mission_id": "01M9EJ9K5T3XSDE38T821CB3KW",
+      "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+      "opened_by": "cli",
+      "options": [
+        "Exponential backoff 15min -> 2h cap over 5 retries, no jitter (recommended)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What retry schedule should office4's backup use after a failed run?",
+      "rationale": "Proposed 2026-12-09 alongside the 09:00 deadline; Kent accepted the deadline and raised no objection to the schedule. Read back in the Intent Summary for confirmation.",
+      "resolved_at": "2026-12-10T00:53:13.967763Z",
+      "resolved_by": "kent",
+      "slot_key": "specify.retry.schedule",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M9EJ9K5T3XSDE38T821CB3KW",
+  "version": 1
+}

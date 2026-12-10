@@ -1,0 +1,99 @@
+{
+  "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "A failed nightly run retries with waits of about 15, 25, 42, 71 and 120 min (5 retries).",
+      "proof_type": "automated_test",
+      "evidence": "tests/office4/backup/test_retry_schedule.py::test_unit_declares_exact_directives, ::test_waits_follow_exponential_interpolation (unit 37fdac459)",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Effective on office4 when Kent re-runs the installer (ADR-0008)."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "When office2 is unreachable, every attempt starts before 09:00 ET, and a failed night never blocks the next night (start-limit window 22h30min, below the 22h50min spring-DST gap).",
+      "proof_type": "automated_test",
+      "evidence": "tests/office4/backup/test_retry_schedule.py::test_six_unreachable_attempts_start_before_nine, ::test_seventh_start_is_refused, ::test_failed_night_never_blocks_next_night",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Scoped to fast failures (spec addendum; plan ruling 5 revised 2026-12-10)."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "One missed page when no record from office4 has arrived since 03:20 ET by 09:00 ET.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_deadline.py::test_no_record_tonight_after_deadline_is_missed_with_wording, ::test_missing_file_is_missed, ::test_record_from_previous_night_is_missed; tests/canary/test_run.py::test_deadline_stage_pages_once_per_missed_night_and_recovers",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "No missed page when tonight's record arrived.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_deadline.py::test_record_tonight_is_healthy, ::test_thirty_successful_nights_never_read_missed",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "At most one missed page per missed night across repeated passes; a second missed night pages at its own 09:00.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_run.py::test_deadline_stage_pages_once_per_missed_night_and_recovers (steps 1-4, 6)",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "The missed wording names the miss and the possible LAN path cause without claiming it; recovery wording does not repeat 'missed'.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_deadline.py::test_no_record_tonight_after_deadline_is_missed_with_wording; tests/canary/test_run.py::test_deadline_stage_pages_once_per_missed_night_and_recovers (step 5); tests/tooling/test_validate_architecture_data_deadline.py",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "09:00 ET is the boundary in local time across spring and fall DST changes.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_deadline.py::test_dst_boundary_is_local_nine, ::test_before_deadline_judges_previous_night",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "The 28 h stale alert is unchanged: the component key gets exactly the outcomes its evaluator returns.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_run.py::test_deadline_stage_pages_once_per_missed_night_and_recovers (step 7); existing tests/canary suite unchanged and green (1006 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "A fresh failed record still raises the failed alert and is not called missed.",
+      "proof_type": "automated_test",
+      "evidence": "tests/canary/test_deadline.py::test_failed_record_tonight_is_healthy_for_the_deadline; tests/canary/test_run.py::test_deadline_stage_pages_once_per_missed_night_and_recovers (step 7)",
+      "pass_fail": "pass",
+      "verified_by": "claude (lead); reviewed by Codex CLI",
+      "verified_at": "2026-12-10T00:00:00Z",
+      "notes": "Codex read-only review approved; pytest tests/office4 tests/deploy tests/canary tests/tooling: 3415 passed, 4 skipped."
+    }
+  ],
+  "negative_invariants": []
+}

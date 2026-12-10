@@ -168,8 +168,6 @@ def test_service_unit_matches_the_contract() -> None:
     # network-online.target does not exist in the user manager (review cycle 1);
     # the repo_unreachable exit plus Restart=on-failure covers an early start.
     assert "Wants" not in u and "After" not in u
-    assert u["StartLimitIntervalSec"] == "6h"
-    assert u["StartLimitBurst"] == "3"
     assert s["Type"] == "oneshot"
     assert s["ExecStart"] == "/home/kgale/.local/lib/office4-backup/office4-backup.sh"
     assert s["TimeoutStartSec"] == "3h"

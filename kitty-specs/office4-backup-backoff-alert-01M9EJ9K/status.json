@@ -1,0 +1,92 @@
+{
+  "event_count": 26,
+  "last_event_id": "01M9GG7BMYK64E4S9NMSSHYKA8",
+  "materialized_at": "2026-12-10T17:32:40.990640+00:00",
+  "mission_number": "137",
+  "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M9GG74BGCT0N2MK6YJ21DF24",
+      "last_transition_at": "2026-12-10T17:32:33.520872+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review",
+        "Cycle 1 fix: message validated with string.Formatter",
+        "Review passed (cycle 2): Codex read-only review approved; cycle-1 finding fixed in 3e2420204; 1006 passed, 1 skipped. Implementer Claude Opus 5.5, reviewer Codex CLI, 2026-12-10."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/kitty-specs/office4-backup-backoff-alert-01M9EJ9K/tasks/WP01-canary-deadline-rule/review-cycle-2.md",
+        "reference": "review-cycle://office4-backup-backoff-alert-01M9EJ9K/WP01-canary-deadline-rule/review-cycle-2.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3178421,
+      "shell_pid_created_at": "1796922254.5",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M9GG7BMYK64E4S9NMSSHYKA8",
+      "last_transition_at": "2026-12-10T17:32:40.990640+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review",
+        "Cycle 1 fix: 22h30min window, DST safety test, limits wording",
+        "Review passed (cycle 2): Codex read-only review approved, no findings; 22h30min below the 22h50min DST gap, safety test fails with 23h45min; 3415 passed, 4 skipped. Implementer Claude Opus 5.5, reviewer Codex CLI, 2026-12-10."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/kitty-specs/office4-backup-backoff-alert-01M9EJ9K/tasks/WP02-office4-retry-deploy-and-docs/review-cycle-2.md",
+        "reference": "review-cycle://office4-backup-backoff-alert-01M9EJ9K/WP02-office4-retry-deploy-and-docs/review-cycle-2.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3295012,
+      "shell_pid_created_at": "1796923577.93",
+      "subtasks": {
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    }
+  }
+}

@@ -79,7 +79,15 @@ office4-backup.sh EXIT trap (every exit)
   → office4 ~/.local/state/office4-backup/last-backup.json  (local atomic write)
   → office2 /mnt/backups/office4/state/last-backup.json     (sftp put .tmp → chmod 640 → atomic rename)
   → felix-canary (as claude, every 15 min; entry office4-restic-backup) → alert bus (#701) → ntfy
+  → felix-canary deadline stage (09:00 ET; key office4-restic-backup-nightly, #1205) → alert bus (#701) → ntfy
 ```
+
+The same record also feeds the canary's nightly deadline check (#1205): if no record
+has arrived since 03:20 ET by 09:00 ET, it pages `office4-restic-backup-nightly: missed`
+once per night, separate from the component's own stale/failed alerts. A failed run
+retries with backoff, at most 6 attempts per night when attempts fail in under
+about 2.6 h (office2 unreachable); that takes effect when the
+installer is re-run on office4 (#1205).
 
 office4 is an unmanaged peer (ADR-0008), so it never calls the alert bus; office2's canary
 judges the record it uploads, and a dead office4 shows up as a stale record (28 h). The SFTP

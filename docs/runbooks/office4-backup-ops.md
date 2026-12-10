@@ -8,9 +8,9 @@ owners: [kent]
 audience: agents_and_humans
 created: 2026-12-02
 last_validated: '2026-12-02'
-last_updated: '2026-12-07'
-updated_by: '#1181 (real-mount check for /mnt/backups) + office4-scheduled-backup-01M8WD9P (#913)'
-tags: [913, 919, 917]
+last_updated: '2026-12-10'
+updated_by: '#1205 office4-backup-backoff-alert-01M9EJ9K (retry backoff, nightly missed-run page) + #1181 (real-mount check for /mnt/backups) + office4-scheduled-backup-01M8WD9P (#913)'
+tags: [913, 919, 917, 1205]
 ---
 
 # office4 Backup Operations
@@ -20,12 +20,9 @@ The nightly backup for office4, Kent's development machine. It backs up
 office2's felix-canary watches it. This runbook covers setup, restore, alerts,
 key and password rotation, and the known limits.
 
-> **Current state (2026-12-02).** The code is merged on the mission branch.
-> Nothing has been set up yet: there is no `office4-backup` account on office2,
-> the timer is not installed, and the inventory entry is `status: planned`. The
-> only snapshot is the manual interim snapshot `dcea691c` (2026-12-02), taken
-> as `claude` into `/mnt/backups/office4-restic`. Follow [Setup](#setup) to
-> bring it live.
+> **Current state (2026-12-10).** The nightly backup has been live since
+> 2026-12-03 and is observed by office2's canary. The retry schedule takes
+> effect when the installer is re-run on office4 (#1205).
 
 Design: [office4 Backup Design](<../design/office4-backup.md>) (v0.3). Contract:
 `kitty-specs/office4-scheduled-backup-01M8WD9P/contracts/office4-backup-contract.md`
@@ -48,7 +45,7 @@ office2 sshd ── Match User office4-backup ── chroot /mnt/backups/office4
                      ▼  read every 15 min as claude
               felix-canary (service-inventory entry office4-restic-backup)
                      │
-                     ▼  failed / stale / unknown
+                     ▼  failed / stale / unknown, and missed (by 09:00 ET)
               alert bus (#701) → ntfy → Kent's phone
 ```
 
@@ -86,6 +83,51 @@ office2 sshd ── Match User office4-backup ── chroot /mnt/backups/office4
 has **no** `network-online.target` dependency, because that target does not
 exist in the user manager: a run that starts before the network is up exits 2
 (`repo_unreachable`) and the restart retries it.
+
+### Retry schedule (#1205)
+
+The repo unit retries a failed run with growing waits. This takes effect when
+the installer is re-run on office4 (#1205); until then the installed unit keeps
+the single 15-minute wait and 3 starts in 6 hours described above.
+
+- **Waits**: about 15, 25, 42, 71 and 120 minutes. systemd interpolates them
+  exponentially from `RestartSec=15min` to `RestartMaxDelaySec=2h` over
+  `RestartSteps=4`.
+- **At most 6 attempts per night when attempts fail in under about 2.6 h**
+  (the scheduled run plus 5 retries), which covers office2 being unreachable.
+  systemd has no retry-count setting, so the cap is the start limit:
+  `StartLimitBurst=6` within `StartLimitIntervalSec=22h30min`, a fixed window
+  from the night's first start. Attempts that fail near the 3 h timeout keep
+  retrying (see Known limits).
+- **Why 22 h 30 min.** The window counts monotonic time and must close before
+  the next night's first start. On the spring DST night consecutive starts are
+  only 22 h 50 min apart (03:40 EST to 03:30 EDT); 22 h 30 min keeps a
+  20-minute margin. A longer window would make systemd *refuse* the next
+  night's run after a fully failed night.
+  `tests/office4/backup/test_retry_schedule.py` pins this.
+- When office2 is unreachable each attempt ends within about 7 minutes, so the
+  sixth start is at about 08:15 typically and before about 08:50 at worst,
+  ahead of office2's 09:00 check.
+
+Install, then check the values (read-only):
+
+```bash
+bash ~/repos/kg-automation/scripts/office4/backup/install-office4-backup.sh
+```
+
+```bash
+systemctl --user show office4-backup.service -p RestartUSec,RestartSteps,RestartMaxDelayUSec,StartLimitBurst,StartLimitIntervalUSec
+```
+
+Expected: `RestartUSec=15min`, `RestartSteps=4`, `RestartMaxDelayUSec=2h`,
+`StartLimitBurst=6`, `StartLimitIntervalUSec=22h 30min`.
+
+**After a fully failed night**, systemd refuses a manual start within the
+window (`start-limit-hit`). Clear it first:
+
+```bash
+systemctl --user reset-failed office4-backup.service
+```
 
 **What one run does**, in order:
 
@@ -480,6 +522,31 @@ The canary reads the record every 15 minutes. Outcomes:
 The cause code in `failure_reason` is added to the alert text. It never decides
 health on its own.
 
+### The missed-run page (`office4-restic-backup-nightly`, #1205)
+
+**"office4-restic-backup-nightly health: missed"** (ERROR) means no record at
+all has arrived from office4 since 03:20 ET that day, judged at 09:00 ET (the
+canary's next 15-minute tick after it). It pages once per night, under its own
+dedup key, separate from the component's own `failed` and `stale` alerts.
+
+- **How it differs.** `failed` means a record arrived and reports a failure:
+  office4 reached office2, and the cause code says why. `stale` means the last
+  good snapshot is more than 28 hours old. `missed` means nothing arrived, so
+  office4 either could not reach office2 or was off. A night whose record
+  arrived but reports a failure does not page `missed`; the `failed` alert owns
+  it.
+- **Check first**:
+  1. office2 is reachable over the LAN from office4: `sftp office2-backup`.
+  2. office2's LAN address is still the `.158` reservation (#1202): `ssh
+     office2-claude 'ip -4 addr show enp3s0'`. If not, see Known limits below.
+  3. office4 was awake overnight: `journalctl --user -u office4-backup.service
+     --since today` shows the attempts.
+- **Recovered.** When a record for that night arrives (a late retry, a manual
+  run, or the next night's run), the canary sends the standard INFO
+  "office4-restic-backup-nightly health: recovered".
+- A record that exists but cannot be read does not change this page; the
+  component's own check reports it as unknown.
+
 | `failure_reason` | Plain meaning | What to do |
 |---|---|---|
 | `password_unreadable` | the restic password file could not be read | `ls -l /etc/restic/office4-password` should show `root:kgale 0640`. |
@@ -584,6 +651,21 @@ retention. See design D3.
   Then run the backup once by hand (`systemctl --user start
   office4-backup.service`) so the canary clears before the nightly run. Do not
   point `office2-backup` at the new address: the reservation is the fix.
+
+- **Retry schedule limits (#1205):**
+  - A late boot catch-up run (office4 off at 03:30, catch-up after about
+    05:00) starts its window late. If the catch-up uses all six attempts,
+    systemd *refuses* the next night's scheduled run (`start-limit-hit`); the
+    night after runs normally. office2 pages each missed morning. To recover,
+    run `systemctl --user reset-failed office4-backup.service`.
+  - Slow failures (a backup that starts and then dies) can push retries past
+    09:00. The page still fires.
+  - Runs that fail just before the 3 h timeout (over about 2.65 h each time)
+    outrun the window, so retries continue about every 5 h until a run
+    succeeds or Kent intervenes. office2 pages at 09:00 regardless.
+  - Suspend during backoff pauses the restart timer, so retries finish later.
+  - A retry still running at 09:00 gets the missed page, then a recovered
+    notice when it succeeds.
 
 ## What never to do
 

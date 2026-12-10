@@ -1,0 +1,43 @@
+{
+  "accept_commit": "4890ad8fe65570abab643f886ee18e23e169fba3",
+  "acceptance_history": [
+    {
+      "accept_commit": "4890ad8fe65570abab643f886ee18e23e169fba3",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-10T17:31:55.084257+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "0eaba42626317d44dbb28c555aa343aa6ec99ac9"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-10T17:31:55.084257+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "0eaba42626317d44dbb28c555aa343aa6ec99ac9",
+  "create_return_branch": "feat/office4-backup-backoff-alert",
+  "created_at": "2026-12-09T23:30:22.555424+00:00",
+  "flattened": false,
+  "friendly_name": "office4 backup: backoff retries and early missed-run alert",
+  "mid8": "01M9EJ9K",
+  "mission_base_sha": "7ad2cbec48f3e2bc90859ce1e954af9b76e429eb",
+  "mission_branch": "kitty/mission-office4-backup-backoff-alert-01M9EJ9K",
+  "mission_id": "01M9EJ9K5T3XSDE38T821CB3KW",
+  "mission_number": 137,
+  "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+  "mission_type": "software-dev",
+  "purpose_context": "On 2026-12-08 office2's LAN address changed; office4's backup retried 3 times in 45 minutes, gave up for the day, and Kent was only paged ~28h later with a generic 'stale' alert. This mission (kentonium3/kg-automation#1205) adds growing retry waits on office4 and an earlier, specific missed-run alert on office2, within ADR-0008's unmanaged-peer limits.",
+  "purpose_tldr": "Make office4's nightly backup retry with exponential backoff and alert early, by name, when a nightly run is missed, instead of a 28h 'stale' page.",
+  "slug": "office4-backup-backoff-alert-01M9EJ9K",
+  "status_phase": "1",
+  "target_branch": "feat/office4-backup-backoff-alert",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#1202": {
+      "evidence_ref": "spec.md context only: office2 LAN IP DHCP reservation (closed separately); this mission does no work for it",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#1203": {
+      "evidence_ref": "spec.md C-005: undelivered-alert replay is explicitly out of scope; tracked in #1203",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#1205": {
+      "evidence_ref": "d307f8663 + 3e2420204 (WP01 deadline rule); WP02 retry schedule and deploy pending",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP01"
+    }
+  },
+  "schema_version": 1
+}
