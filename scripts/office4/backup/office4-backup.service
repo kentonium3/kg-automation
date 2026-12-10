@@ -2,13 +2,28 @@
 # User unit on office4, an unmanaged peer (ADR-0008): installed by hand by
 # install-office4-backup.sh into ~/.config/systemd/user/, never by felix-deployer.
 # Contract: kitty-specs/office4-scheduled-backup-01M8WD9P/contracts/office4-backup-contract.md §1.
+# Retry backoff and attempt cap: #1205, office4-backup-backoff-alert-01M9EJ9K
+# (plan.md rulings 5 and 6; pinned by tests/office4/backup/test_retry_schedule.py).
 [Unit]
 Description=office4 nightly restic backup of /home/kgale to office2
 # No Wants/After=network-online.target: that target does not exist in the user
 # manager. A start before the network is up exits 2 (repo_unreachable) and
 # Restart=on-failure retries it.
-StartLimitIntervalSec=6h
-StartLimitBurst=3
+#
+# Attempt cap (#1205). systemd has no retry-count directive, so the cap is the
+# start limit: at most StartLimitBurst starts within StartLimitIntervalSec. The
+# interval is a fixed window that begins at the first start, not a sliding one.
+# That caps a night at 6 attempts (1 scheduled run + 5 retries) when attempts
+# fail in under about 2.6 h, which covers office2 being unreachable; attempts
+# that fail near the 3 h timeout outrun the window and keep retrying.
+# SAFETY: the window counts monotonic time, and on the spring DST night
+# consecutive nightly starts are only 22h50min apart (03:40 EST to 03:30 EDT).
+# The window must close before that, or systemd REFUSES the next night's run
+# after a fully failed night; 22h30min keeps a 20 min margin. After such a
+# night, a manual run first needs:
+#   systemctl --user reset-failed office4-backup.service
+StartLimitIntervalSec=22h30min
+StartLimitBurst=6
 
 [Service]
 Type=oneshot
@@ -20,6 +35,11 @@ Environment=OFFICE4_BACKUP_STATE_DIR=%h/.local/state/office4-backup
 ExecStart=/home/kgale/.local/lib/office4-backup/office4-backup.sh
 TimeoutStartSec=3h
 Restart=on-failure
+# Exponential backoff (#1205): systemd interpolates the wait exponentially from
+# RestartSec to RestartMaxDelaySec over RestartSteps steps, giving waits of
+# about 15, 25, 42, 71 and 120 min.
 RestartSec=15min
+RestartSteps=4
+RestartMaxDelaySec=2h
 Nice=10
 IOSchedulingClass=idle

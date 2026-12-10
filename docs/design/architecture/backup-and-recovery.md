@@ -159,7 +159,9 @@ office4 has its own, separate restic job and repository. It is not part of offic
 | Repository | office2 `/mnt/backups/office4/repo`, reached over the LAN as the chroot-jailed SFTP account `office4-backup` |
 | Password | office4 `/etc/restic/office4-password`; copy in 1Password |
 | Retention | `--group-by host`, 7 daily / 4 weekly / 6 monthly / 1 yearly |
+| Retries (#1205) | On failure, waits of about 15/25/42/71/120 min; at most 6 attempts per night when attempts fail in under about 2.6 h, which covers office2 being unreachable (`StartLimitBurst=6` in a fixed `StartLimitIntervalSec=22h30min` window, kept under the 22 h 50 min spring DST night so a failed night never blocks the next). Takes effect when the installer is re-run on office4 (#1205). |
 | Health | office2's felix-canary reads the uploaded record `/mnt/backups/office4/state/last-backup.json` (inventory entry `office4-restic-backup`) |
+| Missed-run page (#1205) | If no record has arrived since 03:20 ET by 09:00 ET, the canary pages `office4-restic-backup-nightly health: missed` (ERROR) once per night, under its own dedup key; a late record sends the standard "recovered" notice |
 
 Setup, restore (including when office4 is lost), alerts and rotation:
 [office4-backup-ops](<../../runbooks/office4-backup-ops.md>). Design:

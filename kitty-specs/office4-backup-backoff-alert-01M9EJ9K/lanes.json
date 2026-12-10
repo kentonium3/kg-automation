@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "mission_slug": "office4-backup-backoff-alert-01M9EJ9K",
+  "mission_id": "01M9EJ9K5T3XSDE38T821CB3KW",
+  "mission_branch": "kitty/mission-office4-backup-backoff-alert-01M9EJ9K",
+  "target_branch": "feat/office4-backup-backoff-alert",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "deploys/queued/office4-backup-deadline.yaml",
+        "docs/INDEX.md",
+        "docs/design/architecture/backup-and-recovery.md",
+        "docs/design/architecture/data-flows.md",
+        "docs/design/architecture/data-flows.view.md",
+        "docs/design/architecture/data/data-flows.json",
+        "docs/design/architecture/data/service-inventory.json",
+        "docs/design/architecture/service-dependencies.view.md",
+        "docs/design/architecture/service-inventory.md",
+        "docs/design/felix-capability-roadmap.md",
+        "docs/runbooks/office4-backup-ops.md",
+        "scripts/canary/deadline.py",
+        "scripts/canary/run.py",
+        "scripts/deploy/verify-office4-backup-deadline.py",
+        "scripts/office4/backup/office4-backup.service",
+        "tests/canary/test_deadline.py",
+        "tests/canary/test_run.py",
+        "tests/deploy/test_verify_office4_backup_deadline.py",
+        "tests/office4/backup/test_retry_schedule.py",
+        "tests/tooling/test_validate_architecture_data_deadline.py",
+        "tooling/scripts/validate_architecture_data.py"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-10T01:29:34.651938+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "d87b851e8ec2673cc2e38800558f6692e7b6ff8a"
+}

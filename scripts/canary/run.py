@@ -49,6 +49,7 @@ from typing import Any, Callable
 
 from scripts.canary import crash_loop as crash_loop_mod
 from scripts.canary import crash_loop_model, crash_loop_readers, crash_loop_state
+from scripts.canary import deadline as deadline_mod
 from scripts.canary import dedup as dedup_mod
 from scripts.canary.crash_loop_model import SCOPES as CRASH_LOOP_SCOPES
 from scripts.canary.crash_loop_model import (
@@ -59,6 +60,7 @@ from scripts.canary.crash_loop_model import (
     TickInterval,
 )
 from scripts.canary.health import HealthResult, evaluate
+from scripts.canary.probes import _FUTURE_SKEW_TOLERANCE
 from scripts.canary.registry import (
     DEFAULT_INVENTORY_PATH,
     load_inventory,
@@ -82,6 +84,8 @@ _SEVERITY_BY_OUTCOME: dict[str, Severity] = {
     "degraded": Severity.WARN,
     "unknown": Severity.WARN,
     "gap": Severity.WARN,
+    # Deadline rule (#1205): no record from office4 by 09:00 ET.
+    "missed": Severity.ERROR,
 }
 
 # EmitFn / EvaluateFn signatures (documentation only; injected for tests).
@@ -316,6 +320,11 @@ def run_pass(
     every inventory component and coverage gap and before the dedup save. A
     fault anywhere in it is recorded in ``errors[]`` and never aborts the pass
     (FR-013, NFR-005). ``None`` (the default) skips it.
+
+    The deadline stage (#1205) runs after every component and before the
+    crash-loop stage: each ``health_check.deadline`` block is judged by
+    :func:`deadline.evaluate_deadline` and routed under its own
+    ``component_id``. A fault in it is recorded in ``errors[]``.
 
     Raises only on a **runner-level** fault the caller must surface as a non-zero
     exit (inventory unreadable; state dir unwritable when persisting). A
@@ -673,6 +682,60 @@ def run_pass(
             f"coverage gap: {gap.reason}",
             emit_on_first_seen=False,
         )
+
+    # ---- Deadline stage (#1205, contract deadline-rule.md §2): after every
+    # component, before the crash-loop stage. Fault-isolated. --------------- #
+    def _run_deadline_stage() -> None:
+        """Route each declared ``health_check.deadline`` under its own key.
+
+        Reads the component's state file again (missing → ``None``, unreadable
+        → ``UNREADABLE``). A ``skip`` is never routed, so the stored episode
+        is untouched (I5). A ``missed`` for a later night than the stored
+        ``missed`` drops the entry first, so the new night pages at once
+        (plan ruling 7, I6). Raises on an unexpected fault; the caller records
+        it in ``errors[]``.
+        """
+        nonlocal components_evaluated
+        for target in targets:
+            hc = target.health_check or {}
+            block = hc.get("deadline")
+            if not target.alert_eligible or not block or not target.pointer_path:
+                continue
+            record: Any
+            try:
+                record = read_state(target.pointer_path)
+            except FileNotFoundError:
+                record = None
+            except (OSError, ValueError):
+                record = deadline_mod.UNREADABLE
+            verdict = deadline_mod.evaluate_deadline(
+                block, record, now, skew_tolerance=_FUTURE_SKEW_TOLERANCE
+            )
+            cid = block["component_id"]
+            if verdict.outcome == "skip":
+                errors.append(f"deadline:{cid}:skip")
+                continue
+            prior = state.get(cid)
+            if (
+                verdict.outcome == "missed"
+                and prior is not None
+                and prior.get("last_outcome") == "missed"
+                and prior.get("last_signal", "") < verdict.signal
+            ):
+                del state[cid]
+            components_evaluated += 1
+            _route(
+                cid,
+                verdict.outcome,
+                verdict.evidence,
+                emit_on_first_seen=True,
+                signal=verdict.signal,
+            )
+
+    try:
+        _run_deadline_stage()
+    except Exception as exc:  # noqa: BLE001 - never aborts the pass (§2)
+        errors.append(f"deadline:{exc.__class__.__name__}:{exc}")
 
     # ---- Crash-loop stage (#1133): after every component, before the dedup
     # save so the scope components' dedup entries persist. Fault-isolated. -- #

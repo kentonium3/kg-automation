@@ -54,11 +54,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import string
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # --------------------------------------------------------------------------- #
 # Rules-as-code (the "schema"). Edit these to change validator behaviour.
@@ -330,6 +333,121 @@ def check_max_age_seconds(entry: dict, file: str) -> Iterable[Finding]:
                 f"(got {type(value).__name__})"
             ),
         )
+
+
+_HHMM_RE = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+
+def check_deadline(
+    entry: dict, file: str, id_counts: Mapping[str, int]
+) -> Iterable[Finding]:
+    """Validate an optional ``health_check.deadline`` block (#1205).
+
+    Per data-model.md "Validation" of mission office4-backup-backoff-alert:
+    state-file method only; ``HH:MM`` times with ``window_start_local`` before
+    ``local_time``; a zone ``zoneinfo`` resolves; ``component_id`` unique (it
+    appears once in *id_counts*, which counts every inventory entry name and
+    every deadline ``component_id``); ``arrival_key`` declared in the entry's
+    ``key_ledger``; ``message`` holds ``{window_start}`` and no other
+    placeholder. A typo here would silently disable the nightly page.
+    """
+    hc = entry.get("health_check")
+    if not isinstance(hc, dict) or "deadline" not in hc:
+        return
+    block = hc["deadline"]
+    label = _entity_label(entry)
+
+    def bad(detail: str) -> Finding:
+        return Finding(file=file, entity=label, rule="deadline", detail=detail)
+
+    if not isinstance(block, dict):
+        yield bad(f"health_check.deadline must be an object, got {type(block).__name__}")
+        return
+    if hc.get("method") != "state-file":
+        yield bad(f"deadline requires method 'state-file', got {hc.get('method')!r}")
+
+    times = [block.get("window_start_local"), block.get("local_time")]
+    if all(isinstance(t, str) and _HHMM_RE.match(t) for t in times):
+        if not times[0] < times[1]:
+            yield bad(f"window_start_local {times[0]!r} must be before local_time {times[1]!r}")
+    else:
+        yield bad(f"window_start_local/local_time must be HH:MM, got {times!r}")
+
+    zone = block.get("timezone")
+    zone_ok = False
+    if isinstance(zone, str) and zone:
+        try:
+            ZoneInfo(zone)
+            zone_ok = True
+        except (ZoneInfoNotFoundError, ValueError):
+            pass
+    if not zone_ok:
+        yield bad(f"timezone {zone!r} does not resolve with zoneinfo")
+
+    cid = block.get("component_id")
+    if not isinstance(cid, str) or not cid:
+        yield bad("component_id must be a non-empty string")
+    elif id_counts.get(cid, 0) > 1:
+        yield bad(f"component_id {cid!r} is not unique across the inventory")
+
+    ledger = hc.get("key_ledger")
+    declared: set[str] = set()
+    if isinstance(ledger, dict):
+        for section in ("adjudicated", "diagnostic_only"):
+            if isinstance(ledger.get(section), dict):
+                declared.update(ledger[section])
+    arrival_key = block.get("arrival_key")
+    if not isinstance(arrival_key, str) or arrival_key not in declared:
+        yield bad(f"arrival_key {block.get('arrival_key')!r} is not declared in key_ledger")
+
+    message = block.get("message")
+    if not _is_window_start_template(message):
+        yield bad(
+            "message must be a valid format string whose only replacement field is "
+            "{window_start}, exactly once, with no format spec or conversion"
+        )
+
+
+def _is_window_start_template(message: Any) -> bool:
+    """True iff *message* formats with ``window_start`` alone (#1205 review 1).
+
+    Malformed braces (e.g. a trailing ``{``) raise ``ValueError`` at page time
+    and would silently drop the nightly alert, so they are rejected here.
+    """
+    if not isinstance(message, str):
+        return False
+    try:
+        fields = [
+            (name, spec, conv)
+            for _, name, spec, conv in string.Formatter().parse(message)
+            if name is not None
+        ]
+    except ValueError:
+        return False
+    return fields == [("window_start", "", None)]
+
+
+def _deadline_id_counts(doc: dict) -> dict[str, int]:
+    """Count inventory entry names/ids and deadline component_ids (uniqueness)."""
+    counts: dict[str, int] = {}
+    services = doc.get("services")
+    if not isinstance(services, list):
+        return counts
+    for entry in services:
+        if not isinstance(entry, dict):
+            continue
+        names = {n for n in (entry.get("name"), entry.get("id")) if isinstance(n, str)}
+        hc = entry.get("health_check")
+        if isinstance(hc, dict) and isinstance(hc.get("deadline"), dict):
+            # Counted apart from the names: a deadline id equal to the entry's
+            # own name counts twice, so it is reported as not unique.
+            cid = hc["deadline"].get("component_id")
+            if isinstance(cid, str) and cid:
+                counts[cid] = counts.get(cid, 0) + 1
+        for name in names:
+            if isinstance(name, str) and name:
+                counts[name] = counts.get(name, 0) + 1
+    return counts
 
 
 def check_max_age_missing(entry: dict, file: str) -> Iterable[Finding]:
@@ -813,12 +931,14 @@ def validate_document(doc: dict, file: str) -> list[Finding]:
     # or dated record nested under a parent entry is still validated. Each rule
     # is gated on field/type identity, so foreign ``type``/``status``
     # vocabularies (credentials, dependency edges) are skipped, not mis-flagged.
+    deadline_ids = _deadline_id_counts(doc)
     for entry in _iter_objects(doc):
         findings.extend(check_dates(entry, last_updated, file))
         findings.extend(check_health(entry, file))
         findings.extend(check_max_age_seconds(entry, file))
         findings.extend(check_max_age_missing(entry, file))
         findings.extend(check_key_ledger(entry, file))
+        findings.extend(check_deadline(entry, file, deadline_ids))
         findings.extend(check_status(entry, file))
 
     # An *unrecognised* type only signals a classification gap inside the service
