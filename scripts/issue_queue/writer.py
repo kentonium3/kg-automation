@@ -639,7 +639,8 @@ def _group_unchanged(
 
 
 def eligible_snapshot(
-    snapshot: dict[str, Any], policy: dict[str, Any], *, takeover: bool = False
+    snapshot: dict[str, Any], policy: dict[str, Any], *, takeover: bool = False,
+    suppressed: set[int] | None = None,
 ) -> dict[str, Any]:
     """Filter paid inference targets without mutating original recovery evidence.
 
@@ -675,6 +676,8 @@ def eligible_snapshot(
     for issue in out["targets"]:
         if policy["hold_label"] in issue["labels"]:
             continue
+        if not takeover and issue["number"] in (suppressed or set()):
+            continue
         rows = _receipts(issue, policy)
         if any(row["status"] != "completed" for _, row in rows):
             continue
@@ -692,7 +695,8 @@ def eligible_snapshot(
 
 
 def needs_apply(
-    snapshot: dict[str, Any], policy: dict[str, Any], *, takeover: bool = False
+    snapshot: dict[str, Any], policy: dict[str, Any], *, takeover: bool = False,
+    suppressed: set[int] | None = None,
 ) -> bool:
     """Whether a writer job is needed, including pending-only reconciliation."""
     policy = validate_policy(policy)
@@ -708,48 +712,49 @@ def needs_apply(
         return bool(
             sum(
                 _complete(i) and policy["hold_label"] not in i["labels"]
-                for i in eligible_snapshot(snapshot, policy, takeover=takeover)[
+                for i in eligible_snapshot(snapshot, policy, takeover=takeover, suppressed=suppressed)[
                     "targets"
                 ]
             )
             >= policy["limits"]["min_group_size"]
         )
-    return bool(eligible_snapshot(snapshot, policy, takeover=takeover)["targets"])
+    return bool(eligible_snapshot(snapshot, policy, takeover=takeover, suppressed=suppressed)["targets"])
 
 
 def _body(row: dict[str, Any], policy: dict[str, Any]) -> str:
     if row["kind"] == "issue":
-        state = _states(row)[-1]
-
         def display(name: Any) -> str:
             return re.sub(r"[@<>`\[\]\\]", "", str(name))
 
-        if row["classified"]:
-            labels = (
-                ", ".join(
-                    display(x)
-                    for x in state["labels"]
-                    if x in policy["classifier_labels"]
-                )
-                or "none"
+        sentences = []
+        for stage, rationale in (
+            ("classify", "classification_rationale"),
+            ("organize", "organization_rationale"),
+        ):
+            operations = [op for op in row["operations"] if op["stage"] == stage]
+            changes = []
+            for kind, verb in (("label_add", "Added"), ("label_remove", "removed")):
+                names = [display(op["value"]) for op in operations if op["kind"] == kind]
+                if names:
+                    changes.append(f"{verb} {', '.join(names)}")
+            changes.extend(
+                f"type {display(op['value'])}"
+                for op in operations
+                if op["kind"] == "type"
             )
-            narrative = (
-                f"Classified as {display(state['type'])}; managed labels: {labels}. "
-            )
-        else:
-            narrative = "Classification deferred. "
-        narrative += row["classification_rationale"]
-        priorities = (
-            ", ".join(
-                display(x) for x in state["labels"] if x in policy["priority_labels"]
-            )
-            or "unassigned"
-        )
-        narrative += f" Priority: {priorities}. " + row["organization_rationale"]
+            if changes:
+                text = "; ".join(changes)
+                sentences.append(f"{text[0].upper() + text[1:]} — {row[rationale]}")
+        if any(op["stage"] == "triage" for op in row["operations"]):
+            sentences.append(f"Removed {display(policy['triage_label'])} after classification.")
         if row["duplicates"]:
-            narrative += " Duplicate candidates: " + "; ".join(
-                f"#{x['issue']} — {x['rationale']}" for x in row["duplicates"]
+            sentences.extend(
+                f"Related duplicate #{x['issue']} — {x['rationale']}"
+                for x in row["duplicates"]
             )
+        # This fallback is only for historical no-op receipts being recovered;
+        # fresh no-op decisions never publish a receipt.
+        narrative = " ".join(sentences) or "Review completed without metadata changes."
     else:
         parent = f"#{row['parent']}" if row["parent"] else "a neutral tracking parent"
         narrative = (
@@ -760,15 +765,6 @@ def _body(row: dict[str, Any], policy: dict[str, Any]) -> str:
         )
     if row["status"] != "completed":
         narrative = "Queue maintenance pending verification."
-    provenance = row.get("provenance")
-    if provenance:
-        narrative += "\n\nOrigin run: " + _run_url(provenance["origin"]) + "."
-        if provenance["resumptions"]:
-            narrative += (
-                " Latest resumption: "
-                + _run_url(provenance["resumptions"][-1])
-                + f". All {len(provenance['resumptions'])} resumptions are retained in this receipt."
-            )
     raw = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     raw = raw.replace("<", "\\u003c").replace(">", "\\u003e")
     if len(raw) > 30000:
@@ -1446,6 +1442,7 @@ def apply(
     actor: str | None = None,
     provenance: dict[str, Any] | None = None,
     expected_actions_digest: str = "",
+    suppressed: set[int] | None = None,
 ) -> dict[str, Any]:
     """Apply bounded validated decisions, or preview with zero write endpoints.
 
@@ -1472,7 +1469,7 @@ def apply(
         raise WriterError(
             "Writer hosted provenance does not match trusted runtime context"
         )
-    eligible = eligible_snapshot(snapshot, policy, takeover=takeover)
+    eligible = eligible_snapshot(snapshot, policy, takeover=takeover, suppressed=suppressed)
     validated = validate_bundle(bundle, eligible, policy)
     result: dict[str, Any] = {
         "processed": 0,
@@ -1551,6 +1548,12 @@ def apply(
                 continue
             issue_cid, previous = _issue_receipt(fresh, policy)
             row = _plan_issue(fresh, decision, policy, previous, takeover)
+            # No metadata/link change needs a public intent or completion comment.
+            # Pending receipts were prepared above and still run their recovery path.
+            if not row["operations"] and not row["duplicates"]:
+                if not row["classified"]:
+                    result["abstained"] += 1
+                continue
             row["provenance"] = _lineage(previous, context)
             _verify_duplicates(github, policy, row, snapshot)
             prepared.append(

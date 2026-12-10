@@ -24,16 +24,19 @@ When evidence is ambiguous, abstain=true, type=null, labels=[] and explain brief
 For a successful classification, abstain=false and type must be configured. Cite
 issue:N and any relevant comment:ID/event:ID from the supplied target in evidence.
 Put collected identifiers only in evidence arrays, never in rationale. Write
-rationale as normal factual single-line prose, maximum 500 characters. Use prose
-references such as "Issue 59 requests routing preferences." with evidence ["issue:59"].
+rationale as one short reason for the proposed type or managed-label changes,
+not a summary of the ticket. Explain why the changed metadata fits; do not recap
+unchanged labels or the current type. For example, "Affects routing configuration,
+so area/tooling applies." Use at most 200 characters when practical; the hard
+maximum is 500. If nothing should change, say so briefly without repeating the issue.
 Within rationale, forbid scheme-shaped strings, any colon not followed by a space,
 mentions, HTML, URLs and links. This prose restriction does not apply to JSON syntax
 or to the required identifiers inside evidence arrays.
 Within rationale, never use root cause (including joined or single-character
 separated variants), caused by, or structural fix, even in disclaimers. Describe
 observed symptoms directly instead. Do not use square brackets, backslash,
-backticks, asterisks, underscores or hash-number issue references in rationale;
-the writer would reject or rewrite them. Prefer at most 300 characters while
-retaining the hard maximum of 500 characters. Do not repair rejected output.
+backticks, asterisks, emphasis-style underscores or hash-number issue references
+in rationale; the writer would reject or rewrite them. Ordinary intraword
+identifiers such as for_review are allowed. Do not repair rejected output.
 Return only the schema JSON. No hidden reasoning, markdown, external references,
 repository identities, endpoints, receipt/ownership claims or action instructions.

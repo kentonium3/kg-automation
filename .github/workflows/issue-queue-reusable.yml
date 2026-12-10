@@ -100,6 +100,13 @@ jobs:
               'repository': 'kentonium3/kg-automation', 'revision': revision, 'files': files
           }), encoding='utf-8')
           PY
+      - name: Restore bounded rejection cooldown
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        continue-on-error: true
+        with:
+          path: .queue-failures/state.json
+          key: issue-queue-rejections-${{ github.repository_id }}-${{ job.workflow_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: issue-queue-rejections-${{ github.repository_id }}-${{ job.workflow_sha }}-
       - name: Collect trusted default-branch policy and issue evidence
         id: collect
         env:
@@ -112,12 +119,21 @@ jobs:
           QUEUE_EXPECTED_ACTIONS_DIGEST: ${{ inputs.expected_actions_digest }}
           QUEUE_TAKEOVER: ${{ inputs.takeover }}
         run: |
-          args=(collect --repository "$GITHUB_REPOSITORY" --mode "$QUEUE_MODE" --output private/snapshot.json)
+          set -o pipefail
+          mkdir -p private
+          args=(collect --repository "$GITHUB_REPOSITORY" --mode "$QUEUE_MODE" --output private/snapshot.json --failure-state .queue-failures/state.json)
           if [ "$QUEUE_ISSUE" != 0 ]; then args+=(--issue "$QUEUE_ISSUE"); fi
           if [ -n "$QUEUE_ISSUES" ]; then args+=(--issues "$QUEUE_ISSUES"); fi
           if [ -n "$QUEUE_EXPECTED_ACTIONS_DIGEST" ]; then args+=(--expected-actions-digest "$QUEUE_EXPECTED_ACTIONS_DIGEST"); fi
           if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
-          python -m scripts.issue_queue "${args[@]}"
+          python -m scripts.issue_queue "${args[@]}" | tee private/collect-summary.json
+      - name: Retain safe collection failure diagnostics
+        if: ${{ failure() && steps.collect.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-collect-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: private/collect-summary.json
+          retention-days: 14
       - name: Upload reviewed runtime only
         id: runtime
         if: steps.collect.outputs.needs_apply == 'true'
@@ -129,7 +145,7 @@ jobs:
             !scripts/issue_queue/**/__pycache__/**
             !scripts/issue_queue/**/*.pyc
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 14
       - name: Upload private original collection evidence
         id: snapshot
         if: steps.collect.outputs.needs_apply == 'true'
@@ -138,7 +154,7 @@ jobs:
           name: issue-queue-snapshot-${{ github.run_id }}-${{ github.run_attempt }}
           path: private/snapshot.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 14
 
   infer:
     needs: collect
@@ -198,17 +214,32 @@ jobs:
           ANTHROPIC_EXPECTED_SCOPE: ${{ inputs.anthropic_expected_scope }}
           QUEUE_TAKEOVER: ${{ inputs.takeover }}
         run: |
-          args=(infer --snapshot ../private/snapshot.json --output ../private/proposal.json --failure-output ../private/rejected-proposal.json)
+          set -o pipefail
+          args=(infer --snapshot ../private/snapshot.json --output ../private/proposal.json --failure-output ../private/rejected-proposal.json --failure-state-output ../.queue-failures/state.json)
           if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
-          python -m scripts.issue_queue "${args[@]}"
-      - name: Upload rejected application evidence only after failed inference
-        if: ${{ failure() && steps.inference.outcome == 'failure' && steps.inference.outputs.failure_evidence == 'true' }}
+          python -m scripts.issue_queue "${args[@]}" | tee ../private/infer-summary.json
+      - name: Save bounded rejection cooldown
+        if: ${{ success() && steps.inference.outcome == 'success' }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        continue-on-error: true
+        with:
+          path: .queue-failures/state.json
+          key: issue-queue-rejections-${{ github.repository_id }}-${{ job.workflow_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload rejected application evidence including partial batches
+        if: ${{ !cancelled() && steps.inference.outputs.failure_evidence == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: issue-queue-rejected-proposal-${{ github.run_id }}-${{ github.run_attempt }}
           path: private/rejected-proposal.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 14
+      - name: Retain safe inference diagnostics
+        if: ${{ !cancelled() && (steps.inference.outcome == 'failure' || steps.inference.outputs.failure_evidence == 'true') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-infer-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: private/infer-summary.json
+          retention-days: 14
       - name: Upload private validated proposals only
         id: proposal
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -216,7 +247,7 @@ jobs:
           name: issue-queue-proposal-${{ github.run_id }}-${{ github.run_attempt }}
           path: private/proposal.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 14
 
   apply:
     needs: [collect, infer]
@@ -281,9 +312,17 @@ jobs:
           QUEUE_EXPECTED_ACTIONS_DIGEST: ${{ inputs.expected_actions_digest }}
           QUEUE_TAKEOVER: ${{ inputs.takeover }}
         run: |
+          set -o pipefail
           command=preview
           if [ "$QUEUE_APPLY" = true ]; then command=apply; fi
           args=("$command" --snapshot ../private/snapshot.json --bundle ../private/proposal.json)
           if [ -n "$QUEUE_EXPECTED_ACTIONS_DIGEST" ]; then args+=(--expected-actions-digest "$QUEUE_EXPECTED_ACTIONS_DIGEST"); fi
           if [ "$QUEUE_TAKEOVER" = true ]; then args+=(--takeover); fi
-          python -m scripts.issue_queue "${args[@]}"
+          python -m scripts.issue_queue "${args[@]}" | tee ../private/apply-summary.json
+      - name: Retain safe writer failure diagnostics
+        if: ${{ failure() && steps.apply.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue-queue-apply-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: private/apply-summary.json
+          retention-days: 14

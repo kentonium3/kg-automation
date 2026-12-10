@@ -2,7 +2,7 @@
 title: Issue queue runtime
 doc_type: reference
 status: approved
-last_updated: '2026-12-02'
+last_updated: '2026-12-10'
 ---
 
 # Issue queue runtime
@@ -12,6 +12,12 @@ is explicit per repository. The fixed policy path is `.github/issue-queue.json`;
 the policy is plain JSON, never imported or executed. See the
 [operator runbook](../../docs/runbooks/issue-queue-agents.md) for enrollment,
 credential boundaries, recovery and rollout gates.
+
+The reliability behavior below describes the candidate source for
+[#1207](https://github.com/kentonium3/kg-automation/issues/1207), not an activated
+rollout. The three callers retain their recorded old runtime pins until review,
+CI, matching federation claims and canaries pass; see the runbook's current-operation
+section and the architecture enrollment records.
 
 Run from the repository root (or the extracted trusted runtime root):
 
@@ -47,6 +53,25 @@ Inference derives the eligible view; apply receives the
 original snapshot so pending writes can be reconciled. Completed unchanged work
 is filtered before inference. Pending-only recovery produces an empty inference
 bundle without provider authentication or paid requests.
+
+The original handoff also freezes the prior bounded failure checkpoint. An
+exhausted classifier/organizer validation rejection is a separate validated
+`rejections` record, never an ordinary abstention or completed receipt. Every
+eligible target has exactly one decision or rejection. Valid sibling decisions
+can be applied; rejected targets receive no issue writes or comments. If all
+eligible targets reject, the writer first gets its pending-recovery opportunity,
+then the run surfaces failure. Authentication, transport, unknown-call and trusted
+handoff/bundle failures remain hard failures.
+
+The Actions cache holds only bounded public-read-safe hashed metadata, scoped by
+caller repository and immutable runtime revision. It is not confidential storage
+and never grants mutation authority. An unchanged exhausted target waits at most
+72 hours; changed target evidence or policy, a new runtime, expiry or explicit
+manual dispatch permits reconsideration. Changed comparison context also
+invalidates organizer-rejection cooldown. Invalid cache data is not authority to
+suppress work indefinitely. New failure state is for subsequent runs; all jobs
+use the original frozen state for the current run's scope. Pending-intent recovery
+remains independent of cooldown, and grouping retains its explicit manual path.
 
 Hosted receipts persist the current intent's immutable origin (repository,
 shared workflow repository/revision, run ID/attempt) before mutations. Up to 16
@@ -95,7 +120,8 @@ metadata. Validation stages identify classifier, organizer, grouping or generic
 validation. Codes distinguish existing bounded-text, evidence, label, priority
 and relationship checks. Unknown/mutated metadata uses a fixed fallback. These
 codes explain a rejected administrative proposal, without establishing why the
-model produced it. Validation predicates and failure exit remain unchanged.
+model produced it. Strict evidence and authority predicates remain mandatory;
+per-target rejection isolation changes batch handling, not their acceptance.
 
 | Proposal diagnostic code | Interpretation |
 |---|---|
@@ -120,8 +146,13 @@ normal prose references such as “Issue 59”. These text fields must not conta
 scheme-shaped strings or a colon without a following space, mentions, HTML or
 URLs/links. For example, `Issue 59 has a workaround: use the keyboard shortcut.`
 is prose; `issue:59` belongs in evidence. Existing single-line and 500/120-character
-limits still apply. The runtime validates returned output unchanged; it does not
-repair, normalize or retry a proposal that breaks these rules.
+limits still apply. The runtime validates returned output unchanged and never
+repairs or normalizes evidence. Evidence generation is schema-constrained to the
+actual bounded request context, while deterministic required-citation, uniqueness
+and scope checks remain independent. At most one fresh regeneration per issue is
+permitted only when existing call ceilings can still fund the next stage and all
+remaining targets' base work. No policy budget is raised and no ambiguous paid
+provider call is retried.
 
 Optionally preserve rejected application evidence locally:
 
@@ -132,22 +163,25 @@ python -m scripts.issue_queue infer --snapshot private/snapshot.json --output pr
 The diagnostic destination must be new, distinct from the snapshot, validated
 output and Actions command files, with no symlink ancestors or special-device
 aliases. It is checked before inference and created exclusively with mode0600;
-existing evidence is never overwritten. Capture is optional, makes no additional
-model calls and does not retry or repair a rejected proposal. Capture failure
-preserves the primary validation error, known/unknown usage and failure exit.
+existing evidence is never overwritten. Capture itself is optional and makes no
+model calls; bounded regeneration is a separate inference decision. Capture failure
+cannot erase authoritative validation outcomes or known/unknown usage.
 
 The file is explicitly untrusted application data, never a validated bundle.
 Stage-specific typed projection retains only known application fields with their
 expected shapes; unknown keys and wrong-type subtrees are omitted. Fixed omission
 metadata describes unsupported/excessive evidence. Bounds are depth 8, 2,048 nodes,
-100 array items, 4,096 characters per string and 65,536 bytes for the complete JSON envelope.
+100 array items, 4,096 characters per string and 65,536 bytes per projected envelope.
+Partial batches wrap bounded final-failure envelopes in a version-2 diagnostic
+container, capped at the CLI's 2,000,000-byte file limit.
 Provider responses, thinking, HTTP headers and credential metadata are excluded.
 Untrusted application strings may repeat issue content; they appear only in the
 artifact, never stdout/stderr/step summary.
 
 The reusable workflow uploads a distinct `issue-queue-rejected-proposal-…`
-artifact only after failed inference and fresh evidence creation, with one-day
-retention. It is never consumed by preview/apply or exposed as the validated
+artifact whenever this invocation creates fresh rejected evidence, including
+partial-success batches. All run artifacts are retained for 14 days. Rejected
+evidence is never consumed by preview/apply or exposed as the validated
 proposal artifact. Repository readers can access run artifacts, including public
 repository readers; the diagnostic artifact shares the existing snapshot
 readership boundary. Handle retained copies according to that content's audience.
@@ -155,21 +189,31 @@ readership boundary. Handle retained copies according to that content's audience
 ## Administrative prose
 
 All classifier, organizer and duplicate rationales, plus each group rationale and
-summary, must pass the historical writer prose guard without changing the string.
+summary, must pass the shared writer prose guard without changing the string.
 Model validation retains its stricter URL/reference checks and rejects anything
 the writer would reject or render differently. Literal diagnostic phrases matching
 `root.?cause`, `caused by` or `structural fix` remain forbidden even in denials or
 disclaimers; state observed symptoms directly. Square brackets, backslash, numeric
 scheme-shaped text and formatting rewritten by the writer also fail early with
-the existing `proposal_text_invalid` diagnostic. No response is repaired or retried.
+the existing `proposal_text_invalid` diagnostic. Literal intraword identifiers
+such as `for_review` are preserved; emphasis-style markup remains prohibited.
+No response is silently repaired; any allowed regeneration is a fresh, fully
+validated request under the unchanged call ceiling.
 
-Prompts prefer rationale lengths up to 300 characters and summaries up to 80;
+Prompts prefer rationale lengths up to 200 characters and summaries up to 80;
 unchanged hard maxima remain 500 and 120. Evidence IDs stay in evidence arrays.
-The shared pure guard/renderer preserves exact historical writer behavior, including
-old authenticated receipt compatibility; stricter model checks are not applied
-retroactively to receipts. A neutral counterpart must reach writer unchanged.
-Rejection retains existing bounded usage and artifact/privacy boundaries, makes no
-writer call and does not prove a cause for earlier discarded responses.
+Old authenticated receipts retain their ownership/recovery role; stricter model
+checks are not applied retroactively to receipt authority. A neutral counterpart
+must reach the writer unchanged. Rejected targets make no writer changes, even
+when valid siblings proceed. Diagnostics do not establish why a model erred.
+
+Visible issue comments name only actual type/label/priority changes and give the
+corresponding short rationale. They omit ticket summaries, unchanged-stage recaps
+and visible run/resumption boilerplate. New duplicate links keep their relationship
+reason. Hidden authenticated receipts retain full recovery and provenance data.
+New no-op or abstaining decisions create no comment; existing pending intents
+still reconcile through their normal receipt path. A successful no-op without a
+receipt may be reconsidered by a later bounded sweep.
 
 ## Classification meanings and reviewed manual batches
 
