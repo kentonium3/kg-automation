@@ -26,7 +26,7 @@ def test_main_agents_md_names_inventory_workspace(repo_root: Path) -> None:
     assert "main" in entries, "service-inventory.json has no workspace for agent main"
     workspace = str(entries["main"].workspace).rstrip("/")
     text = (repo_root / MAIN_AGENTS_MD).read_text(encoding="utf-8")
-    assert f"`{workspace}/`" in text or f"`{workspace}`" in text, (
+    assert f"Workspace `{workspace}/`" in text, (
         f"main/AGENTS.md does not name its configured workspace `{workspace}/` "
         "(service-inventory.json agents.main.workspace)"
     )

@@ -14,7 +14,11 @@ from scripts.openclaw.agents.env_assumptions import (
     CANONICAL_CHECKOUT,
     Finding,
     ViolationKind,
+    scan_agents_root,
     scan_text,
+)
+from scripts.openclaw.agents.validate_workspace import (
+    check_runtime_env_assumptions,
 )
 
 
@@ -343,6 +347,12 @@ def test_importer_placeholder_path_not_flagged():
         "ls /home/claude/.openclaw/workspace",
         'cd "~/.openclaw/workspace" && ls',
         "see `~/.openclaw/workspace`",
+        "Memory lives in ~/.openclaw/workspace.",
+        "**~/.openclaw/workspace**",
+        "<~/.openclaw/workspace>",
+        "[workspace](~/.openclaw/workspace)",
+        "[~/.openclaw/workspace]",
+        "(~/.openclaw/workspace, unused)",
     ],
 )
 def test_stale_default_workspace_flagged(text: str) -> None:
@@ -358,6 +368,7 @@ def test_stale_default_workspace_flagged(text: str) -> None:
         "~/.openclaw/agents/main/sessions",
         "~/.openclaw/workspaces-foo/x",
         "~/.openclaw/workspace-state.json",
+        "~/.openclaw/workspace.orphan-archived-2026-12-11",
         "Workspace `/data/services/openclaw/data/`",
     ],
 )
@@ -380,3 +391,19 @@ def test_stale_default_workspace_finding_line_and_remediation() -> None:
     findings = scan_text("intro\n\nWorkspace `~/.openclaw/workspace/`")
     assert [f.line for f in findings] == [3]
     assert "/data/services/openclaw/data" in findings[0].remediation
+
+
+@pytest.mark.parametrize("name", ["SOUL.md", "USER.md", "IDENTITY.md"])
+def test_non_agents_prompt_file_is_scanned(tmp_path, name: str) -> None:
+    """Guards: a deployed SOUL/USER/IDENTITY line escaping both scan consumers (#1204)."""
+    ws = tmp_path / "some-agent"
+    ws.mkdir()
+    (ws / "AGENTS.md").write_text("clean\n", encoding="utf-8")
+    (ws / name).write_text("Workspace `~/.openclaw/workspace/`\n", encoding="utf-8")
+    findings = scan_agents_root(tmp_path)
+    assert [(f.path, f.kind) for f in findings] == [
+        (str(ws / name), ViolationKind.STALE_DEFAULT_WORKSPACE)
+    ]
+    result = check_runtime_env_assumptions(ws)
+    assert not result.ok
+    assert f"{name}:1 stale_default_workspace" in result.detail
