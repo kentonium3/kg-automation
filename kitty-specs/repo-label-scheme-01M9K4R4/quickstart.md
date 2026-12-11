@@ -27,7 +27,7 @@ Make sure the office2 doc-auditor cannot run with a lock label that does not exi
 ```
 ssh office2-claude 'systemctl --user is-enabled felix-doc-auditor.timer; systemctl --user is-active felix-doc-auditor.timer felix-doc-auditor.service'
 ```
-Only if the timer is enabled and active at rollout time: stop it (`systemctl --user stop felix-doc-auditor.timer`), wait until the service is not `active`, and restart it after the rename below. Never start a timer that was disabled before the rollout.
+The service must be inactive before the merge, whatever the timer's state (a disabled timer does not stop a tick already running; Codex recheck 2026-12-11). If the timer is active, stop it (`systemctl --user stop felix-doc-auditor.timer`) and restart it after the rename below. Then wait until `felix-doc-auditor.service` is not `active`. Never start a timer that was disabled before the rollout.
 
 **Merge the PR.** Then immediately, from main:
 ```
