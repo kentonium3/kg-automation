@@ -13,7 +13,7 @@
       "wp": null
     },
     "#1201": {
-      "evidence_ref": "mission issue; WP01 delivers taxonomy + migration helper, WP02 the consumers; closed after live rollout",
+      "evidence_ref": "Code delivered (WP01, WP02, post-merge fixes); the live relabel is the post-merge operator rollout (quickstart.md \u00a7 Rollout commands). #1201 stays open until the rollout passes.",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": "WP01"
     },
     "#7747": {
