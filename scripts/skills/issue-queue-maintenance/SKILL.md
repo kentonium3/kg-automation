@@ -79,8 +79,8 @@ by removing triage or inventing a replacement label. Honor configured holds.
 ## Priority and duplicate pass
 
 Use the project's rubric and exact existing priority labels. Set missing priority
-when the evidence supports it. Preserve existing priorities by default, including
-compound labels such as `P2-debt`; only change them when the user explicitly asks
+when the evidence supports it. Preserve existing priorities by default, whatever
+naming the repository uses; only change them when the user explicitly asks
 for reprioritization of that issue or batch. Conflicting priorities or unclear
 definitions require a recommendation, not an arbitrary choice. Do not infer
 urgency from emotional language, issue age, or the mere existence of a bug.

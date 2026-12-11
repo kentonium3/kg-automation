@@ -678,6 +678,12 @@ def _run_gh_issue_create(
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
+# Label scheme (#1201; docs/runbooks/label-taxonomy.md): debt issues get a
+# plain priority label plus the native issue type. Kind is never a label.
+DEBT_PRIORITY_LABEL = "P2"
+DEBT_ISSUE_TYPE = "Debt"
+
+
 _ISSUE_NUMBER_RE = re.compile(r"/issues/(\d+)")
 
 
@@ -793,7 +799,7 @@ _NO_PROPOSALS_COMMENT = (
     "**Driver: no automatable edits found.**\n\n"
     "The post-#343 doc-audit driver scanned this commit's diff and found "
     "no deterministically-classifiable edits (frontmatter date bumps, "
-    "service version bumps, file path renames, etc.). The `status:in-progress` "
+    "service version bumps, file path renames, etc.). The `status/in-progress` "
     "lock has been released.\n\n"
     "This audit's checklist items in the issue body still require "
     "**manual operator review**. Close this issue once the checklist is "
@@ -817,7 +823,7 @@ _NO_PROPOSALS_COMMENT = (
 #                                   audit auto-closes with a summary
 # DriftInterpretationError (retry exhausted) and the disabled-config /
 # weekly-audit case fall through to the existing fallback path (release
-# the status:in-progress lock + post the generic "no automatable edits"
+# the status/in-progress lock + post the generic "no automatable edits"
 # comment) so today's behavior is preserved.
 
 
@@ -1238,12 +1244,18 @@ def _file_audit_derived_debt_issue(
     areas: list[str],
     gh_bin: str,
 ) -> tuple[bool, Optional[int], str]:
-    """File a docs-debt issue for a judgment-routed audit_derived edit."""
+    """File a docs-debt issue for a judgment-routed audit_derived edit.
+
+    Label scheme (#1201): plain ``P2`` plus the audit's ``area/*`` labels;
+    the kind is the native issue type Debt, set by a REST PATCH right after
+    creation (office2's ``gh`` 2.45 has no ``gh issue create --type``).
+    The old ``docs-debt`` label never existed, so every create failed.
+    """
     title = (
         f"Docs: audit-derived judgment for {proposed_edit.doc_path} "
         f"(audit #{audit_issue})"
     )
-    labels = ["docs-debt"]
+    labels = [DEBT_PRIORITY_LABEL]
     labels.extend(a for a in areas if a.startswith("area/"))
     body = (
         "## Audit-derived edit needs judgment\n\n"
@@ -1267,7 +1279,45 @@ def _file_audit_derived_debt_issue(
     result = _run_gh_issue_create(gh_bin, title, labels, body)
     if result.returncode != 0:
         return False, None, f"gh issue create failed: {(result.stderr or '').strip()}"
-    return True, _parse_issue_number(result.stdout or ""), "filed"
+    number = _parse_issue_number(result.stdout or "")
+    if number is not None:
+        _set_issue_type(gh_bin, number, DEBT_ISSUE_TYPE)
+    return True, number, "filed"
+
+
+def _set_issue_type(gh_bin: str, issue_number: int, issue_type: str) -> bool:
+    """Set the native issue type on a just-filed issue (best-effort).
+
+    A failure is logged and tolerated: the issue exists with its labels,
+    and the issue-queue automation classifies untyped issues.
+    """
+    proc = subprocess.run(
+        [
+            gh_bin, "api", "-X", "PATCH",
+            f"repos/kentonium3/kg-automation/issues/{issue_number}",
+            "-f", f"type={issue_type}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        logger.warning(
+            "could not set type %s on issue #%d: %s",
+            issue_type, issue_number, (proc.stderr or "").strip(),
+        )
+        return False
+    return True
+
+
+def _filing_outcome(ok: bool, success_outcome: str, doc_path: str, message: str) -> str:
+    """Ledger outcome for a filing attempt; a failure is recorded, not hidden."""
+    if ok:
+        return success_outcome
+    logger.warning(
+        "audit_interpretation: issue filing failed for %s: %s", doc_path, message
+    )
+    return "filing_failed"
 
 
 def _build_consolidated_judgment_comment(
@@ -1329,8 +1379,8 @@ def _build_audit_auto_close_comment(clean_docs: list[str]) -> str:
 
 
 def _release_in_progress_lock(gh_bin: str, audit_issue: int) -> None:
-    """Best-effort release of the ``status:in-progress`` label."""
-    proc = _run_gh_issue_remove_label(gh_bin, audit_issue, "status:in-progress")
+    """Best-effort release of the ``status/in-progress`` label."""
+    proc = _run_gh_issue_remove_label(gh_bin, audit_issue, "status/in-progress")
     if proc.returncode != 0:
         print(
             f"WARN: audit_interpretation label removal failed for "
@@ -1569,7 +1619,7 @@ def _run_audit_interpretation_flow(
                 type(exc).__name__,
                 verdict.doc_path,
             )
-            _file_audit_derived_debt_issue(
+            ok, _num, filing_message = _file_audit_derived_debt_issue(
                 proposed_edit=proposed_edit,
                 audit_issue=audit_issue,
                 commit_sha=commit_sha,
@@ -1583,7 +1633,9 @@ def _run_audit_interpretation_flow(
                 commit_sha=commit_sha,
                 verdict="PROPOSED_EDIT",
                 confidence=float(verdict.confidence),
-                outcome="issue_filed",
+                outcome=_filing_outcome(
+                    ok, "issue_filed", verdict.doc_path, filing_message
+                ),
                 ledger_path=ledger_path,
             )
             continue
@@ -1617,7 +1669,7 @@ def _run_audit_interpretation_flow(
                     verdict.doc_path,
                     message,
                 )
-                _file_audit_derived_debt_issue(
+                ok, _num, filing_message = _file_audit_derived_debt_issue(
                     proposed_edit=proposed_edit,
                     audit_issue=audit_issue,
                     commit_sha=commit_sha,
@@ -1634,7 +1686,9 @@ def _run_audit_interpretation_flow(
                     commit_sha=commit_sha,
                     verdict="PROPOSED_EDIT",
                     confidence=float(verdict.confidence),
-                    outcome="issue_filed",
+                    outcome=_filing_outcome(
+                        ok, "issue_filed", verdict.doc_path, filing_message
+                    ),
                     ledger_path=ledger_path,
                 )
         elif tier_value == "tier_b":
@@ -1651,19 +1705,12 @@ def _run_audit_interpretation_flow(
                 commit_sha=commit_sha,
                 verdict="PROPOSED_EDIT",
                 confidence=float(verdict.confidence),
-                outcome="pr_filed",
+                outcome=_filing_outcome(ok, "pr_filed", verdict.doc_path, message),
                 ledger_path=ledger_path,
             )
-            if not ok:
-                logger.warning(
-                    "audit_interpretation: Tier B pending-approval "
-                    "file failed for %s: %s",
-                    verdict.doc_path,
-                    message,
-                )
         else:
             # judgment (or anything unexpected) → debt issue
-            _file_audit_derived_debt_issue(
+            ok, _num, filing_message = _file_audit_derived_debt_issue(
                 proposed_edit=proposed_edit,
                 audit_issue=audit_issue,
                 commit_sha=commit_sha,
@@ -1677,7 +1724,9 @@ def _run_audit_interpretation_flow(
                 commit_sha=commit_sha,
                 verdict="PROPOSED_EDIT",
                 confidence=float(verdict.confidence),
-                outcome="issue_filed",
+                outcome=_filing_outcome(
+                    ok, "issue_filed", verdict.doc_path, filing_message
+                ),
                 ledger_path=ledger_path,
             )
 
@@ -1802,7 +1851,7 @@ def route_audit_decision(
         #   - declines to run (gate off, no commit_sha, no config), or
         #   - exhausts retries / hits an internal error,
         # fall through to the today-merged fallback (preserved verbatim
-        # from commit bf17c3cf): release the status:in-progress lock +
+        # from commit bf17c3cf): release the status/in-progress lock +
         # post the generic "no automatable edits" comment.
         handled = False
         if commit_sha:

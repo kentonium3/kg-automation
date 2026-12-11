@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,28 +16,22 @@ from tests.issue_queue.test_inference import policy
 
 @pytest.fixture
 def legacy_priority_policy() -> dict[str, Any]:
+    """A sixteen-entry priority catalog: the size of kg-automation's catalog
+    before the #1201 label scheme, kept as the capacity case. Names are
+    synthetic so the retired-label guard stays clean."""
     original = policy()
-    priorities = {
-        "P0-bug": "Critical / blocking active work",
-        "P1-bug": "Confirmed bug, fix in current cycle",
-        "P1-feature": "Approved, next cycle",
-        "P2-bug": "Known bug, backlog",
-        "P1-rfc": "RFC under active review",
-        "P2-feature": "Approved, future backlog",
-        "P3-candidate": "Proposed, not yet approved",
-        "P1-infra": "Infra work, current cycle",
-        "P2-infra": "Infra work, backlog",
-        "P2-rfc": "RFC parked for future consideration",
-        "P1-debt": "Tech debt, current cycle",
-        "P2-debt": "Tech debt, backlog",
-        "P0-infra": "Critical infra, blocking active work",
-        "P3-bug": "Low-priority bug, future backlog",
-        "P3-debt": "Tech debt, deferred indefinitely",
-        "P3 - feature": "Approved, future backlog, low priority",
-    }
+    priorities = {f"priority-tier-{i}": f"Priority tier {i}" for i in range(16)}
     original["labels"].update(priorities)
     original["priority_labels"] = priorities
     return original
+
+
+def test_repository_policy_validates() -> None:
+    root = Path(__file__).resolve().parents[2]
+    config = json.loads((root / rules.POLICY_PATH).read_text(encoding="utf-8"))
+    normalized = rules.validate_policy(config)
+    assert list(normalized["priority_labels"]) == ["P0", "P1", "P2", "P3"]
+    assert "Task" in normalized["types"]
 
 
 @pytest.mark.parametrize("additional", [0, 4], ids=["existing-sixteen", "twenty"])
@@ -67,7 +63,7 @@ def test_invalid_priority_catalog_still_refused(
         original["priority_labels"].update(extras)
         assert len(original["priority_labels"]) == 21
     else:
-        original["priority_labels"]["P0-bug"] = ""
+        original["priority_labels"]["priority-tier-0"] = ""
 
     with pytest.raises(rules.PolicyError):
         rules.validate_policy(original)

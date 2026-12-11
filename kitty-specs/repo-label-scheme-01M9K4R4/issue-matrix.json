@@ -1,0 +1,65 @@
+{
+  "rows": {
+    "#1073": {
+      "evidence_ref": "spec.md:28 cites #1073 only as an example of raising an issue to P2; the mission owes it no work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#1201": {
+      "evidence_ref": "Code delivered (WP01, WP02, post-merge fixes); the live relabel is the post-merge operator rollout (quickstart.md \u00a7 Rollout commands). #1201 stays open until the rollout passes.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "deferred-with-followup",
+      "wp": "WP01"
+    },
+    "#7747": {
+      "evidence_ref": "tasks.md cites spec-kitty/spec-kitty#7747 (upstream, not a kg-automation issue) as the reason for the two-WP topology; owes this mission no work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7759": {
+      "evidence_ref": "tasks.md cites spec-kitty/spec-kitty#7759 (upstream, not a kg-automation issue) as the reason for the two-WP topology; owes this mission no work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7916": {
+      "evidence_ref": "tasks.md cites spec-kitty/spec-kitty#7916 (upstream, not a kg-automation issue) as the reason for the two-WP topology; owes this mission no work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

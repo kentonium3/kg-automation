@@ -24,7 +24,7 @@ deployment, or Spec Kitty work.
 
 ## Spec Kitty Workflow
 
-- Before starting a mission, verify the issue has `spec: ready` and read the
+- Before starting a mission, verify the issue has `spec/ready` and read the
   full issue body.
 - Drive the workflow in this order unless the current Spec Kitty command file
   says otherwise: specify -> plan -> tasks -> implement/review -> merge.

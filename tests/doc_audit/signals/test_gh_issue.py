@@ -239,7 +239,7 @@ def test_pending_pending_approval_without_decision(
 
 
 # ---------------------------------------------------------------------------
-# 6. Skip Doc audit: with status:in-progress
+# 6. Skip Doc audit: with status/in-progress
 # ---------------------------------------------------------------------------
 
 
@@ -248,7 +248,7 @@ def test_pending_skips_in_progress(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """``Doc audit:`` issues with ``status:in-progress`` are skipped."""
+    """``Doc audit:`` issues with ``status/in-progress`` are skipped."""
     in_progress_fixture = tmp_path / "in_progress.json"
     in_progress_fixture.write_text(
         json.dumps(
@@ -259,7 +259,7 @@ def test_pending_skips_in_progress(
                     "body": "...",
                     "labels": [
                         {"name": "doc-audit"},
-                        {"name": "status:in-progress"},
+                        {"name": "status/in-progress"},
                     ],
                     "createdAt": "2026-05-20T15:00:00Z",
                 },

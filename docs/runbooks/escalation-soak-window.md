@@ -33,7 +33,7 @@ Run the [useful queries](<#useful-queries>) once per day during soak. Record val
 - **Ticks completed exit `0`**: __N__
 - **Tick success rate**: __%__ (target: ≥95%)
 - **New JSONL records appended** (last 24h, across all `project-*-escalation-history.jsonl`): __N__
-- **Open hard-fail bugs** (`gh issue list --label P2-bug --search "Escalation hard-fail" --state open`): __N__ (zero is ideal; non-zero requires triage but does NOT block soak)
+- **Open hard-fail bugs** (`gh issue list --label P2 --search "type:Bug Escalation hard-fail" --state open`): __N__ (zero is ideal; non-zero requires triage but does NOT block soak)
 - **Spurious re-alert reports from Kent**: __0__ (any other value = STOP and rollback per [escalation-ops.md § Rollback](<./escalation-ops.md>))
 - **Reconcile drift detected** (synthetic `done` / `rescheduled` emitted): __N__
 - **Notes**: __free-form — anomalies, observations, follow-ons to file__
@@ -105,7 +105,7 @@ ssh office2-claude 'wc -l /data/services/openclaw/state/escalation/project-*-esc
 
 ```bash
 # Open hard-fail bugs (count + titles)
-gh issue list --repo kentonium3/kg-automation --label P2-bug --search "Escalation hard-fail" --state open --json number,title,createdAt
+gh issue list --repo kentonium3/kg-automation --label P2 --search "type:Bug Escalation hard-fail" --state open --json number,title,createdAt
 ```
 
 ```bash

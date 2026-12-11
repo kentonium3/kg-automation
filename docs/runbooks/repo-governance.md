@@ -4,7 +4,7 @@ doc_type: runbook
 status: approved
 owners: [kent@intentional.biz]
 last_validated: 2026-04-07
-last_updated: '2026-06-05'
+last_updated: '2026-12-11'
 revision: v2.1
 audience: agents_and_humans
 ---
@@ -49,26 +49,24 @@ milestones, and a project board.
 
 ### Label taxonomy
 
-Issues receive exactly one P-label (priority + type) and one or more
-area/ labels (domain).
+Issues receive exactly one priority label, one or more area/ labels
+(domain), and a native issue type (Bug, Feature, Task, Documentation,
+Research, RFC, Debt) that carries the kind. Optional `status/*` and `spec/*`
+labels record disposition and spec-kitty readiness. The full scheme, with
+the retired-label mapping, is the
+[GitHub Label Taxonomy](label-taxonomy.md) reference
+(authoritative data: `docs/design/architecture/data/label-taxonomy.json`).
 
-**P-labels (triage gate)**
+**Priority labels (triage gate)**
 
 | Label | Meaning |
 |-------|---------|
-| P0-bug | Critical / blocking active work |
-| P1-bug | Confirmed bug, fix in current cycle |
-| P2-bug | Known bug, backlog |
-| P0-infra | Critical infra, blocking active work |
-| P1-infra | Infra work, current cycle |
-| P2-infra | Infra work, backlog |
-| P1-feature | Approved, next cycle |
-| P2-feature | Approved, future backlog |
-| P3-candidate | Proposed, not yet approved |
-| P1-rfc | RFC under active review |
-| P2-rfc | RFC parked for future consideration |
-| P1-debt | Tech debt, current cycle |
-| P2-debt | Tech debt, backlog |
+| P0 | Critical, blocking active work. Fix now. |
+| P1 | Planned for the current cycle. |
+| P2 | Backlog, after the current cycle. |
+| P3 | Low priority, someday. |
+
+New issues carry `status/needs-triage` until a priority is assigned.
 
 **Area labels (domain)**
 

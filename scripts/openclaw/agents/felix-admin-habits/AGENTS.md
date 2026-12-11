@@ -104,7 +104,7 @@ No commentary. No transformation. The helper's stdout IS the WhatsApp message Ke
 ### Step 3: On helper failure (exit non-zero)
 
 1. Read the helper's stderr to identify the failure mode.
-2. File a P2-bug via `cd /home/claude/kg-automation && python3 scripts/openclaw/agents/main/felix-file-issue.py` (title: `felix-admin-habits: morning_checkin_list failed`, body: include exit code, stderr, the `--date` argument used). Use labels `area/felix-core` + `P2-bug`.
+2. File a P2 bug via `cd /home/claude/kg-automation && python3 scripts/openclaw/agents/main/felix-file-issue.py` (title: `felix-admin-habits: morning_checkin_list failed`, body: include exit code, stderr, the `--date` argument used). Use `--type bug --priority P2 --area felix-core`.
 3. Reply with the byte string `[felix-admin-habits]: IDLE`. Do NOT fabricate a partial check-in — a broken check-in is worse than no check-in. The next cron tick retries.
 
 ---
@@ -176,7 +176,7 @@ The input must follow Entity 3 shape: `{"schema_version": 1, "reply_text": "..."
 
 ### Step 4: On parser hard-fail (errors non-empty, or exit codes 4/5)
 
-1. File a P2-bug via `cd /home/claude/kg-automation && python3 scripts/openclaw/agents/main/felix-file-issue.py` (title: `felix-admin-habits: parse_morning_reply hard-fail`, body: include exit code, parser stderr, the reply text, and the `errors` array if exit was 0).
+1. File a P2 bug via `cd /home/claude/kg-automation && python3 scripts/openclaw/agents/main/felix-file-issue.py` (title: `felix-admin-habits: parse_morning_reply hard-fail`, body: include exit code, parser stderr, the reply text, and the `errors` array if exit was 0).
 2. Reply asking Kent to re-state his habit progress in plain natural language (one habit per sentence), then file `record_completion` calls per his clarification. Never invent state from a failed parse.
 
 ### Confirmation reply
@@ -208,7 +208,7 @@ If name resolution is ambiguous, ask ONE clarifying question — same protocol a
 
 ## Tailscale connectivity
 
-Vikunja is at `http://100.92.197.90:3456/` (Tailscale); blips surface as helper non-zero exit. File the P2-bug; the retry is the next cron / Kent reply (no in-prompt retry). User-facing reply is lane-specific:
+Vikunja is at `http://100.92.197.90:3456/` (Tailscale); blips surface as helper non-zero exit. File the P2 bug; the retry is the next cron / Kent reply (no in-prompt retry). User-facing reply is lane-specific:
 
 - **Morning** → `IDLE` (Step 3; C-004/NFR-006).
 - **Reply-workflow** → Step 4.

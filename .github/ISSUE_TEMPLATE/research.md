@@ -2,7 +2,8 @@
 name: Research
 about: Investigation or evaluation that must be completed before a feature can be specced
 title: "Research: "
-labels: P3-candidate
+labels: status/needs-triage
+type: Research
 assignees: ''
 ---
 

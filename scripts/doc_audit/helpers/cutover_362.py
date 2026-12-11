@@ -33,7 +33,7 @@ Importable surface (per ``contracts/api.md`` § cutover_362.run):
 Side effects in non-dry-run mode:
 
     1. Posts a closing comment + closes each open
-       ``label:P3-candidate "[doc-audit]"`` issue on
+       ``label:status/needs-triage "[doc-audit]"`` issue on
        ``kentonium3/kg-automation``.
     2. Invokes ``handle_drift_events.py --reset-cursor`` to set the
        drift-events cursor back to ``0`` (so the new pipeline
@@ -88,7 +88,7 @@ MISSION_ID: str = "01KS8J321F8KE7369R3DA02329"
 REPO: str = "kentonium3/kg-automation"
 """GitHub repository slug used by ``gh issue list/comment/close``."""
 
-GH_QUERY: str = 'is:issue is:open label:P3-candidate "[doc-audit]" in:title'
+GH_QUERY: str = 'is:issue is:open label:status/needs-triage "[doc-audit]" in:title'
 """Search query matching the pre-#362 P3 candidate ``[doc-audit]`` issues."""
 
 COMMENT_BODY: str = (

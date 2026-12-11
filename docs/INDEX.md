@@ -172,6 +172,7 @@ All three runbooks are also listed under *Agent-executable* below.
 - [Vault Path Registry Migration](<./runbooks/vault-path-registry-migration.md>) — reusable playbook for migrating vault folder names through the registry (how-to guide; first executed by mission 026 / #152)
 - [Repository Governance](<./runbooks/repo-governance.md>) — git workflow, labels, milestones, issue management
 - [GitHub Issues Workflow](<./runbooks/github-issues-workflow.md>) — issue lifecycle, templates, triage, project board
+- [GitHub Label Taxonomy](<./runbooks/label-taxonomy.md>) — *reference* — label axes (priority `P0`–`P3`, `status/*`, `spec/*`, `area/*`, closure, tracking), kind as native issue type, the spec lifecycle and the retired-label mapping (#1201); authoritative data in `design/architecture/data/label-taxonomy.json`
 - [Observation Intelligence Ops](<./runbooks/observation-ops.md>)
 - [Obsidian Setup Guide](<./runbooks/obsidian-setup.md>)
 - [Obsidian Vault](<./runbooks/obsidian.md>)

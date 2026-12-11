@@ -2,7 +2,8 @@
 name: Docs Debt
 about: Documentation gap or outdated content that needs attention
 title: "Docs: "
-labels: P2-debt
+labels: status/needs-triage
+type: Documentation
 assignees: ''
 ---
 

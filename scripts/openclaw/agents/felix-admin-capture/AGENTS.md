@@ -107,7 +107,7 @@ Write `{"blocks": [ … ]}` to a tempfile: one entry per routable block, in `blo
 - `someday` → `{"title","body"}` (title = first sentence ≤100 chars; body = full block). Finalize lands it, like `vikunja_task`, in Vikunja **Inbox** as `q:schedule` with no due date; there is no "Someday" project.
 - `journal` → `{"content","datetime"}` (datetime = note `created` or mtime, ISO-8601)
 - `vikunja_task` → `{"title","body"}` (finalize creates the task in-process)
-- `github_issue` → `{"type","title","problem_statement",…}` in-line, **or** omit `payload` and set `"issue_number":<int>` when already filed. Labels: **priority + type**, pick one of `P1-feature`, `P2-feature`, `P3-candidate`, `P1-infra`, `P2-infra`, `P1-bug`, `P2-bug`, `P1-rfc`, `P2-debt`; **area**, at most one of `area/infrastructure`, `area/security`, `area/felix-core`, `area/ea`, `area/task-intel`, `area/content`, `area/docs`, `area/biz-ops`; **always** `spec: brief`.
+- `github_issue` → `{"type","title","problem_statement",…}` in-line, **or** omit `payload` and set `"issue_number":<int>` when already filed. Fields: **`type`** one of `bug`, `feature`, `infra`, `research` (sets the issue type; kind is never a label); **`priority`** `P1` or `P2` (P0/P3/triage are Kent's); **`area`** at most one of `infrastructure`, `security`, `felix-core`, `ea`, `task-intel`, `content`, `docs`, `biz-ops` (applied as `area/<name>`); the filer always adds `spec/brief`.
 
 Rules:
 - **Block-key stability (LOAD-BEARING).** `content` is the verbatim classify_content text, byte-for-byte: never paraphrase, re-order or regenerate it. Finalize keys idempotency on it; changed text re-creates already-created someday / vikunja / github artifacts on a later tick.

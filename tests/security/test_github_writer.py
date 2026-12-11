@@ -305,3 +305,47 @@ def test_create_issue_command_line_shape():
     assert "area/security" in cmd
     assert "--assignee" in cmd
     assert "kentonium3" in cmd
+
+
+def test_create_issue_with_type_posts_labels_and_type_in_one_call():
+    """#1201: office2's gh 2.45 has no --type, so a typed issue is created by
+    `gh api` POST carrying labels, assignees and type together."""
+    captured: dict = {}
+
+    def fake_run(cmd, *args, **kwargs):
+        captured["cmd"] = cmd
+        captured["input"] = kwargs.get("input")
+        return _fake_completed('{"number": 321, "html_url": "https://x/issues/321"}')
+
+    with patch(
+        "credential_health_check.github_writer.subprocess.run",
+        side_effect=fake_run,
+    ):
+        number = create_issue(
+            "T", "B", labels=("P1", "area/infrastructure"), issue_type="Bug"
+        )
+    assert number == 321
+    assert captured["cmd"] == [
+        "gh", "api", "-X", "POST", "repos/kentonium3/kg-automation/issues", "--input", "-",
+    ]
+    payload = json.loads(captured["input"])
+    assert payload == {
+        "title": "T",
+        "body": "B",
+        "labels": ["P1", "area/infrastructure"],
+        "assignees": ["kentonium3"],
+        "type": "Bug",
+    }
+
+
+def test_create_issue_with_type_raises_on_failure():
+    with patch(
+        "credential_health_check.github_writer.subprocess.run",
+        return_value=_fake_completed("", returncode=1, stderr="HTTP 422"),
+    ), pytest.raises(GitHubWriteError):
+        create_issue("T", "B", issue_type="Bug")
+    with patch(
+        "credential_health_check.github_writer.subprocess.run",
+        return_value=_fake_completed("{}"),
+    ), pytest.raises(GitHubWriteError):
+        create_issue("T", "B", issue_type="Bug")

@@ -12,7 +12,7 @@ That primitive invokes ``openclaw cron edit --name <name> --schedule <expr>``,
 but OpenClaw 2026.6.5 wants ``openclaw cron edit <uuid> --cron <expr>`` —
 positional UUID, ``--cron`` not ``--schedule``. The library's cron primitives
 (disable/enable/edit) all share the same wrong-flag-shape defect. Tracked as
-a follow-up internal P3-bug; bypassed here with a direct subprocess to keep
+a follow-up internal P3 bug; bypassed here with a direct subprocess to keep
 the WP05 deploy moving.
 
 CLI contract (per docs/runbooks/deploy/discipline.md):

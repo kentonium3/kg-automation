@@ -2,7 +2,8 @@
 name: Feature
 about: New capability or enhancement to Felix
 title: "Feature: "
-labels: P3-candidate, spec: brief
+labels: status/needs-triage, spec/brief
+type: Feature
 assignees: ''
 ---
 
@@ -10,11 +11,11 @@ assignees: ''
 INSTRUCTIONS FOR AUTHOR
 
 SPEC LIFECYCLE (3 labels, auto-managed):
-  1. "spec: brief" (default) — capture the idea. Fill in what you know.
+  1. "spec/brief" (default) — capture the idea. Fill in what you know.
      Incomplete sections are fine. This is for prioritization and discussion.
-  2. "spec: pending" — auto-added when promoted to P1/P2. Signals the
+  2. "spec/pending" — auto-added when promoted to P1/P2. Signals the
      issue body needs to be formalized against this template.
-  3. "spec: ready" — manually applied when the body is complete. Clears
+  3. "spec/ready" — manually applied when the body is complete. Clears
      the issue for /spec-kitty.specify. Cannot enter workflow without it.
 
 WRITING GUIDELINES:
@@ -237,13 +238,13 @@ No commands, no file paths inside third-party tools, no code snippets.
 ## Spec-ready criteria
 
 <!--
-Self-check before applying `spec: ready`. Until all items below are true,
-leave at `spec: brief`. Phone-filed and capture-first issues are not
+Self-check before applying `spec/ready`. Until all items below are true,
+leave at `spec/brief`. Phone-filed and capture-first issues are not
 expected to meet this bar at file time — spec-readiness work happens at
 the laptop when the issue is prioritized for /spec-kitty.specify.
 -->
 
-This issue qualifies for the `spec: ready` label when:
+This issue qualifies for the `spec/ready` label when:
 
 - [ ] **Executive Summary** states what the feature delivers and what it fixes in 2–3 sentences
 - [ ] **Problem Statement** captures current vs target state concretely (not just "we should do X")

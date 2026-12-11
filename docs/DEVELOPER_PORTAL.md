@@ -49,7 +49,7 @@ few hops as possible.
 1. [Felix System Overview](<./design/README.md>) — **start here if you're new.**
    What Felix is, what it does for Kent, how the pieces fit. Day-1 orientation.
 2. [CLAUDE.md](../CLAUDE.md) § "Feature Development Workflow" — issue-first
-   habit, the `spec: ready` gate, and the spec-kitty arc
+   habit, the `spec/ready` gate, and the spec-kitty arc
 3. [Felix Constitution](<./constitution/FELIX-CONSTITUTION.md>) — governance,
    autonomy levels, design principles
 4. [Felix Capability Roadmap](<./design/felix-capability-roadmap.md>) — current
@@ -57,7 +57,8 @@ few hops as possible.
 5. [Architecture README](<./design/architecture/README.md>) — current-state
    system reference (detailed; use after the overview above)
 5. [GitHub Issues Workflow](<./runbooks/github-issues-workflow.md>) — labels,
-   milestones, project board, and the spec lifecycle
+   milestones, project board, and the spec lifecycle; label meanings are in the
+   [GitHub Label Taxonomy](<./runbooks/label-taxonomy.md>) reference
 6. [Coherence Practice](<./design/coherence/README.md>) — at the spec and plan
    point-cuts, check the work against the settled invariants (`doctrine.md`) and
    decision corpus (`decisions.jsonl`) so a fix doesn't contradict a settled
@@ -188,6 +189,7 @@ local validation and CI.
 - [felix-doc-auditor driver operations](<./runbooks/doc-auditor-driver-ops.md>)
 - [Felix-Vikunja sync driver operations](<./runbooks/sync-driver-ops.md>)
 - [GitHub Issues Workflow](<./runbooks/github-issues-workflow.md>)
+- [GitHub Label Taxonomy (reference)](<./runbooks/label-taxonomy.md>)
 - [Google Workspace Operations](<./runbooks/google-workspace-ops.md>)
 - [Habit Check-in Operations](<./runbooks/habits-ops.md>)
 - [Incident Postmortem Template](<./runbooks/governance/incident-postmortem-template.md>)

@@ -201,6 +201,16 @@ def _compute_next_tick() -> str:
 
 
 # ---------------------------------------------------------------------------
+# Label scheme (#1201; docs/runbooks/label-taxonomy.md)
+# ---------------------------------------------------------------------------
+
+# Debt issues filed by the driver: plain priority label plus the native
+# issue type. Kind is never a label.
+DEBT_PRIORITY_LABEL = "P2"
+DEBT_ISSUE_TYPE = "Debt"
+
+
+# ---------------------------------------------------------------------------
 # Rate-limit detection
 # ---------------------------------------------------------------------------
 
@@ -335,7 +345,7 @@ def _build_pa_cross_reference_index(
     Both states (awaiting-decision AND decided) represent an
     EXPECTED wait state for the stuck-lock detector in
     :func:`_recover_stuck_locks`: the audit is correctly holding
-    the ``status:in-progress`` label while operator action is
+    the ``status/in-progress`` label while operator action is
     pending. Treating awaiting-decision pending-approvals as
     "no matching PA" would cause an audit awaiting human decision
     to be flagged as a stale lock, the lock cleared, and the audit
@@ -493,7 +503,7 @@ def _process_drift_events(
 def _fetch_in_progress_audits(
     config: Config,
 ) -> list[dict[str, Any]]:
-    """Query open audit issues that carry the ``status:in-progress`` label.
+    """Query open audit issues that carry the ``status/in-progress`` label.
 
     Returns the raw ``gh issue list`` JSON entries so callers can
     introspect labels and timeline. Errors propagate.
@@ -507,7 +517,7 @@ def _fetch_in_progress_audits(
         "--label",
         "doc-audit",
         "--label",
-        "status:in-progress",
+        "status/in-progress",
         "--state",
         "open",
         "--json",
@@ -577,7 +587,7 @@ def _recover_stuck_locks(
         if number <= 0:
             continue
         # Defense-in-depth: confirm the issue actually carries the
-        # status:in-progress label. Some gh mock surfaces in tests
+        # status/in-progress label. Some gh mock surfaces in tests
         # return the same payload for any label query — we must not
         # mistake a fresh audit (which happens to also be enumerable
         # under the doc-audit label) for a stuck lock.
@@ -586,7 +596,7 @@ def _recover_stuck_locks(
             (lbl.get("name") if isinstance(lbl, dict) else str(lbl))
             for lbl in labels_raw
         ]
-        if "status:in-progress" not in label_names:
+        if "status/in-progress" not in label_names:
             continue
         if number in pending_approval_index:
             # Expected wait state — there's a matching open
@@ -594,7 +604,7 @@ def _recover_stuck_locks(
             continue
         # Stuck lock: in-progress with no pending-approval reference.
         marker = (
-            f"recovered-stale-lock: audit #{number} had status:in-progress "
+            f"recovered-stale-lock: audit #{number} had status/in-progress "
             f"with no matching pending-approval; clearing lock + "
             f"re-processing in this tick"
         )
@@ -638,7 +648,7 @@ def _recover_stuck_locks(
 def _remove_in_progress_label(
     config: Config, issue_number: int, result: TickResult
 ) -> None:
-    """Strip the ``status:in-progress`` label as part of stale-lock recovery."""
+    """Strip the ``status/in-progress`` label as part of stale-lock recovery."""
     cmd = [
         "gh",
         "issue",
@@ -647,7 +657,7 @@ def _remove_in_progress_label(
         "--repo",
         config.github.repo,
         "--remove-label",
-        "status:in-progress",
+        "status/in-progress",
     ]
     try:
         subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -1252,7 +1262,7 @@ def _accumulate_token_usage(
 def _acquire_lock(
     config: Config, issue_number: int, result: TickResult, dry_run: bool
 ) -> bool:
-    """Add ``status:in-progress`` to an audit issue (best-effort).
+    """Add ``status/in-progress`` to an audit issue (best-effort).
 
     Returns True on success or dry-run, False on a non-rate-limit
     failure. Rate-limit failures propagate as :class:`RateLimitError`
@@ -1268,7 +1278,7 @@ def _acquire_lock(
     cmd = [
         "gh", "issue", "edit", str(issue_number),
         "--repo", config.github.repo,
-        "--add-label", "status:in-progress",
+        "--add-label", "status/in-progress",
     ]
     try:
         subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -1311,7 +1321,7 @@ def _process_audit_signal(
     that passed empty lists to routing). The workflow is:
 
     1. Parse the audit metadata from the signal payload.
-    2. Acquire the ``status:in-progress`` lock (T027 step 4).
+    2. Acquire the ``status/in-progress`` lock (T027 step 4).
     3. Resolve in-scope docs via doc-domain-map intersection.
     4. Get the triggering commit diff (best-effort via ``git show``).
     5. Derive candidate ProposedEdit instances from the diff.
@@ -1904,8 +1914,7 @@ def _handle_missing_file_signal(
         "--repo", config.github.repo,
         "--title", title,
         "--body", body,
-        "--label", "docs-debt",
-        "--label", "P2-debt",
+        "--label", DEBT_PRIORITY_LABEL,
     ]
     for lab in area_labels:
         cmd.extend(["--label", lab])
@@ -1935,6 +1944,7 @@ def _handle_missing_file_signal(
             "missing-file debt filed but could not parse issue URL"
         )
         return None
+    _set_issue_type(config.github.repo, issue_num, DEBT_ISSUE_TYPE)
 
     # Close the originating audit with a summary comment referencing the
     # new debt issue. Best-effort; failures here are non-fatal.
@@ -2027,7 +2037,7 @@ def _file_debt_for_rejected_edit(
         "--repo", config.github.repo,
         "--title", title,
         "--body", body,
-        "--label", "docs-debt",
+        "--label", DEBT_PRIORITY_LABEL,
     ]
     for lab in area_labels:
         if lab.startswith("area/"):
@@ -2047,7 +2057,35 @@ def _file_debt_for_rejected_edit(
             exc.returncode, (exc.stderr or "").strip(),
         )
         return None
-    return _parse_pa_issue_number_from_url(completed.stdout)
+    issue_num = _parse_pa_issue_number_from_url(completed.stdout)
+    if issue_num is not None:
+        _set_issue_type(config.github.repo, issue_num, DEBT_ISSUE_TYPE)
+    return issue_num
+
+
+def _set_issue_type(repo: str, issue_number: int, issue_type: str) -> bool:
+    """Set the native issue type on a just-filed issue (best-effort).
+
+    office2's ``gh`` (2.45) has no ``gh issue create --type``, so the type
+    is set with a REST PATCH right after creation (#1201 research R3).
+    A failure is logged and tolerated: the issue exists with its labels,
+    and the issue-queue automation classifies untyped issues.
+    """
+    cmd = [
+        "gh", "api", "-X", "PATCH",
+        f"repos/{repo}/issues/{issue_number}",
+        "-f", f"type={issue_type}",
+    ]
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, check=True)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        logger.warning(
+            "could not set type %s on issue #%s: %s",
+            issue_type, issue_number,
+            getattr(exc, "stderr", None) or exc,
+        )
+        return False
+    return True
 
 
 def _parse_pa_issue_number_from_url(stdout: str) -> Optional[int]:

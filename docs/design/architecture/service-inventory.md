@@ -2,7 +2,7 @@
 title: Service Inventory
 doc_type: reference
 status: approved
-tags: [1205, 1196, 913, 1164, 1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 579, 572, 520, 519, 518, 137, 189, 80, 202, 149, 190, 374, 100, 253, 185, 254, 371, 309, 343, 306, 308, 310, 362, 391, 400, 105, 115, 562, 490, 408, 567, 563, 558, 561, 540, 542, 306/, 152, 376, 368-, 112]
+tags: [1201, 1205, 1196, 913, 1164, 1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 579, 572, 520, 519, 518, 137, 189, 80, 202, 149, 190, 374, 100, 253, 185, 254, 371, 309, 343, 306, 308, 310, 362, 391, 400, 105, 115, 562, 490, 408, 567, 563, 558, 561, 540, 542, 306/, 152, 376, 368-, 112]
 ---
 
 # Service Inventory
@@ -492,7 +492,7 @@ Per-helper metadata mirrors `docs/design/architecture/data/service-inventory.jso
   - **writes_to**: `/data/services/openclaw/state/habits/morning-checkin-<YYYY-MM-DD>.json`
   - **reads_from**: sync cache `/data/services/openclaw/state/sync/task-cache.json` (via `query_active_habits_v2.py`, since #519; corrected by #1111), skipping habits whose cached description starts with `(PAUSED)` (#1111); habits JSONL state log (via `exclude_completed_v2.py`)
   - **credentials**: `vikunja-api-kent`
-- **scripts/habits/parse_morning_reply.py** (script, introduced_by #371, updated_by #371) — Deterministic reply parser. Loads the persisted morning-list artifact for the date, tokenizes Kent's reply, and emits canonical `{tuples, judgment_required, errors}` JSON per data-model Entity 2. Supports number references (single + comma-separated), exact title matches (case-insensitive), simple substring matches that uniquely identify one habit, and special `"all done"` family tokens. Ambiguous substring matches emit `judgment_required` records (NOT silently picked). Implements FR-003, FR-004, FR-005, FR-008. Exit code 4 when no morning-list artifact exists for the date — agent files a P2-bug via `felix-file-issue.py` rather than falling back to live Vikunja state (FR-009).
+- **scripts/habits/parse_morning_reply.py** (script, introduced_by #371, updated_by #371) — Deterministic reply parser. Loads the persisted morning-list artifact for the date, tokenizes Kent's reply, and emits canonical `{tuples, judgment_required, errors}` JSON per data-model Entity 2. Supports number references (single + comma-separated), exact title matches (case-insensitive), simple substring matches that uniquely identify one habit, and special `"all done"` family tokens. Ambiguous substring matches emit `judgment_required` records (NOT silently picked). Implements FR-003, FR-004, FR-005, FR-008. Exit code 4 when no morning-list artifact exists for the date — agent files a P2 bug via `felix-file-issue.py` rather than falling back to live Vikunja state (FR-009).
   - **runs_on**: `office2`
   - **invoked_by**: `felix-admin-habits` agent (reply tick)
   - **writes_to**: (none — caller routes the tuples to `record_completion.py`)
@@ -636,10 +636,10 @@ Per-helper metadata mirrors `docs/design/architecture/data/service-inventory.jso
   - **writes_to**: (none — pure validator)
   - **reads_from**: (none — operates on in-memory records)
   - **credentials**: (none)
-- **scripts/escalation/hard_fail.py** (library, introduced_by #309 (WP04 — forward-referenced), updated_by #309) — Q10 hard-fail bug-filing + dedup helper (FR-008, FR-009). Pure library: `render_bug_body(...)` returns the Markdown body per data-model Entity 5; `dedup_existing_open(task_id)` queries `gh issue list --state open --search 'in:title "(task #<id>)" "Escalation hard-fail"'` per research D9; `file_hard_fail_bug(...)` invokes `scripts/openclaw/agents/main/felix-file-issue.py` as a subprocess with labels `P2-bug, area/escalation`. Consumed by `reconcile_completions.py` (and by `record_completion.py` during validate). **Module not yet implemented — landed by WP04 in this same mission.**
+- **scripts/escalation/hard_fail.py** (library, introduced_by #309 (WP04 — forward-referenced), updated_by #309) — Q10 hard-fail bug-filing + dedup helper (FR-008, FR-009). Pure library: `render_bug_body(...)` returns the Markdown body per data-model Entity 5; `dedup_existing_open(task_id)` queries `gh issue list --state open --search 'in:title "(task #<id>)" "Escalation hard-fail"'` per research D9; `file_hard_fail_bug(...)` invokes `scripts/openclaw/agents/main/felix-file-issue.py` as a subprocess with labels `P2, area/task-intel` (issue type Bug). Consumed by `reconcile_completions.py` (and by `record_completion.py` during validate). **Module not yet implemented — landed by WP04 in this same mission.**
   - **runs_on**: `office2`
   - **invoked_by**: `scripts/escalation/reconcile_completions.py`; `scripts/escalation/record_completion.py`
-  - **writes_to**: GitHub Issues (P2-bug, area/escalation via `felix-file-issue.py` subprocess)
+  - **writes_to**: GitHub Issues (P2 + type Bug, area/task-intel via `felix-file-issue.py` subprocess)
   - **reads_from**: GitHub Issues (`gh issue list --state open --search` dedup query)
   - **credentials**: `github-pat-kg-felix-bot`
 
@@ -718,7 +718,7 @@ Per-helper metadata mirrors `docs/design/architecture/data/service-inventory.jso
 - **Health check**: structured `last-tick.json` at `/data/services/openclaw/felix-doc-auditor-driver/last-tick.json` (expected `status: "success"` within last 2 hours); see `kitty-specs/refactor-doc-auditor-to-scripts-first-driver-01KS2XNX/contracts/tick-signal.contract.md`. The per-tick prose activity log at `/home/kgale/second-brain/agents/logs/doc-auditor-YYYY-MM-DD.md` remains as a human-readable summary.
 - **Purpose**: processes Doc Audit and Weekly Doc Audit issues automatically; commits high-confidence edits directly, files docs-debt issues for judgment items, detects missing artifacts
 - **Approval mechanism (Level 1)**: WhatsApp summary message + reply parsing (`approve`/`reject`/`skip`); 2-hour timeout = default deny
-- **Concurrency lock**: GitHub label `status:in-progress` on the in-flight audit issue (unchanged across #343)
+- **Concurrency lock**: GitHub label `status/in-progress` on the in-flight audit issue (unchanged across #343)
 - **Identity**: `kg-felix-bot` (classic PAT via gh CLI auth store) — unchanged across #343
 - **Authoritative JSON**: see `felix-doc-auditor` entry in `data/service-inventory.json`
 - **Runbook**: `docs/runbooks/doc-auditor-driver-ops.md` (operator quick-reference + troubleshooting; supersedes the prior `doc-auditor-ops.md` for the post-#343 driver implementation; post-#362 includes a "Moment 0 — drift interpretation" section with ledger CLI examples and rollback procedure; post-#400 adds a parallel "Moment 0 — commit-derived audit interpretation" section plus a one-time "Cutover replay for stuck audits" procedure)

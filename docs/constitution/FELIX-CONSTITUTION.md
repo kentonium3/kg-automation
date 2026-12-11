@@ -148,7 +148,7 @@ An issue is not a place to record hypothetical concerns or contract-vs-code drif
 
 Issues that fail any of the three are not bugs — they are TODO comments next to the relevant code, ADR footnotes, or risk-register entries. Each has its proper venue; the issue queue is not it.
 
-The rule applies at two checkpoints: (1) at filing time (the filer is responsible for naming symptom/observer/cost) and (2) at triage / spec-kitty readiness review (an issue lacking all three is closed `won't fix` or downgraded to a non-queue form). It does NOT apply to P1/P2 feature work driven by operator intent — those are scoped from forward-looking goals, not symptoms.
+The rule applies at two checkpoints: (1) at filing time (the filer is responsible for naming symptom/observer/cost) and (2) at triage / spec-kitty readiness review (an issue lacking all three is closed `wontfix` or downgraded to a non-queue form). It does NOT apply to P1/P2 feature work driven by operator intent — those are scoped from forward-looking goals, not symptoms.
 
 Operator-memory linkage: this directive was added after the investigation that closed [#509](https://github.com/kentonium3/kg-automation/issues/509) — a contract-debt issue whose triggers were unobservable (zero recorded mis-correlations across 53 history entries), whose end-to-end implementation cost was 4–5 surfaces of change, and whose blast radius if left unfixed was cosmetic (one habits-history row dated wrong). The investigation itself burned operator and agent attention on a problem that had no symptom — exactly the failure mode this directive prevents.
 

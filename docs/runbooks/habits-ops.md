@@ -68,7 +68,7 @@ per habit.
 (asks ONE clarifying question per cluster instead — FR-006), re-query
 Vikunja for the habit list during reply handling (the morning artifact
 is authoritative — FR-008), or fall back to live Vikunja state when
-the morning artifact is missing (files a P2-bug instead — FR-009).
+the morning artifact is missing (files a P2 bug instead — FR-009).
 
 ## Daily operation (steady state)
 
@@ -248,7 +248,7 @@ ssh office2-claude 'grep "\"date\": \"$(TZ=America/New_York date +%Y-%m-%d)\"" /
 For habits Kent referenced by position (e.g., `"1 done"`), the
 recorded `task_id` should match `habits[position-1].vikunja_task_id`
 in the artifact. Mismatches mean the reply parser routed against the
-wrong list — file a P1-bug.
+wrong list — file a P1 bug.
 
 ## Rollback procedure
 
@@ -265,7 +265,7 @@ Trigger conditions for rollback:
   the morning artifact's `habits[N-1].vikunja_task_id` (FR-008
   regression) — this means the parser is broken.
 - Helper scripts buggy enough to corrupt the JSONL state log (file a
-  P1-bug and rollback immediately).
+  P1 bug and rollback immediately).
 
 Non-catastrophic anomalies (LLM disambiguator over-asks for
 clarification, parser doesn't handle a novel reply shape) are
@@ -317,7 +317,7 @@ append-only history stays cleaner.
 ### Inspect a malformed morning-list artifact
 
 If `cat morning-checkin-<date>.json | python3 -m json.tool` errors,
-the artifact is corrupted. Delete it (the agent will file a P2-bug on
+the artifact is corrupted. Delete it (the agent will file a P2 bug on
 the next reply tick per FR-009), or regenerate by running the helper
 manually with `--date <date>`. Note that re-running the helper queries
 the CURRENT Vikunja state, not the state at the original tick time —
@@ -469,10 +469,10 @@ and it is case-sensitive.
 |---------|-------|-----|
 | No check-in delivered | `ssh office2-claude 'openclaw cron runs --id 3082343c-bc7f-47ee-916b-ee070b1e50dc'` | Verify cron exists, is enabled, has `--to` set |
 | Morning artifact missing for today | `ssh office2-claude 'ls /data/services/openclaw/state/habits/'` | If cron ran but artifact is absent, run the helper manually with `--dry-run` to surface the error; check Vikunja reachability and the JSONL state log permissions |
-| Reply applied to wrong habit | Compare `morning-checkin-<date>.json` positions vs. JSONL `task_id` recorded for the date | Parser routed against the wrong list (FR-008 regression) — file a P1-bug; rollback if confirmed |
+| Reply applied to wrong habit | Compare `morning-checkin-<date>.json` positions vs. JSONL `task_id` recorded for the date | Parser routed against the wrong list (FR-008 regression) — file a P1 bug; rollback if confirmed |
 | Completion not recorded | `tail -20 /data/services/openclaw/state/habits-history.jsonl` | Verify `record_completion.py` exit code in session log; check vikunja_api token: `ssh office2-claude 'openclaw skills info vikunja_api'` |
-| Truncation warning on tick | `journalctl --user -u openclaw-gateway.service --since "1 hour ago" | grep truncat` | Restore AGENTS.md from `/tmp/habits-agents-pre-371.md.bak`; file a P1-bug to cut further |
-| Parser exit code 4 (no artifact) | `ls /data/services/openclaw/state/habits/morning-checkin-<date>.json` | Expected behavior — agent files a P2-bug via `felix-file-issue.py` per FR-009; do NOT fall back to live Vikunja state |
+| Truncation warning on tick | `journalctl --user -u openclaw-gateway.service --since "1 hour ago" | grep truncat` | Restore AGENTS.md from `/tmp/habits-agents-pre-371.md.bak`; file a P1 bug to cut further |
+| Parser exit code 4 (no artifact) | `ls /data/services/openclaw/state/habits/morning-checkin-<date>.json` | Expected behavior — agent files a P2 bug via `felix-file-issue.py` per FR-009; do NOT fall back to live Vikunja state |
 | Parser exit code 5 (corrupted artifact) | `python3 -m json.tool /data/services/openclaw/state/habits/morning-checkin-<date>.json` | Investigate write path; delete the artifact and regenerate manually if Kent hasn't replied yet |
 | Disambiguator over-asks for clarification | Inspect the disambiguator prompt at `scripts/habits/judgment/` | Forward-fix the prompt; not a rollback trigger |
 | Agent not responding | `ssh office2-claude 'openclaw agents list'` | Restart gateway: `ssh office2-claude 'systemctl --user restart openclaw-gateway'` |

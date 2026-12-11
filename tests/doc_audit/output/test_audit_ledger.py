@@ -91,6 +91,7 @@ def test_module_constants_present() -> None:
         "auto_closed",
         "judgment_required_posted",
         "retry_exhausted",
+        "filing_failed",
     } == set(VALID_OUTCOMES)
     assert DEFAULT_LEDGER_PATH == Path(
         "/data/services/openclaw/state/doc_audit/audit-events-ledger.jsonl"

@@ -23,8 +23,9 @@ open issues have been reviewed. Scheduled execution was subsequently reviewed fo
 December 3–10; recurring validation failures are tracked in
 [#1207](https://github.com/kentonium3/kg-automation/issues/1207).
 
-The existing type and label schemes remain in place. Only `status:triage` was added
-where needed. Human priorities are preserved. All three repositories use runtime
+The repository's label scheme is the [label taxonomy](label-taxonomy.md); the
+queue's triage label is `status/needs-triage` and its hold label `status/blocked`
+(#1201). Human priorities are preserved. All three repositories use runtime
 `29eff88db6c72e61f43218a175cfc88bb72e8335`, including numeric cursor pagination.
 kg-automation's `max_open: 10` comparison window fits the unchanged 150,000-character budget;
 comparison completeness is still reported explicitly. A failed oversized-context

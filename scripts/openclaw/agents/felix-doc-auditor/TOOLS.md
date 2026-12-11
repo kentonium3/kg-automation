@@ -71,11 +71,11 @@ source is authoritative per CLAUDE.md / Felix Constitution Directive 5
 
 ## GitHub label (concurrency control per R-009)
 
-- **`status:in-progress`** — applied when claiming an audit issue, removed
+- **`status/in-progress`** — applied when claiming an audit issue, removed
   on completion (success, failure, or skip). Cron query filters out issues
   already carrying this label so concurrent cron ticks don't double-process.
 - Stale-lock recovery (>30 min): manual cleanup via
-  `gh issue edit <#> --remove-label "status:in-progress"`. Documented in
+  `gh issue edit <#> --remove-label "status/in-progress"`. Documented in
   `docs/runbooks/doc-auditor-ops.md`.
 
 ## Disallowed tools and paths

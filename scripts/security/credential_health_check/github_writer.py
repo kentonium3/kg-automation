@@ -198,8 +198,16 @@ def create_issue(
     body: str,
     labels: tuple[str, ...] = DEFAULT_LABELS,
     assignees: tuple[str, ...] = DEFAULT_ASSIGNEES,
+    issue_type: str | None = None,
 ) -> int:
-    """File a GitHub issue and return the new issue number."""
+    """File a GitHub issue and return the new issue number.
+
+    With ``issue_type`` (a native issue type such as ``"Bug"``) the issue is
+    created through ``gh api`` POST so labels and type land in one call:
+    office2's ``gh`` (2.45) has no ``gh issue create --type`` (#1201).
+    """
+    if issue_type is not None:
+        return _create_typed_issue(title, body, labels, assignees, issue_type)
     cmd: list[str] = [
         "gh",
         "issue",
@@ -234,3 +242,47 @@ def create_issue(
         raise GitHubWriteError(
             f"gh issue create stdout was not a parseable URL: {url!r}"
         ) from e
+
+
+def _create_typed_issue(
+    title: str,
+    body: str,
+    labels: tuple[str, ...],
+    assignees: tuple[str, ...],
+    issue_type: str,
+) -> int:
+    payload = {
+        "title": title,
+        "body": body,
+        "labels": list(labels),
+        "assignees": list(assignees),
+        "type": issue_type,
+    }
+    cmd = ["gh", "api", "-X", "POST", f"repos/{REPO}/issues", "--input", "-"]
+    try:
+        result = subprocess.run(
+            cmd,
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise GitHubWriteError(f"gh api issue create timed out: {e}") from e
+    except FileNotFoundError as e:
+        raise GitHubWriteError("gh binary not found on PATH") from e
+    if result.returncode != 0:
+        raise GitHubWriteError(
+            f"gh api issue create failed (exit {result.returncode}): "
+            f"{result.stderr.strip()[:200]}"
+        )
+    try:
+        number = json.loads(result.stdout)["number"]
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        raise GitHubWriteError(
+            f"gh api issue create returned no issue number: {result.stdout[:200]!r}"
+        ) from e
+    if not isinstance(number, int):
+        raise GitHubWriteError(f"gh api issue create returned a non-integer number: {number!r}")
+    return number

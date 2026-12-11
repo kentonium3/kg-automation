@@ -214,6 +214,32 @@ def _make_zero_rc_response() -> mock.MagicMock:
     return mock.MagicMock(returncode=0, stdout="", stderr="")
 
 
+def _assert_typed_debt_filed(fake_run: mock.MagicMock, issue_number: int) -> None:
+    """#1201: the debt issue carries only live taxonomy labels (P2 + areas)
+    and gets the native type Debt by PATCH right after creation."""
+    from scripts.repo_labels import taxonomy
+
+    assert fake_run.call_count == 3
+    create_cmd = fake_run.call_args_list[0].args[0]
+    assert "create" in create_cmd
+    labels = create_cmd[create_cmd.index("--label") + 1].split(",")
+    assert labels[0] == "P2"
+    live = set(taxonomy.load().labels)
+    assert [label for label in labels if label not in live] == []
+    patch_cmd = fake_run.call_args_list[1].args[0]
+    assert patch_cmd[1:] == [
+        "api", "-X", "PATCH",
+        f"repos/kentonium3/kg-automation/issues/{issue_number}",
+        "-f", "type=Debt",
+    ]
+
+
+def _make_failed_create_response() -> mock.MagicMock:
+    return mock.MagicMock(
+        returncode=1, stdout="", stderr="could not add label: 'x' not found"
+    )
+
+
 def test_route_audit_decision_empty_proposals_short_circuits(tmp_path: Path):
     state_path = _make_state_file(tmp_path, proposals=[])
     result = route_audit_decision(
@@ -1614,6 +1640,7 @@ def test_no_proposals_proposed_edit_judgment_files_debt_issue(
     fake_run = mock.MagicMock(
         side_effect=[
             _make_gh_create_response(issue_number=9999),  # debt issue
+            _make_zero_rc_response(),  # issue type PATCH (Debt)
             _make_zero_rc_response(),  # lock release
         ]
     )
@@ -1626,10 +1653,7 @@ def test_no_proposals_proposed_edit_judgment_files_debt_issue(
     )
 
     assert result.exit_code == 0
-    assert fake_run.call_count == 2
-    first_cmd = fake_run.call_args_list[0].args[0]
-    assert "create" in first_cmd
-    assert any("docs-debt" in str(a) for a in first_cmd)
+    _assert_typed_debt_filed(fake_run, 9999)
 
 
 # --- Backward-compat: route_audit_decision callable without config kwarg ---
@@ -1767,6 +1791,7 @@ def test_no_proposals_tier_classification_raises_falls_back_to_debt_issue(
     fake_run = mock.MagicMock(
         side_effect=[
             _make_gh_create_response(issue_number=8888),  # debt issue
+            _make_zero_rc_response(),  # issue type PATCH (Debt)
             _make_zero_rc_response(),  # lock release
         ]
     )
@@ -1791,10 +1816,8 @@ def test_no_proposals_tier_classification_raises_falls_back_to_debt_issue(
         state_path=state_path, repo_root=repo_root, config=config
     )
     assert result.exit_code == 0
-    # docs-debt issue + lock release.
-    assert fake_run.call_count == 2
-    first_cmd = fake_run.call_args_list[0].args[0]
-    assert any("docs-debt" in str(a) for a in first_cmd)
+    # Debt issue + type PATCH + lock release.
+    _assert_typed_debt_filed(fake_run, 8888)
 
 
 def test_no_proposals_tier_a_apply_failure_demotes_to_debt_issue(
@@ -1831,6 +1854,7 @@ def test_no_proposals_tier_a_apply_failure_demotes_to_debt_issue(
     fake_run = mock.MagicMock(
         side_effect=[
             _make_gh_create_response(issue_number=7777),  # debt issue
+            _make_zero_rc_response(),  # issue type PATCH (Debt)
             _make_zero_rc_response(),  # lock release
         ]
     )
@@ -1840,11 +1864,8 @@ def test_no_proposals_tier_a_apply_failure_demotes_to_debt_issue(
         state_path=state_path, repo_root=repo_root, config=config
     )
     assert result.exit_code == 0
-    # Apply failed → no git add/commit; just debt issue + lock release.
-    assert fake_run.call_count == 2
-    first_cmd = fake_run.call_args_list[0].args[0]
-    assert "create" in first_cmd
-    assert any("docs-debt" in str(a) for a in first_cmd)
+    # Apply failed → no git add/commit; debt issue + type PATCH + lock release.
+    _assert_typed_debt_filed(fake_run, 7777)
 
 
 def test_build_audit_derived_proposed_edit_carries_audit_evidence():
@@ -1863,3 +1884,55 @@ def test_build_audit_derived_proposed_edit_carries_audit_evidence():
     assert pe.current_value == "1.0.0"
     assert pe.proposed_value == "2.0.0"
     assert pe.confidence == "high"
+
+
+# --- #1201: a failed debt filing is recorded as filing_failed, not issue_filed ---
+
+
+def test_no_proposals_failed_debt_filing_recorded_as_filing_failed(
+    tmp_path: Path, monkeypatch
+):
+    repo_root = tmp_path
+    _populate_in_scope_doc(repo_root, "docs/INDEX.md", "Title v1.2.0\nrest\n")
+    state_path = _make_state_file(repo_root, proposals=[])
+    config = _make_ai_config(tmp_path, enabled=True)
+    verdicts = [
+        _make_audit_verdict(
+            doc_path="docs/INDEX.md",
+            verdict="PROPOSED_EDIT",
+            confidence=0.82,
+            rationale="ambiguous edit",
+            proposed_edit={
+                "doc_path": "docs/INDEX.md",
+                "current_value": "1.2.0",
+                "proposed_value": "1.3.0",
+            },
+        ),
+    ]
+    from doc_audit.data_model import EditTier
+
+    _patch_flow_internals(
+        monkeypatch,
+        interpret_return=verdicts,
+        tier_classify_return=(EditTier.JUDGMENT, "ambiguous", None),
+    )
+    fake_run = mock.MagicMock(
+        side_effect=[
+            _make_failed_create_response(),  # debt create rejected
+            _make_zero_rc_response(),  # lock release
+        ]
+    )
+    monkeypatch.setattr(_har_module.subprocess, "run", fake_run)
+
+    result = route_audit_decision(
+        state_path=state_path, repo_root=repo_root, config=config
+    )
+
+    assert result.exit_code == 0
+    assert fake_run.call_count == 2  # no type PATCH without an issue
+    rows = [
+        json.loads(line)
+        for line in Path(config.audit_interpretation.ledger_path).read_text().splitlines()
+        if line.strip()
+    ]
+    assert [row["outcome"] for row in rows] == ["filing_failed"]

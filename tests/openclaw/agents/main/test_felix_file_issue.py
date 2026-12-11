@@ -90,8 +90,8 @@ def test_invalid_priority_exits_2(tmp_path):
 
 
 def test_p3_priority_rejected(tmp_path):
-    """P3 is intentionally excluded; only `P3-candidate` exists as a label
-    in the repo, and Felix should not auto-assign candidate status."""
+    """P3 is intentionally excluded: Felix files at P1/P2; P3 and triage
+    (status/needs-triage) are human decisions."""
     result = run_dry(
         "--type", "bug",
         "--title", "Test",
@@ -303,7 +303,7 @@ def test_spec_ready_eval_ready_checks_criteria(tmp_path):
 
 
 def test_labels_constructed_correctly(tmp_path):
-    """Labels are P<N>-<type>, area/<area>, spec: <eval>."""
+    """Labels are plain P<N>, area/<area>, spec/<eval>; kind is the issue type."""
     result = run_dry(
         "--type", "bug",
         "--title", "Test",
@@ -315,9 +315,9 @@ def test_labels_constructed_correctly(tmp_path):
     )
     assert result.returncode == 0
     # Labels appear in the LABELS section of dry-run output
-    assert "P2-bug" in result.stdout
-    assert "area/felix-core" in result.stdout
-    assert "spec: brief" in result.stdout
+    labels_section = result.stdout.split("=== LABELS ===\n", 1)[1].split("\n", 1)[0]
+    assert labels_section == "P2, area/felix-core, spec/brief"
+    assert "=== ISSUE TYPE ===\nBug\n" in result.stdout
 
 
 # ---------- Dry-run + SUMMARY line ----------
@@ -338,3 +338,72 @@ def test_dry_run_does_not_attempt_gh_invocation(tmp_path):
     assert result.returncode == 0
     assert "SUMMARY:" in result.stdout
     assert "dry_run=True" in result.stdout
+
+
+# ---------- Issue type at creation (#1201 plan ruling 16) ----------
+
+
+def _load_helper():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("felix_file_issue", HELPER_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(
+    ("type_", "issue_type"),
+    [("bug", "Bug"), ("feature", "Feature"), ("infra", "Task"), ("research", "Research")],
+)
+def test_issue_created_with_type_in_the_same_call(tmp_path, capsys, type_, issue_type):
+    """One `gh api` POST carries labels AND type: office2's gh 2.45 has no
+    `gh issue create --type`, and a P1/P2 issue must never exist untyped."""
+    helper = _load_helper()
+    ps_file = tmp_path / "problem.txt"
+    ps_file.write_text("Problem.")
+    calls: list[tuple[list[str], str | None]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((list(cmd), kwargs.get("input")))
+        out = json.dumps({
+            "number": 777,
+            "html_url": "https://github.com/kentonium3/kg-automation/issues/777",
+        })
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    with patch.object(helper, "verify_gh_identity", return_value=(True, "kg-felix-bot")), \
+            patch.object(helper.subprocess, "run", side_effect=fake_run):
+        rc = helper.main([
+            "--type", type_, "--title", "T", "--problem-statement-file", str(ps_file),
+            "--tier-hypothesis", "3", "--area", "task-intel", "--priority", "P1",
+            "--spec-ready-eval", "ready",
+        ])
+
+    assert rc == 0
+    assert len(calls) == 1
+    cmd, stdin = calls[0]
+    assert cmd == ["gh", "api", "-X", "POST", "repos/kentonium3/kg-automation/issues",
+                   "--input", "-"]
+    payload = json.loads(stdin or "")
+    assert payload["type"] == issue_type
+    assert payload["labels"] == ["P1", "area/task-intel", "spec/ready"]
+    out = json.loads(capsys.readouterr().out.splitlines()[0])
+    assert out["issue_number"] == 777
+    assert out["issue_url"] == "https://github.com/kentonium3/kg-automation/issues/777"
+    assert out["labels"] == ["P1", "area/task-intel", "spec/ready"]
+
+
+def test_create_failure_exits_1(tmp_path):
+    helper = _load_helper()
+    ps_file = tmp_path / "problem.txt"
+    ps_file.write_text("Problem.")
+    failed = subprocess.CompletedProcess([], 1, stdout="", stderr="HTTP 422")
+    with patch.object(helper, "verify_gh_identity", return_value=(True, "kg-felix-bot")), \
+            patch.object(helper.subprocess, "run", return_value=failed):
+        rc = helper.main([
+            "--type", "bug", "--title", "T", "--problem-statement-file", str(ps_file),
+            "--tier-hypothesis", "3", "--area", "task-intel", "--priority", "P2",
+        ])
+    assert rc == 1

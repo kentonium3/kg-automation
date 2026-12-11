@@ -5,10 +5,10 @@ doc_type: guide
 level: reference
 status: approved
 owners: ["@kentonium3"]
-last_updated: '2026-12-10'
+last_updated: '2026-12-11'
 revision: v2.1
 audience: agents_and_humans
-updated_by: 'office4-backup-backoff-alert-01M9EJ9K (#1205: the canary also reads the office4 record for the 09:00 ET nightly deadline check, key office4-restic-backup-nightly) + office4-scheduled-backup-01M8WD9P (#913: +office4 subgraph — nightly LAN SFTP backup to office2 /mnt/backups/office4/repo and the uploaded record the canary reads; planned) + felix-rrule-adaptation-01M7TKNX (#1111: Felix task writes on Vikunja v2 PATCH; +rrule subgraph — sweeper occurrences, manage_habit, task helpers, rule inventory/repair, sync seed ledger; morning-list and escalation-reconcile edges corrected to the sync cache) + canary-deadman-backup-coverage-01M4XVY3 (#1063: +felix-health-check mutual watch in the observability subgraph; the canary tick is no longer annotated as waiting on #269) + crontab-backup-coverage-01M12V87 (#895: +crontab-capture — claude crontab captured hourly into /data/services/host-state/, which the existing Restic run already covers; replaces the accidental dependency on the security-monitor crontabs.txt baseline) + felix-canary-registry-01KX8T7B (#327: +observability subgraph — felix-canary + felix-trust-scan deterministic scanners sharing the #701 alert bus + #706 ledger) + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588: +whatsapp_dm subgraph, +phone_wa input node) + #520 (felix-vikunja-sync-project-layer-and-url-config: +sync_driver subgraph, +url_config node)'
+updated_by: 'repo-label-scheme-01M9K4R4 (#1201 — hard-fail filing labels P2 + issue type Bug, area/task-intel; cutover_362 query on status/needs-triage) + office4-backup-backoff-alert-01M9EJ9K (#1205: the canary also reads the office4 record for the 09:00 ET nightly deadline check, key office4-restic-backup-nightly) + office4-scheduled-backup-01M8WD9P (#913: +office4 subgraph — nightly LAN SFTP backup to office2 /mnt/backups/office4/repo and the uploaded record the canary reads; planned) + felix-rrule-adaptation-01M7TKNX (#1111: Felix task writes on Vikunja v2 PATCH; +rrule subgraph — sweeper occurrences, manage_habit, task helpers, rule inventory/repair, sync seed ledger; morning-list and escalation-reconcile edges corrected to the sync cache) + canary-deadman-backup-coverage-01M4XVY3 (#1063: +felix-health-check mutual watch in the observability subgraph; the canary tick is no longer annotated as waiting on #269) + crontab-backup-coverage-01M12V87 (#895: +crontab-capture — claude crontab captured hourly into /data/services/host-state/, which the existing Restic run already covers; replaces the accidental dependency on the security-monitor crontabs.txt baseline) + felix-canary-registry-01KX8T7B (#327: +observability subgraph — felix-canary + felix-trust-scan deterministic scanners sharing the #701 alert bus + #706 ledger) + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588: +whatsapp_dm subgraph, +phone_wa input node) + #520 (felix-vikunja-sync-project-layer-and-url-config: +sync_driver subgraph, +url_config node)'
 ---
 
 # data-flows.view
@@ -306,7 +306,7 @@ graph LR
     esc_backfill -->|"state_log.append<br/>(source=backfill)"| esc_jsonl
     esc_hard_fail -->|"dedup_existing_open<br/>(gh issue list --search)"| gh_api
     esc_hard_fail -->|"file_hard_fail_bug<br/>(subprocess)"| felix_file_issue
-    felix_file_issue -->|"gh issue create<br/>(P2-bug, area/escalation)"| gh_api
+    felix_file_issue -->|"gh api POST /issues<br/>(P2, area/task-intel, type Bug)"| gh_api
 
     hab_agent -->|"morning tick: invoke"| hab_morning
     hab_agent -->|"reply tick: invoke"| hab_parse

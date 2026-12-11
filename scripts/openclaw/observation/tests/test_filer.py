@@ -217,7 +217,7 @@ def test_file_threshold_trip_success(
             stdout=(
                 '{"issue_number": 491, "issue_url": '
                 '"https://github.com/kentonium3/kg-automation/issues/491", '
-                '"title": "Bug: ...", "labels": ["P2-bug"]}\n'
+                '"title": "Bug: ...", "labels": ["P2"]}\n'
                 "SUMMARY: type=bug priority=P2 area=felix-core tier=3 "
                 "spec=brief issue=#491\n"
             ),

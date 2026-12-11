@@ -424,7 +424,7 @@ Expected: `Logged in to github.com account kg-felix-bot`. If shown as a differen
    ```
 
    - If `last_filed_issue_ref` points to a **closed** issue while a new one was filed: this is **correct**. Dedup is on open-only — once an issue closes, the next threshold breach is allowed to file a new one.
-   - If `last_filed_issue_ref` points to an **open** issue and a duplicate was filed anyway: this is a **bug**. File a P2-bug citing the per-signal state file + the two duplicate issue numbers.
+   - If `last_filed_issue_ref` points to an **open** issue and a duplicate was filed anyway: this is a **bug**. File a P2 bug citing the per-signal state file + the two duplicate issue numbers.
 
 ### `last-tick.json` missing entirely
 
@@ -496,7 +496,7 @@ corresponding cutover step.
 
 5. *(Optional)* **Revert architecture JSON entries** if downstream consumers (governance pre-flight checklists, the doc-auditor, etc.) start choking on the new entries. Restore via `git revert` of the WP04 commit on `main`. Coordinate with the operator before doing this — most downstream consumers should be tolerant of additive changes.
 
-After rollback, file a P1-bug citing the failure mode that triggered the
+After rollback, file a P1 bug citing the failure mode that triggered the
 rollback, and **leave the state directories in place** so the next
 forward attempt can re-use the persistent counters (FR-004).
 

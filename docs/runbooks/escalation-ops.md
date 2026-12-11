@@ -191,7 +191,7 @@ tasks × a few events each).
 ### Open hard-fail bugs
 
 ```bash
-gh issue list --repo kentonium3/kg-automation --label P2-bug --search "Escalation hard-fail" --state open --json number,title,createdAt
+gh issue list --repo kentonium3/kg-automation --label P2 --search "type:Bug Escalation hard-fail" --state open --json number,title,createdAt
 ```
 
 Hard-fail bugs are filed by the agent when a task's JSONL state is
@@ -247,7 +247,7 @@ triage of the affected JSONL records.
 
 ### Hard-fail triage
 
-When a P2-bug with `Escalation hard-fail:` title appears:
+When a P2 bug with `Escalation hard-fail:` title appears:
 
 1. Open the bug. Read the body — it includes the JSONL path, the
    detection snippet, and the current Vikunja state for the task.
