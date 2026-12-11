@@ -1,23 +1,33 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-12-10",
-  "updated_by": "issue-queue reliability candidate #1207; live enrollment revisions preserved",
+  "last_updated": "2026-12-11",
+  "updated_by": "verified three-repository reliability rollout #1207",
   "status": "active",
   "deployment_status": "agent-bus, kg-automation and rrule-go automatic intake enabled and verified. Grouping remains manual; other repositories are not automatically enrolled. Private repositories use an operator-invoked skill through the current agent session.",
-  "pending_reliability_update": {
+  "reliability_rollout": {
     "tracking_issue": "https://github.com/kentonium3/kg-automation/issues/1207",
-    "status": "candidate-not-activated",
-    "behavior_scope": "Runtime behavior below describes the candidate source. Live callers remain pinned to the enrollment runtime_revision values until review, CI, matching Anthropic claims and canaries pass.",
-    "activation": "Publish one reviewed immutable shared revision, update exact caller pins and job_workflow_ref claims without relaxing other restrictions, then preview and verify all three enrolled repos. Preserve grouping as manual and existing label schemes.",
-    "live_artifact_retention_days_until_activation": 1
+    "status": "verified",
+    "verified_at": "2026-12-11",
+    "runtime_revision": "29eff88db6c72e61f43218a175cfc88bb72e8335",
+    "shared_pr": 1208,
+    "caller_prs": {
+      "agent_bus": 165,
+      "kg_automation": 1209,
+      "rrule_go": 32
+    },
+    "verification": "Actual federation/inference, reviewed preview, live metadata application and unchanged replay passed on all three repositories. Replays made zero model calls and no comment writes. Human priorities retained; grouping remains manual.",
+    "artifact_retention_days": 14,
+    "model_calls": 24,
+    "estimated_usd": "0.0691052",
+    "comment_observation": "Comments omit ticket summaries, priority recaps and run boilerplate; occasional retained-label/type wording remains a minor prompt refinement."
   },
   "enrollments": [
-    {"repository": "kentonium3/agent-bus", "automatic_enabled": true, "runtime_revision": "6dedce93940dfab275e25003e087303b335173c5", "intake_canary_run": 46962876907},
-    {"repository": "kentonium3/rrule-go", "automatic_enabled": true, "runtime_revision": "6dedce93940dfab275e25003e087303b335173c5", "intake_canary_run": 46962707473},
-    {"repository": "kentonium3/kg-automation", "automatic_enabled": true, "runtime_revision": "e69b76adb97f12b9270c88dd8a6f6a0b59355e03", "max_open": 10, "manual_write_canary_run": 46972687321, "unchanged_replay_run": 46973000394, "intake_canary_run": 46973189154, "intake_canary_attempt": 2}
+    {"repository":"kentonium3/agent-bus","automatic_enabled":true,"runtime_revision":"29eff88db6c72e61f43218a175cfc88bb72e8335","intake_canary_run":46962876907,"reliability_preview_run":48829623328,"reliability_apply_run":48830186368,"reliability_replay_run":48830842857,"verified_issue":160},
+    {"repository":"kentonium3/rrule-go","automatic_enabled":true,"runtime_revision":"29eff88db6c72e61f43218a175cfc88bb72e8335","intake_canary_run":46962707473,"reliability_preview_run":48829652860,"reliability_apply_run":48830213943,"reliability_replay_run":48830869990,"verified_issue":33,"verification_issue_state":"closed"},
+    {"repository":"kentonium3/kg-automation","automatic_enabled":true,"runtime_revision":"29eff88db6c72e61f43218a175cfc88bb72e8335","max_open":10,"manual_write_canary_run":46972687321,"unchanged_replay_run":46973000394,"intake_canary_run":46973189154,"intake_canary_attempt":2,"reliability_preview_run":48829637938,"reliability_apply_run":48830199779,"reliability_replay_run":48830858396,"verified_issue":1194}
   ],
   "manual_skill": {"source": "scripts/skills/issue-queue-maintenance/SKILL.md", "invocation": "issue-queue-maintenance", "execution": "Current interactive agent and authenticated GitHub connector or gh; no Actions job, federation or additional API key", "default": "Read-only check; explicit maintain/apply authorizes routine changes in the named repository and batch", "batch_size": 10, "grouping": "Explicit request only", "privacy": "Private plans and issue evidence remain private; no public artifacts or cross-repository disclosures"},
-  "verification_cost": {"as_of": "2026-12-02", "reported_model_calls": 40, "estimated_usd": "0.1144064", "scope": "Cumulative recorded hosted queue canaries and replays; count inference once, not repeated writer usage", "billing_authority": "Anthropic console"},
+  "verification_cost": {"as_of":"2026-12-11","reported_model_calls":64,"estimated_usd":"0.1835116","scope":"Recorded hosted canaries/replays: 40 prior plus 24 reliability-rollout calls; excludes ordinary production sweeps; count inference once, not repeated writer usage","billing_authority":"Anthropic console"},
   "runtime": {
     "type": "cli-integration",
     "host": "github-actions",
@@ -38,7 +48,7 @@
     {"name": "issue-queue-anthropic-wif", "acquisition": "GitHub OIDC JWT exchanged at Anthropic OAuth token endpoint", "storage": "process memory only", "scope": "single dedicated workspace; explicit expected scope; never org:admin", "lifetime_seconds": 600},
     {"name": "issue-queue-github-job-token", "acquisition": "GitHub-managed per-job token", "storage": "job/process memory only", "identity": "github-actions[bot]", "scope": "job-specific permissions for enrolled repository"}
   ],
-  "artifacts": {"retention_days": 14, "activation_status": "pending_reliability_update", "content": "issue snapshot, validated proposal bundle, trusted runtime, bounded failure checkpoint and optional separate rejected application evidence", "readership": "Repository readers can access run artifacts, including public readers on public repositories; diagnostics share the snapshot-reader boundary", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters, sanitized numeric usage and fixed inference/proposal diagnostic fields only"},
+  "artifacts": {"retention_days": 14, "activation_status": "verified", "content": "issue snapshot, validated proposal bundle, trusted runtime, bounded failure checkpoint and optional separate rejected application evidence", "readership": "Repository readers can access run artifacts, including public readers on public repositories; diagnostics share the snapshot-reader boundary", "download": "exact same-run ID; digest mismatch is an error; runtime package hashes and immutable revision verified", "public_logging": "aggregate counters, sanitized numeric usage and fixed inference/proposal diagnostic fields only"},
   "proposal_diagnostics": {
     "fields": ["error_code", "error_stage"],
     "validation": "Finite plain-string code/stage allowlists revalidated at emission; unknown or hostile mutable metadata uses fixed fallback; strict evidence and authority predicates preserved",
@@ -51,7 +61,7 @@
     "failure_behavior": "Capture itself makes no model calls and cannot erase authoritative outcomes or usage. Exhausted per-target validation rejections remain separate from valid decisions; siblings may apply. If every eligible target rejects, writer pending recovery precedes failure. Infrastructure/authentication/ambiguous-call failures remain hard failures."
   },
   "federation_setup": {"subject": "Verify actual OIDC sub/provider history; immutable owner/repository IDs may appear", "workspace": "Prefer verified explicit workspace ID; rule workspace authorization and service-account Workspace Developer membership are separate required checks"},
-  "producer_field_contract": {"evidence": "Collected issue/comment/event identifiers occur exclusively in evidence arrays, including nested duplicate/group evidence; output schema enums come from the actual bounded request context after pruning, with independent local required-target/uniqueness/scope validation", "prose": "Short rationale explains proposed metadata changes or link equivalence, never a ticket summary; literal intraword identifiers are preserved; no scheme-shaped strings, colon without following space, mentions, HTML, URLs or links; single-line and hard character budgets remain", "validation": "No silent model-output repair or evidence normalization. One fresh regeneration per issue is allowed only within spare existing call capacity that reserves remaining targets and the next stage; no ambiguous provider-call retry.", "observed_failure": "December10 rationale containing for_review was rejected by historical underscore rewriting; candidate preserves the literal identifier while retaining unsafe-prose and strict evidence guards."},
+  "producer_field_contract": {"evidence": "Collected issue/comment/event identifiers occur exclusively in evidence arrays, including nested duplicate/group evidence; output schema enums come from the actual bounded request context after pruning, with independent local required-target/uniqueness/scope validation", "prose": "Short rationale explains proposed metadata changes or link equivalence, never a ticket summary; literal intraword identifiers are preserved; no scheme-shaped strings, colon without following space, mentions, HTML, URLs or links; single-line and hard character budgets remain", "validation": "No silent model-output repair or evidence normalization. One fresh regeneration per issue is allowed only within spare existing call capacity that reserves remaining targets and the next stage; no ambiguous provider-call retry.", "observed_failure": "December10 rationale containing for_review was rejected by historical underscore rewriting; deployed runtime preserves the literal identifier while retaining unsafe-prose and strict evidence guards."},
   "prose_alignment": {"shared_helper": "Pure writer guard/renderer with independent exception adapters; historical authenticated receipt authority/recovery compatibility retained", "model_contract": "All classifier/organizer/duplicate/group rationales and group summaries retain stricter proposal URL checks and require rendered text exactly equals original; reject unsafe formatting but preserve intraword identifiers", "literal_bans": "root.?cause, caused by and structural fix even in disclaimers; writer-rejected syntax and rewritable markup also refused", "desired_characters": {"rationale": 200, "summary": 80}, "hard_maximum_characters": {"rationale": 500, "summary": 120}, "excluded": ["negation exceptions", "silent output repair/normalization", "ambiguous paid-call retries", "private live payload fixtures"]},
   "rejection_isolation": {"record": ["issue", "error_code", "stage"], "scope": "Exactly one validated decision or rejection per eligible target; sets are disjoint and bounded. Organizer rejection discards that issue's classifier decision too.", "writer": "Only valid decisions and original pending recovery can mutate; rejected targets never receive successful abstention/completion receipts.", "reporting": "Partial status and counts retain numeric usage; all-rejected runs surface failure after writer recovery opportunity."},
   "failure_cooldown": {"storage": "Actions cache, repository and immutable runtime scoped; original prior cache frozen into same-run collection handoff; new state affects subsequent runs only", "duration_hours": 72, "maximum_records": 500, "contents": "Public-read-safe issue IDs, fixed error/stage enums, timestamps and fingerprint/policy/comparison hashes; no issue prose, credentials or mutation authority", "invalidation": ["changed target evidence", "changed policy", "changed runtime", "changed comparison context for organizer rejection", "expiry", "explicit manual dispatch"], "safety": "Invalid, ambiguous, future or expired state cannot suppress indefinitely; local bounds apply. Pending recovery and explicit grouping stay independent. This is not confidential storage."},

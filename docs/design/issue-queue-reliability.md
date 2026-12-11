@@ -1,9 +1,9 @@
 ---
 title: Bounded issue-queue reliability repair
 doc_type: design
-status: draft
+status: approved
 audience: agents_and_humans
-last_updated: '2026-12-10'
+last_updated: '2026-12-11'
 ---
 
 # Bounded issue-queue reliability repair
@@ -60,3 +60,12 @@ Prepare caller PRs for agent-bus, kg-automation and rrule-go using one immutable
 tested revision. Operator-updated Anthropic `job_workflow_ref` claims must match
 that revision before caller activation. Preview real queue work before application;
 read back actual changes and comment text. Preserve manual grouping and label sets.
+
+Completed December 11: shared PR 1208 and caller PRs agent-bus 165,
+kg-automation 1209 and rrule-go 32 merged after review/green CI and operator claim
+updates. All three actual preview/apply/replay paths passed; each applied one
+issue change and each replay made zero calls/writes. The operations runbook and
+JSON enrollment record retain exact run IDs. The empty rrule-go queue used one
+explicitly identified verification issue, now closed. Automatic intake is enabled
+for all three; grouping remains manual. Observed comments are change-focused, with
+minor retained-label/type wording left as an incremental prompt refinement.
