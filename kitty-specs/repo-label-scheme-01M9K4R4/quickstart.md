@@ -9,10 +9,13 @@
 
 ## Rollout commands
 
-The sequence and its stops are in plan.md, Live rollout (revised 2026-12-11). Commands, in order, from the repo root on main:
+*Revised 2026-12-11 after the post-merge reviews (Codex full-diff review findings 1–3, 5; Sonnet mission review F1, F2). Supersedes the earlier list.*
 
+Run by the lead from office4. `L` = a scratch directory outside the repo, e.g. `~/label-migration-2026-12`. Every mutating command takes `--log $L/label-migration.jsonl`.
+
+**Before the merge, from a checkout of the reviewed `feat/repo-label-scheme` branch** (the module is not on main yet):
 ```
-python3 -m scripts.repo_labels.migrate create-labels
+python3 -m scripts.repo_labels.migrate create-labels --log $L/label-migration.jsonl
 ```
 ```
 gh workflow disable "Spec Lifecycle Labels"
@@ -20,22 +23,31 @@ gh workflow disable "Spec Lifecycle Labels"
 ```
 gh workflow disable "Issue queue administration"
 ```
-(merge the PR; confirm office2 is at the merge SHA)
+Make sure the office2 doc-auditor cannot run with a lock label that does not exist yet (Codex post-merge finding 1). As of 2026-12-11 it is **suspended** (timer disabled; doc-auditor-driver-ops.md § suspension), so there is nothing to pause. Check it and record the state:
 ```
-python3 -m scripts.repo_labels.migrate rename-labels --log <scratch>/label-migration.jsonl
+ssh office2-claude 'systemctl --user is-enabled felix-doc-auditor.timer; systemctl --user is-active felix-doc-auditor.timer felix-doc-auditor.service'
+```
+Only if the timer is enabled and active at rollout time: stop it (`systemctl --user stop felix-doc-auditor.timer`), wait until the service is not `active`, and restart it after the rename below. Never start a timer that was disabled before the rollout.
+
+**Merge the PR.** Then immediately, from main:
+```
+python3 -m scripts.repo_labels.migrate rename-labels --log $L/label-migration.jsonl
+```
+A pair reported `fallback_per_item` (a Felix filer created the new label first) is fine: `plan` migrates those items one by one.
+
+Confirm office2 has pulled the merge (felix-deployer tick, ≤ ~5 min; the checkout's HEAD equals the merge SHA) and agent-prompt-sync has run. If you stopped the doc-auditor timer above, start it again now; otherwise leave it as it was.
+```
+python3 -m scripts.repo_labels.migrate plan --out $L/label-plan.json
+```
+**Kent reviews the plan (C-001). Mandatory stop.**
+```
+python3 -m scripts.repo_labels.migrate apply --plan $L/label-plan.json --log $L/label-migration.jsonl
 ```
 ```
-python3 -m scripts.repo_labels.migrate plan --out <scratch>/label-plan.json
-```
-(Kent reviews the plan)
-```
-python3 -m scripts.repo_labels.migrate apply --plan <scratch>/label-plan.json --log <scratch>/label-migration.jsonl
+python3 -m scripts.repo_labels.migrate verify --plan $L/label-plan.json --out $L/label-verify.json
 ```
 ```
-python3 -m scripts.repo_labels.migrate verify --plan <scratch>/label-plan.json --out <scratch>/label-verify.json
-```
-```
-python3 -m scripts.repo_labels.migrate delete-retired --verified <scratch>/label-verify.json --log <scratch>/label-migration.jsonl
+python3 -m scripts.repo_labels.migrate delete-retired --verified $L/label-verify.json --log $L/label-migration.jsonl
 ```
 ```
 gh workflow enable "Spec Lifecycle Labels"
@@ -46,10 +58,19 @@ gh workflow enable "Issue queue administration"
 ```
 gh workflow run "Spec Lifecycle Labels" -f job=reconcile
 ```
+Roadmap backfill (issues changed while the workflow was off, and P0 issues now mapped to the field's P1 option; Codex post-merge finding 3):
+```
+gh workflow run "Spec Lifecycle Labels" -f job=priority-backfill
+```
 
 ## Probe (SC-005)
 
-Create a sandbox issue of type Feature with `spec/brief`, add `P1`: within one workflow run it has `spec/pending` and not `spec/brief`. Add `spec/ready`: `spec/pending` is removed. Close the sandbox issue.
+*Extended 2026-12-11 (Sonnet mission review F2): the probe also proves that a Felix-style creation sets the issue type, since promotion depends on it.*
+
+1. Create a sandbox issue the way the Felix filers do — `gh api -X POST repos/kentonium3/kg-automation/issues --input -` with `{"title": "[sandbox] label probe", "labels": ["spec/brief", "P1"], "type": "Feature"}`. Confirm `gh api repos/kentonium3/kg-automation/issues/<n> -q .type.name` prints `Feature`. If it is empty, the REST `type` field is not honoured: stop; the filers need the PATCH form.
+2. Within one workflow run the issue has `spec/pending` and not `spec/brief`.
+3. Add `spec/ready`: `spec/pending` is removed.
+4. Close the sandbox issue (`gh issue close <n> --reason "not planned"`).
 
 ## Rollback
 

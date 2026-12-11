@@ -101,6 +101,17 @@ Codex (cross-vendor, read-only) returned 12 findings and "REVISE". Dispositions:
 21. **`issue.type` is optional in the payload** (Codex note on Q4): the workflow always fetches labels, state and type together by GraphQL and never relies on the payload's labels or type.
 22. **In-place rename for one-to-one labels** (Codex simplification, adopted): step 5 above. It cuts per-item writes to the priority and triage merges, keeps every issue's status and spec labels without per-item work, and is reversible. The implementer confirms on a sandbox label that a rename emits no per-issue `labeled` events (the workflows are disabled during the window either way).
 
+## Post-merge review rulings (Codex full-diff + Sonnet mission review, 2026-12-11; lead)
+
+23. **Doc-auditor not running across the rename** (Codex PM-1): the office2 doc-auditor must not tick between the merge and `rename-labels`. It is currently suspended (timer disabled), so the rollout only checks and records that; if it is active at rollout time, it is stopped before the merge and restarted after the rename and office2 convergence. A suspended timer is never started. Chosen over transition-compatible locking, which would put a retired name back into live code.
+24. **Rename runs immediately after the merge** and falls back to per-item migration when both labels exist (Sonnet F1): a Felix filer's REST create can make the new label first.
+25. **`create-labels` runs from the reviewed feature checkout, with `--log`** (Codex PM-2).
+26. **Roadmap backfill job** after re-enabling (Codex PM-3): `job=priority-backfill` re-syncs every open issue's Priority field, covering the disabled window and P0 issues.
+27. **Probe proves type-at-creation** (Sonnet F2) with a Felix-style REST create.
+28. **delete-retired freshness counts apply records only** (WP01 review cycle 2, Codex PM-4): resumable deletion.
+
+The Live rollout sequence above is superseded in detail by quickstart.md § Rollout commands (revised 2026-12-11).
+
 ## Project Structure
 
 ### Documentation (this mission)
