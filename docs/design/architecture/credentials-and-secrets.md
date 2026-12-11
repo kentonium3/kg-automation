@@ -20,6 +20,10 @@ them. For expiry policies and review cadences, see the manifest.
 
 ## Storage Mechanisms
 
+The [credential-management design spike](../../research/felix-credential-management-spike.md)
+evaluates a shared lifecycle standard and 1Password integration for #1132. It is a
+proposal; the mechanisms below describe existing recorded behavior pending reconciliation.
+
 kg-automation uses eight persistent secret storage mechanisms plus hosted ephemeral
 authentication (below). Each persistent credential
 uses the mechanism appropriate to the tool that owns or consumes it. There is

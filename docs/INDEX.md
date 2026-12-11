@@ -193,6 +193,8 @@ All three runbooks are also listed under *Agent-executable* below.
 
 ## Design & Standards
 
+- [Felix credential-management design spike](research/felix-credential-management-spike.md) — proposed lifecycle standard, 1Password CLI assessment and staged follow-up for #1132; live credential changes remain on hold.
+
 ### docs/design/ — Vision and rationale
 
 - [Felix System Overview](<./design/README.md>) — **start here for new contributors.** Day-1 orientation: what Felix is, what it does for Kent, how he interacts with it, key flows, components, and architectural principles. 5 high-level mermaid diagrams.
