@@ -18,6 +18,7 @@ on:
         type: choice
         options:
           - reconcile
+          - priority-backfill
         default: reconcile
 
 permissions:
@@ -298,3 +299,117 @@ jobs:
               changed += 1;
             }
             core.info(`Reconcile complete: ${changed} issue(s) promoted`);
+
+  priority-backfill:
+    # On demand only: re-sync the Felix Roadmap Priority field for every OPEN
+    # issue from its P0-P3 labels, using exactly the event-driven mapping above
+    # (P0 -> the field's P1 option; highest wins; no priority label -> none).
+    # Covers issues relabelled while this workflow was disabled during the
+    # label rollout, and existing P0 issues, neither of which ever produced an
+    # event. Writes only items already in the project whose value differs;
+    # never adds an issue to the project. Bounded to 1,000 open issues.
+    # OPTIONS/PRIORITY_MAP must stay byte-identical to priority-field-sync
+    # (pinned by tests/repo_labels/test_spec_lifecycle_workflow.py).
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.job == 'priority-backfill'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Backfill priority project field
+        uses: actions/github-script@v8
+        env:
+          PROJECT_ID: PVT_kwHOCuNl-84BT-na
+          FIELD_ID: PVTSSF_lAHOCuNl-84BT-nazhUrWLI
+        with:
+          github-token: ${{ secrets.PROJECT_SYNC_PAT }}
+          script: |
+            const OPTIONS = {
+              P1: 'c5a90f0a',
+              P2: 'ca2b4a3f',
+              P3: 'b130af01',
+              none: '530664a5',
+            };
+            // Highest priority wins; P0 shares the field's P1 option.
+            const PRIORITY_MAP = [['P0', 'P1'], ['P1', 'P1'], ['P2', 'P2'], ['P3', 'P3']];
+            const projectId = process.env.PROJECT_ID;
+            const fieldId = process.env.FIELD_ID;
+            // 10 pages of 100 bounds a run at 1,000 open issues.
+            const MAX_PAGES = 10;
+            const { owner, repo } = context.repo;
+
+            let scanned = 0;
+            let notInProject = 0;
+            let inSync = 0;
+            let updated = 0;
+            let cursor = null;
+            let truncated = false;
+            for (let page = 0; page < MAX_PAGES; page++) {
+              const result = await github.graphql(
+                `query($owner: String!, $repo: String!, $cursor: String) {
+                  repository(owner: $owner, name: $repo) {
+                    issues(states: OPEN, first: 100, after: $cursor,
+                           orderBy: {field: CREATED_AT, direction: ASC}) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        number
+                        state
+                        labels(first: 100) { nodes { name } }
+                        projectItems(first: 20) {
+                          nodes {
+                            id
+                            project { id }
+                            fieldValues(first: 50) {
+                              nodes {
+                                ... on ProjectV2ItemFieldSingleSelectValue {
+                                  optionId
+                                  field { ... on ProjectV2SingleSelectField { id } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }`,
+                { owner, repo, cursor }
+              );
+              const issues = result.repository.issues;
+              for (const issue of issues.nodes) {
+                if (issue.state !== 'OPEN') continue;
+                scanned += 1;
+                const item = issue.projectItems.nodes.find(n => n.project.id === projectId);
+                if (!item) {
+                  notInProject += 1;
+                  continue;
+                }
+                const labels = issue.labels.nodes.map(l => l.name);
+                const hit = PRIORITY_MAP.find(([label]) => labels.includes(label));
+                const priority = hit ? hit[1] : 'none';
+                const optionId = OPTIONS[priority];
+                const current = item.fieldValues.nodes
+                  .find(v => v && v.field && v.field.id === fieldId)?.optionId ?? null;
+                if (current === optionId) {
+                  inSync += 1;
+                  continue;
+                }
+                await github.graphql(
+                  `mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+                    updateProjectV2ItemFieldValue(input: {
+                      projectId: $projectId, itemId: $itemId, fieldId: $fieldId,
+                      value: { singleSelectOptionId: $optionId }
+                    }) { projectV2Item { id } }
+                  }`,
+                  { projectId, itemId: item.id, fieldId, optionId }
+                );
+                core.info(`#${issue.number}: Priority ${current ?? 'unset'} -> ${priority} (${optionId})`);
+                updated += 1;
+              }
+              if (!issues.pageInfo.hasNextPage) break;
+              cursor = issues.pageInfo.endCursor;
+              if (page === MAX_PAGES - 1) truncated = true;
+            }
+            if (truncated) {
+              core.warning(`Stopped after ${MAX_PAGES * 100} open issues; later open issues were not checked`);
+            }
+            core.info(`Backfill complete: scanned ${scanned} open issue(s); ` +
+              `${updated} updated, ${inSync} already in sync, ${notInProject} not in the project`);

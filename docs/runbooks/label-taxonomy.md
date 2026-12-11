@@ -56,7 +56,9 @@ automation.
 
 Felix filers apply only `P1` or `P2`; `P0`, `P3` and triage are human
 decisions. The Felix Roadmap project's Priority field mirrors the label
-(`P0` maps to the field's `P1` option).
+(`P0` maps to the field's `P1` option). The mirror is event-driven; to
+re-sync every open issue (for example after the workflow was disabled), run
+`gh workflow run spec-lifecycle.yml -f job=priority-backfill`.
 
 ## Status — optional disposition; remove when it no longer applies
 
