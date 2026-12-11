@@ -4,7 +4,10 @@ corrects #658).
 Detects helper invocations in agent prompts that assume an unstated runtime
 environment (cwd / an inherited ``PYTHONPATH`` / a hardcoded absolute checkout path)
 or write to a HOME-relative path, and distinguishes them from the canonical,
-self-contained form.
+self-contained form. As of #1204 it also flags any mention of
+``~/.openclaw/workspace`` (``STALE_DEFAULT_WORKSPACE``): that is OpenClaw's unused
+starter default, not the configured workspace, so a prompt naming it points the
+agent at files nothing reads. Other ``~/.openclaw/…`` reads stay permitted.
 
 Canonical (compliant) form — the invocation ``cd``s into the exact OpenClaw checkout
 first, so it depends on neither the deployed cwd nor an inherited env var::
@@ -44,6 +47,10 @@ from scripts.openclaw.agents.validate_workspace import (
     SUSPENDED_WORKSPACES,
 )
 
+# Scan exactly what agent-prompt-sync deploys (#1204 review): every in-scope prompt
+# file, not only AGENTS.md, so a deployed SOUL/USER/IDENTITY line is checked too.
+from scripts.openclaw.deploy.deploy_agent_prompts import IN_SCOPE_FILENAMES
+
 #: The one-and-only OpenClaw checkout path on office2. The compliant anchor is an
 #: EXACT match of this literal — a ``cd /home/kgale/repos/kg-automation`` or a
 #: ``cd /tmp/kg-automation`` must NOT satisfy the anchor (Codex MED-4).
@@ -61,6 +68,7 @@ class ViolationKind(enum.Enum):
     PYTHONPATH_ANCHOR = "pythonpath_anchor"
     HARDCODED_ABS_PATH = "hardcoded_abs_path"
     HOME_RELATIVE_WRITE = "home_relative_write"
+    STALE_DEFAULT_WORKSPACE = "stale_default_workspace"
 
 
 #: Per-kind remediation guidance surfaced in each Finding (NFR-004). Every kind now
@@ -85,6 +93,11 @@ _REMEDIATION = {
     ),
     ViolationKind.HOME_RELATIVE_WRITE: (
         "write to a canonical absolute path, not a ~/$HOME-relative one"
+    ),
+    ViolationKind.STALE_DEFAULT_WORKSPACE: (
+        "name the configured workspace /data/services/openclaw/data "
+        "(service-inventory agents.<id>.workspace); ~/.openclaw/workspace is "
+        "OpenClaw's unused starter default"
     ),
 }
 
@@ -136,6 +149,15 @@ _PYTHONPATH_RE = re.compile(r"\$\{PYTHONPATH:\?")
 _HOME_WRITE_RE = re.compile(
     r"(?:>>?|\btee\b)\s+[\"']?(?P<dest>(?:~|\$HOME|\$\{HOME\})/[^\s`\"']*)"
 )
+
+# #1204 — a mention (prose or command) of OpenClaw's starter workspace, under any
+# home spelling (``~``, ``$HOME``, ``/home/<user>``). Any non-word, non-hyphen
+# boundary ends the match (``/``, backtick, quote, ``*``, ``>``, ``]``, ``)``, a
+# sentence-final ``.``, end of line), except a dot followed by a word char, so a
+# lookalike sibling such as ``workspaces-foo``, ``workspace-state.json`` or
+# ``workspace.orphan-archived-…`` is not matched; other ``~/.openclaw/…`` reads
+# (skills, agents, openclaw.json) never contain this segment.
+_STALE_WORKSPACE_RE = re.compile(r"\.openclaw/workspace(?![\w-])(?!\.\w)")
 
 # A waiver marker: `# env-guard: waive <KIND> — <reason>` on the same/previous line.
 _WAIVER_RE = re.compile(r"#\s*env-guard:\s*waive\s+(?P<kind>[a-z_]+)", re.IGNORECASE)
@@ -314,6 +336,13 @@ def _classify(start: int, text: str, path: str) -> list[Finding]:
                     _REMEDIATION[ViolationKind.HOME_RELATIVE_WRITE])
         )
 
+    # The starter-default workspace (#1204) — reported once per logical line.
+    if _STALE_WORKSPACE_RE.search(text):
+        findings.append(
+            Finding(path, start, ViolationKind.STALE_DEFAULT_WORKSPACE, snippet,
+                    _REMEDIATION[ViolationKind.STALE_DEFAULT_WORKSPACE])
+        )
+
     return findings
 
 
@@ -341,18 +370,23 @@ def scan_file(path: Path) -> list[Finding]:
     return scan_text(text, str(path))
 
 
-def _prompt_files(workspace_dir: Path) -> list[Path]:
-    """AGENTS.md under a single workspace, if present.
+def prompt_files(workspace_dir: Path) -> list[Path]:
+    """Every deployed prompt file present under a single workspace, sorted.
 
-    The ``.tmpl`` render mechanism was retired (#752): the committed ``AGENTS.md``
-    is now the sole authoring source, so there is no ``AGENTS.md.tmpl`` to scan.
+    The set is agent-prompt-sync's ``IN_SCOPE_FILENAMES`` (AGENTS/SOUL/USER/IDENTITY),
+    imported rather than copied, so the scan covers exactly what is deployed
+    (#1204). The ``.tmpl`` render mechanism was retired (#752), so there is no
+    ``AGENTS.md.tmpl`` to scan.
     """
-    p = workspace_dir / "AGENTS.md"
-    return [p] if p.is_file() else []
+    return [
+        p
+        for p in (workspace_dir / name for name in sorted(IN_SCOPE_FILENAMES))
+        if p.is_file()
+    ]
 
 
 def scan_agents_root(root: Path) -> list[Finding]:
-    """Scan every active workspace's AGENTS.md under ``root``.
+    """Scan every active workspace's deployed prompt files under ``root``.
 
     Excludes the retired felix-doc-auditor workspace and non-workspace dirs,
     reusing validate_workspace's sets so scope stays in sync.
@@ -361,7 +395,7 @@ def scan_agents_root(root: Path) -> list[Finding]:
     for d in sorted(p for p in root.iterdir() if p.is_dir()):
         if d.name in NON_WORKSPACE_DIRS or d.name in SUSPENDED_WORKSPACES:
             continue
-        for f in _prompt_files(d):
+        for f in prompt_files(d):
             findings.extend(scan_file(f))
     return findings
 

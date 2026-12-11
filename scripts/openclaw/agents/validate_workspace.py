@@ -118,11 +118,14 @@ def check_runtime_env_assumptions(workspace_dir: Path) -> CheckResult:
     guardrail at validation time. Imported lazily to avoid an import cycle
     (``env_assumptions`` imports the exclusion sets from this module).
     """
-    from scripts.openclaw.agents.env_assumptions import scan_file  # noqa: PLC0415 (cycle-break)
+    from scripts.openclaw.agents.env_assumptions import (  # noqa: PLC0415 (cycle-break)
+        prompt_files,
+        scan_file,
+    )
 
-    # The ``.tmpl`` render mechanism was retired (#752); the committed AGENTS.md
-    # is the sole authoring source, so only it is scanned.
-    findings = list(scan_file(workspace_dir / "AGENTS.md"))
+    # Every file agent-prompt-sync deploys (IN_SCOPE_FILENAMES), not only AGENTS.md
+    # (#1204). The ``.tmpl`` render mechanism was retired (#752).
+    findings = [f for p in prompt_files(workspace_dir) for f in scan_file(p)]
     if not findings:
         return CheckResult("runtime_env_assumptions", True, "ok")
     detail = "; ".join(f"{Path(f.path).name}:{f.line} {f.kind.value}" for f in findings)
