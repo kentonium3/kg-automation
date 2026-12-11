@@ -47,7 +47,7 @@ jobs:
       contents: read
       issues: write
       id-token: write
-    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@e69b76adb97f12b9270c88dd8a6f6a0b59355e03
+    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@29eff88db6c72e61f43218a175cfc88bb72e8335
     with:
       mode: >-
         ${{ github.event_name == 'issues' && 'event' ||
