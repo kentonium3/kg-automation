@@ -659,3 +659,33 @@ def test_verify_refuses_plan_for_another_repository(h: Harness, tmp_path: Path) 
     code, out = other.run("--repo", "someone/else", "apply", "--plan", str(h.plan),
                           "--log", str(tmp_path / "l2.jsonl"))
     assert code == 1 and other.fake.write_count == 0
+
+
+# --------------------------------------------------------------------------- #
+# delete-retired is resumable and idempotent (post-merge fix A)
+# --------------------------------------------------------------------------- #
+
+
+def test_delete_rerun_is_idempotent_without_fresh_verify(h: Harness) -> None:
+    _applied_and_verified(h)
+    code, out = h.delete()
+    assert code == 0, out
+    writes = h.fake.write_count
+    code, out = h.delete()  # identical rerun, same verification record
+    assert code == 0, out
+    assert out["deleted"] == []
+    assert h.fake.write_count == writes
+
+
+def test_delete_resumes_after_failure_mid_deletion(h: Harness) -> None:
+    _applied_and_verified(h)
+    retired_present = sorted(n for n in h.fake.labels if n in TAX.retired_names())
+    assert len(retired_present) > 3
+    h.fault(3, "error")  # third label deletion fails (HTTP 500, not applied)
+    code, out = h.delete()
+    assert code == 1 and "error" in out
+    assert sum(1 for n in h.fake.labels if n in TAX.retired_names()) == len(retired_present) - 2
+    code, out = h.delete()  # resume with the same verification record
+    assert code == 0, out
+    assert len(out["deleted"]) == len(retired_present) - 2
+    assert not set(h.fake.labels) & TAX.retired_names()

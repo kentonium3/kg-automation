@@ -465,6 +465,12 @@ def cmd_verify(tax: Taxonomy, client: Client, repo: str, plan_path: Path, out: P
     return (EXIT_OK if record["passed"] else EXIT_REFUSED), summary
 
 
+def _is_apply_write(line: dict[str, Any]) -> bool:
+    """An apply item record (no ``op``, carries ``number``) whose write landed or may have."""
+    return ("op" not in line and "number" in line
+            and line.get("phase") in {"done", "uncertain"})
+
+
 def cmd_delete_retired(tax: Taxonomy, client: Client, repo: str, verified_path: Path,
                        log: ChangeLog) -> tuple[int, dict[str, Any]]:
     record, _ = _read_json(verified_path, "verification record")
@@ -489,8 +495,11 @@ def cmd_delete_retired(tax: Taxonomy, client: Client, repo: str, verified_path: 
         verified_at = _parse_iso(str(record.get("at")))
     except ValueError:
         raise Refused("verification record has no valid 'at'") from None
-    writes = [ln for ln in lines if ln.get("phase") in {"done", "uncertain"}]
-    if writes and verified_at <= _parse_iso(writes[-1]["at"]):
+    # Only apply runs count: label writes (create/rename/update, and this command's
+    # own deletions) must not make the record stale, or a resumed or repeated
+    # delete-retired would refuse after its first label.
+    writes = [ln for ln in lines if ln.get("op") == "apply-start" or _is_apply_write(ln)]
+    if writes and verified_at <= max(_parse_iso(ln["at"]) for ln in writes):
         raise Refused("verification record is older than the last apply write; run verify again")
     retired = tax.retired_names()
     carriers = sorted(item.number for item in client.iter_issues() if item.labels & retired)
