@@ -37,7 +37,7 @@ These instructions provide Gemini-specific (including Antigravity CLI) guidance 
      spec-kitty next --agent antigravity --mission <mission-slug>
      ```
    - Do not execute Claude-specific slash commands; instead, execute the underlying CLI commands directly via shell command tools.
-   - **Spec Readiness Gate**: Ensure the GitHub issue has the `spec: ready` label before running `spec-kitty specify`.
+   - **Spec Readiness Gate**: Ensure the GitHub issue has the `spec/ready` label before running `spec-kitty specify`.
 
 4. **Change Control Guardrails & Risk Taxonomy:**
    - Check the tier of any proposed change against `docs/design/architecture/data/change-risk-taxonomy.json`:

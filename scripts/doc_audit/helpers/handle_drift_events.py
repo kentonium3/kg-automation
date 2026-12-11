@@ -147,7 +147,7 @@ def load_mappings(path: Path) -> list[Mapping]:
                 doc_targets=m["doc_targets"],
                 rationale=m["rationale"],
                 issue_title_prefix=m["issue_title_prefix"],
-                issue_labels=m.get("issue_labels", ["spec: brief"]),
+                issue_labels=m.get("issue_labels", ["spec/brief"]),
             )
         )
     return mappings

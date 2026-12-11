@@ -164,37 +164,40 @@ canonical statement is rule 6 of "Workflow System Rules" in `~/.claude/CLAUDE.md
 **Finding the next work item:**
 
 Query the issue queue for the highest priority open feature in the active
-milestone:
+milestone. Priority is a plain `P0`–`P3` label; kind is the native issue
+type, never a label (see [`docs/runbooks/label-taxonomy.md`](docs/runbooks/label-taxonomy.md)):
 
 ```bash
 gh issue list --repo kentonium3/kg-automation \
-  --label P1-feature \
+  --label P1 \
+  --search "type:Feature" \
   --state open \
   --limit 5 \
   --json number,title,body,labels,milestone
 ```
 
 Select the highest priority open issue. Read the full issue body — it is
-the spec. If multiple P1-feature issues exist, prefer the one assigned to
+the spec. If multiple P1 Feature issues exist, prefer the one assigned to
 the active milestone.
 
 **Spec readiness gate:**
-Before entering the spec-kitty workflow, the issue MUST have the `spec: ready`
+Before entering the spec-kitty workflow, the issue MUST have the `spec/ready`
 label. Issues follow a three-label lifecycle:
 
-- `spec: brief` — default on new feature/infra issues. Low-friction capture.
-- `spec: pending` — auto-added by GitHub Actions when a P1/P2 priority label
-  is applied. Signals "needs body formalized before spec-kitty." Visible in
-  project board for planning/sweep queries.
-- `spec: ready` — manually applied after the issue body meets the structured
+- `spec/brief` — default on new Feature/Task issues. Low-friction capture.
+- `spec/pending` — auto-added by GitHub Actions when `P1` or `P2` is applied
+  to an open issue of type Feature or Task (plus a daily reconcile).
+  Signals "needs body formalized before spec-kitty." Visible in project
+  board for planning/sweep queries.
+- `spec/ready` — manually applied after the issue body meets the structured
   template (`.github/ISSUE_TEMPLATE/feature.md` or `infra.md`). Clears the
   issue for `/spec-kitty.specify`.
 
-Do not run `/spec-kitty.specify` on an issue without `spec: ready`.
-To find issues needing formalization, query for `spec: pending`.
+Do not run `/spec-kitty.specify` on an issue without `spec/ready`.
+To find issues needing formalization, query for `spec/pending`.
 
 **Implementation sequence:**
-1. Verify the issue has the `spec: ready` label
+1. Verify the issue has the `spec/ready` label
 2. Read the issue body completely before starting anything else
 3. Run spec-kitty specify using the issue body as input
 4. Follow the full spec-kitty workflow:
@@ -260,11 +263,11 @@ complete merged diff (after all WPs merge; for feature-branch missions, before
 `feat → main`) for cross-WP issues per-WP reviews can't see. These are not optional.
 Canonical description in the global `~/.claude/CLAUDE.md` "Codex review checkpoints".
 
-**Issue types and their workflows:**
-- `P1-feature` / `P2-feature` → full spec-kitty workflow above
-- `P1-bug` / `P2-bug` → spec-kitty software-dev mission, fix-focused
-- `P1-infra` / `P2-infra` → check risk tier in issue body first; Tier 0 = generate only
-- `P1-rfc` → discussion and decision recording; no implementation until converted to feature/infra issue
+**Issue types and their workflows** (priority `P0`–`P3` × native issue type):
+- Feature at `P1`/`P2` → full spec-kitty workflow above
+- Bug at `P1`/`P2` → spec-kitty software-dev mission, fix-focused
+- Task (infrastructure, maintenance, migration) at `P1`/`P2` → check risk tier in issue body first; Tier 0 = generate only
+- RFC → discussion and decision recording; no implementation until converted to a Feature or Task issue
 
 **Legacy specs:** historical specs F001–F020 lived in `docs/archive/func-spec/`
 until 2026-09-07; they now live in the private [`kg-auto-aux`](https://github.com/kentonium3/kg-auto-aux)

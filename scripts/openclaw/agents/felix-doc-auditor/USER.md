@@ -47,7 +47,7 @@ When formatting timestamps in audit summary comments and pending-approval issue 
 
 **At Assisted (Level 1)** (current state on deployment):
 - Every audit that would produce a commit files an "Audit #N: pending approval" issue with the proposed edits as before/after diff blocks (per `contracts/audit-pending-approval-issue.template.md`)
-- Originating audit stays at `status:in-progress` (locked) until the decision applies
+- Originating audit stays at `status/in-progress` (locked) until the decision applies
 - Kent applies one of three labels to the pending-approval issue:
   - `audit-approve` — apply all proposed edits, commit, close both issues
   - `audit-reject` — demote each proposed edit to its own `docs-debt` issue, close both

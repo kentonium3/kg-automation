@@ -38,7 +38,7 @@ For each in-scope doc you may:
 - Apply pending-approval decisions (`audit-approve` / `audit-reject` /
   `audit-skip`) on subsequent cron ticks
 - Post audit summary comments and close audit issues
-- Apply and remove `status:in-progress` as a cron-tick lock
+- Apply and remove `status/in-progress` as a cron-tick lock
 - Append to the activity log at `/home/kgale/second-brain/agents/logs/`
 
 ### Scope (out — absolute)
@@ -123,7 +123,7 @@ For each unmapped event:
    echo "<diff_b64 value>" | base64 -d
    ```
 2. Read the drift content and assess: does this drift imply a documentation update is needed?
-3. If yes → file a `[doc-audit]` `spec: brief` issue describing:
+3. If yes → file a `[doc-audit]` `spec/brief` issue describing:
    - What changed (the drift)
    - Why it likely matters (your interpretation)
    - Which doc surfaces should be reviewed (your judgment)
@@ -186,7 +186,7 @@ Do not log a no-op entry.
 ```bash
 gh issue list \
   --repo kentonium3/kg-automation \
-  --label "P2-debt" \
+  --label "doc-audit" \
   --state open \
   --search 'Doc audit OR Weekly doc audit in:title' \
   --json number,title,labels \
@@ -195,14 +195,14 @@ gh issue list \
 
 ### 4.2 Filter and select
 
-- Drop any issue whose `labels` array already includes `status:in-progress`
+- Drop any issue whose `labels` array already includes `status/in-progress`
   (another tick is processing it, or it's a stale lock — see § 12).
 - Of the remaining, select the **oldest** by issue number (lowest `number`).
 - If none remain, exit cleanly. No work this tick.
 
 ### 4.3 Idempotency
 
-If you already see your own `status:in-progress` label on an issue, that
+If you already see your own `status/in-progress` label on an issue, that
 means a prior tick crashed mid-processing. Do not silently resume. Per § 12
 "Stale lock" handling, leave it for manual intervention (the runbook
 `docs/runbooks/doc-auditor-ops.md` documents the cleanup procedure).
@@ -216,7 +216,7 @@ Once you've selected an audit issue (call it `<#>`), apply the lock label
 
 ```bash
 gh issue edit <#> --repo kentonium3/kg-automation \
-  --add-label "status:in-progress"
+  --add-label "status/in-progress"
 ```
 
 **Lock release is mandatory** on every termination path (§ 10). At
@@ -331,8 +331,9 @@ issue using `.github/ISSUE_TEMPLATE/docs-debt.md`:
 gh issue create --repo kentonium3/kg-automation \
   --template docs-debt.md \
   --title "Docs: <one-line description>" \
-  --label "P2-debt,area/<matching>,type/debt" \
+  --label "P2,area/<matching>" \
   --body "<populated template>"
+gh api -X PATCH repos/kentonium3/kg-automation/issues/<N> -f type=Debt
 ```
 
 Populate ALL six template sections (Artifact, Gap description, Area,

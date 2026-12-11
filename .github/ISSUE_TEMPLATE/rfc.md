@@ -2,7 +2,8 @@
 name: RFC
 about: Design proposal or architectural decision requiring discussion
 title: "RFC: "
-labels: P1-rfc
+labels: status/needs-triage
+type: RFC
 assignees: ''
 ---
 

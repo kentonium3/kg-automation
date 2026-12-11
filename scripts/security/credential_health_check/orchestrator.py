@@ -597,7 +597,8 @@ def _process_liveness_alert(
         issue_number = create_issue(
             title=title,
             body=body,
-            labels=("P1-bug", "area/infrastructure"),
+            labels=("P1", "area/infrastructure"),
+            issue_type="Bug",
         )
     except GitHubWriteError as e:
         _log(

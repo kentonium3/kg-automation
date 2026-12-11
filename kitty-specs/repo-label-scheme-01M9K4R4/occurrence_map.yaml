@@ -1,0 +1,52 @@
+# Occurrence map for repo-label-scheme-01M9K4R4 (DIRECTIVE_035).
+# The "term" is a family: every retired label name in
+# docs/design/architecture/data/label-taxonomy.json -> retired (P0-bug ... P3 - feature,
+# P3-candidate, status:*, spec: *, won't fix) plus the never-existing area/escalation.
+# Each maps to the replacement(s) recorded there; the taxonomy file is authoritative.
+
+target:
+  term: "retired kg-automation label names (P1-feature, P2-bug, spec: ready, status:blocked, ...)"
+  replacement: "new label names per label-taxonomy.json (P1, P2, spec/ready, status/blocked, ...)"
+  operation: rename
+
+categories:
+  code_symbols:         { action: rename }                 # label string literals in Python and workflow JS
+  import_paths:         { action: do_not_change }          # no module path contains a label name
+  filesystem_paths:     { action: do_not_change }          # no path contains a label name
+  serialized_keys:      { action: manual_review }          # issue-queue.json catalog keys rename; history strings inside JSON (updated_by, notes) stay
+  cli_commands:         { action: rename }                 # gh --label / --search arguments in scripts, workflows, docs
+  user_facing_strings:  { action: rename_if_user_visible } # live docs, agent prompts, templates, runbooks
+  tests_fixtures:       { action: rename }                 # assertions on labels a filer sends; frozen historical fixtures excepted below
+  logs_telemetry:       { action: do_not_change }          # no metric or log key is a label name
+
+exceptions:
+  - path: "kitty-specs/**"
+    action: do_not_change
+    reason: "Mission records are history (C-002)"
+  - path: "docs/diagnostics/**"
+    action: do_not_change
+    reason: "Dogfood journals and filing packets are history (C-002)"
+  - path: "docs/research/**"
+    action: do_not_change
+    reason: "Research findings record the labels in use when written (C-002)"
+  - path: "docs/design/research/**"
+    action: do_not_change
+    reason: "Research record (C-002)"
+  - path: "docs/design/coherence/decisions.jsonl"
+    action: do_not_change
+    reason: "Append-only decision log (C-002)"
+  - path: "docs/design/architecture/baselines/**"
+    action: do_not_change
+    reason: "Frozen baselines and cutover log (C-002)"
+  - path: "docs/design/architecture/adr/**"
+    action: do_not_change
+    reason: "ADRs are decision records (C-002)"
+  - path: "docs/archive/**"
+    action: do_not_change
+    reason: "Archive pointer (C-002)"
+  - path: "scripts/openclaw/agents/tests/fixtures/*-pre-1143.txt"
+    action: do_not_change
+    reason: "Frozen copies of prompts as they were before #1143"
+  - path: ".kittify/**"
+    action: do_not_change
+    reason: "spec-kitty owned"

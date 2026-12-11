@@ -67,7 +67,7 @@ def _make_mapping():
         ],
         rationale="OpenClaw cron drift implies service inventory may need updates.",
         issue_title_prefix="[doc-audit] openclaw-cron drift",
-        issue_labels=["P3-candidate", "spec: brief", "area/felix-core"],
+        issue_labels=["status/needs-triage", "spec/brief", "area/felix-core"],
     )
 
 

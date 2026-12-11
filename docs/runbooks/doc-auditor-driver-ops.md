@@ -430,7 +430,7 @@ first runs the existing deterministic pattern-matching path; if it
 returns zero auto-applyable proposals, the no-proposals branch invokes
 `audit_interpretation.interpret_audit(client, context)`. When
 `[audit_interpretation].enabled = false`, the no-proposals branch
-falls back to the pre-#400 behavior (release the `status:in-progress`
+falls back to the pre-#400 behavior (release the `status/in-progress`
 lock + post a "no automatable edits detected" comment for operator
 triage). The deterministic-proposals path (when proposals IS non-empty)
 is unaffected.
@@ -498,7 +498,10 @@ Every processed in-scope doc lands one row in
 `audit_issue:int` replaces `event_id`/`baseline`/`mapping_id`, and
 `judgment_required_posted` replaces drift's `issue_filed` since audit
 appends a comment to the EXISTING audit issue rather than creating a
-new one). Read-only CLI subcommands:
+new one). A debt or pending-approval issue that `gh` refused to create is
+recorded as `filing_failed`, never as `issue_filed`/`pr_filed` (#1201); a
+non-zero `filing_failed` count means lost follow-up work to re-file by hand.
+Read-only CLI subcommands:
 
 ```bash
 # Triage rate (NFR-001 metric)
@@ -554,7 +557,7 @@ ssh office2-claude 'gh issue view <recent-doc-audit-issue> --comments'
 
 Expected: the audit issue receives the pre-#400 "no automatable edits
 detected" comment from `handle_audit_routing.py` (today-merged
-behavior) and the `status:in-progress` lock is released. The ledger
+behavior) and the `status/in-progress` lock is released. The ledger
 file is preserved — entries already written (Tier A commits, Tier B
 pending-approval issues, auto-closed audits) remain in their final
 state.
@@ -665,9 +668,9 @@ item. If the queue still doesn't drain after two ticks, see
 
 ## Stuck lock recovery
 
-Pre-#343 the operator had to manually clear stuck `status:in-progress`
+Pre-#343 the operator had to manually clear stuck `status/in-progress`
 locks. Post-#343 the driver recovers them automatically per spec FR-014:
-on each tick the driver enumerates issues carrying `status:in-progress`,
+on each tick the driver enumerates issues carrying `status/in-progress`,
 checks whether the holder is the current driver process (it never is —
 the driver is stateless), and clears the orphaned lock.
 
@@ -678,7 +681,7 @@ If a lock persists across two consecutive ticks:
 ssh office2-claude 'cat /data/services/openclaw/felix-doc-auditor-driver/last-tick.json | jq ".errors"'
 
 # If confirmed orphan, clear manually
-gh issue edit <number> --repo kentonium3/kg-automation --remove-label "status:in-progress"
+gh issue edit <number> --repo kentonium3/kg-automation --remove-label "status/in-progress"
 ```
 
 Note: an issue with a referenced `audit-pending-approval` issue and no
@@ -774,7 +777,7 @@ Common failure classes:
   Restore via `git checkout` + redeploy.
 - `JudgmentResponseParseError` → the LLM returned something the response
   parser can't handle. Re-run with `--dry-run` to see the raw response.
-  If reproducible, file a P2-bug — do **not** edit the prompt blindly.
+  If reproducible, file a P2 bug — do **not** edit the prompt blindly.
 
 ### Stale signal
 
@@ -813,7 +816,7 @@ Likely causes:
    `last-tick.json`. This is correct behaviour.
 3. **Loop bug**: a single audit is re-classified repeatedly. Inspect
    `judgment.tier_classification_calls` against the queue size and
-   `last-tick.json` activity log — if calls ≫ queue size, file a P2-bug.
+   `last-tick.json` activity log — if calls ≫ queue size, file a P2 bug.
 
 Re-baseline annually (see [Re-baselining cadence](<#re-baselining-cadence>)).
 

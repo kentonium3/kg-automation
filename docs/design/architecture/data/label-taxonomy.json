@@ -1,0 +1,374 @@
+{
+  "schema_version": "1.0",
+  "last_updated": "2026-12-11",
+  "updated_by": "repo-label-scheme-01M9K4R4 (#1201) + WP02 (guard exemption for the taxonomy reference doc, whose old-to-new table must name retired labels)",
+  "repository": "kentonium3/kg-automation",
+  "description": "Authoritative kg-automation GitHub label scheme: the live label set, the retired-label mapping (old name to new labels plus the native issue type it implies) and the path globs the retired-label guard treats as history or exempt. Read by scripts/repo_labels/taxonomy.py.",
+  "axes": {
+    "priority": "Exactly one per prioritised issue. Kind is the native issue type, never a label.",
+    "status": "Optional disposition; remove when it no longer applies.",
+    "spec": "spec-kitty readiness lifecycle: spec/brief, then spec/pending, then spec/ready.",
+    "area": "Subsystem; one or more.",
+    "closure": "Why an issue was closed without the work.",
+    "tracking": "Automation and upstream tracking markers."
+  },
+  "labels": {
+    "P0": {
+      "axis": "priority",
+      "description": "Priority 0: critical, blocking active work. Fix now.",
+      "color": "b60205"
+    },
+    "P1": {
+      "axis": "priority",
+      "description": "Priority 1: planned for the current cycle.",
+      "color": "d93f0b"
+    },
+    "P2": {
+      "axis": "priority",
+      "description": "Priority 2: backlog, after the current cycle.",
+      "color": "fbca04"
+    },
+    "P3": {
+      "axis": "priority",
+      "description": "Priority 3: low priority, someday.",
+      "color": "cfd3d7"
+    },
+    "status/needs-triage": {
+      "axis": "status",
+      "description": "Needs classification, priority or labels reviewed. Remove once triaged.",
+      "color": "ededed"
+    },
+    "status/needs-decision": {
+      "axis": "status",
+      "description": "Waiting on an operator decision or judgment call. Remove once decided.",
+      "color": "d876e3"
+    },
+    "status/blocked": {
+      "axis": "status",
+      "description": "On hold, blocked on an external or upstream dependency. Remove when unblocked.",
+      "color": "6e7781"
+    },
+    "status/deferred": {
+      "axis": "status",
+      "description": "Deliberately postponed; do not start now. Remove when picked up again.",
+      "color": "c2e0c6"
+    },
+    "status/in-progress": {
+      "axis": "status",
+      "description": "An automated agent is processing this issue. Remove if older than 30 minutes.",
+      "color": "fbca04"
+    },
+    "spec/brief": {
+      "axis": "spec",
+      "description": "Issue captured but not yet structured for spec-kitty",
+      "color": "e8d44d"
+    },
+    "spec/pending": {
+      "axis": "spec",
+      "description": "Promoted to P1/P2 — needs body formalized before spec-kitty",
+      "color": "e8a020"
+    },
+    "spec/ready": {
+      "axis": "spec",
+      "description": "Issue body meets template standard, ready for spec-kitty workflow",
+      "color": "0e8a16"
+    },
+    "wontfix": {
+      "axis": "closure",
+      "description": "Issue as filed is obsolete, permanently deprioritized, not a fit, not a real issue.",
+      "color": "8f7b93"
+    },
+    "duplicate": {
+      "axis": "closure",
+      "description": "Closed as duplicate.",
+      "color": "2b060d"
+    },
+    "area/biz-ops": {
+      "axis": "area",
+      "description": "Intentional LLC, CT acquisition, metalbox",
+      "color": "0ea5e9"
+    },
+    "area/content": {
+      "axis": "area",
+      "description": "Copy, graphics, video, transcription shared services",
+      "color": "0ea5e9"
+    },
+    "area/docs": {
+      "axis": "area",
+      "description": "Documentation architecture, MkDocs, Obsidian sync",
+      "color": "0ea5e9"
+    },
+    "area/ea": {
+      "axis": "area",
+      "description": "Executive Assistant capability",
+      "color": "0ea5e9"
+    },
+    "area/felix-core": {
+      "axis": "area",
+      "description": "Constitution, agent registry, operating modes, ClawHub",
+      "color": "0ea5e9"
+    },
+    "area/infrastructure": {
+      "axis": "area",
+      "description": "office2, Docker, Tailscale, networking, hardware, credentials, monitoring",
+      "color": "0ea5e9"
+    },
+    "area/security": {
+      "axis": "area",
+      "description": "Hardening, audit, access control, fail2ban, UFW",
+      "color": "0ea5e9"
+    },
+    "area/task-intel": {
+      "axis": "area",
+      "description": "Vikunja, task enrichment, escalation engine",
+      "color": "0ea5e9"
+    },
+    "area/tooling": {
+      "axis": "area",
+      "description": "Spec-kitty, Claude Code, OpenClaw, Python tooling — how we work, not Felix itself",
+      "color": "0ea5e9"
+    },
+    "audit-pending-approval": {
+      "axis": "tracking",
+      "description": "Doc audit awaiting Kent's review",
+      "color": "fbca04"
+    },
+    "audit-approve": {
+      "axis": "tracking",
+      "description": "Apply proposed edits and close audit",
+      "color": "0e8a16"
+    },
+    "audit-reject": {
+      "axis": "tracking",
+      "description": "Demote proposed edits to debt; close audit",
+      "color": "d93f0b"
+    },
+    "audit-skip": {
+      "axis": "tracking",
+      "description": "Close audit with no action",
+      "color": "cccccc"
+    },
+    "doc-audit": {
+      "axis": "tracking",
+      "description": "Auto-filed by doc-audit pipeline; gates driver signal source",
+      "color": "0e8a16"
+    },
+    "ci-failing": {
+      "axis": "tracking",
+      "description": "Rolling issue tracking a failing CI workflow",
+      "color": "d73a4a"
+    },
+    "spec-kitty": {
+      "axis": "tracking",
+      "description": "Tracks spec-kitty (the tool) bugs, friction, and upgrade issues we hit as users/contributors",
+      "color": "c5a3ff"
+    },
+    "upstream-filed": {
+      "axis": "tracking",
+      "description": "Tracks a bug filed upstream (e.g., Priivacy-ai/spec-kitty#NNNN); body carries the Upstream link",
+      "color": "5319e7"
+    },
+    "upstream-pending-release": {
+      "axis": "tracking",
+      "description": "Issues filed upstream that are closed-fixed and pending release.",
+      "color": "5319e7"
+    },
+    "upstream-released": {
+      "axis": "tracking",
+      "description": "Upstream fixed and released issues.",
+      "color": "5319e7"
+    },
+    "upstream-pr-submitted": {
+      "axis": "tracking",
+      "description": "PR submitted upstream and under review (not yet merged/closed)",
+      "color": "5319e7"
+    }
+  },
+  "retired": {
+    "P0-bug": {
+      "to": [
+        "P0"
+      ],
+      "type": "Bug",
+      "rename": false
+    },
+    "P0-infra": {
+      "to": [
+        "P0"
+      ],
+      "type": "Task",
+      "rename": false
+    },
+    "P1-bug": {
+      "to": [
+        "P1"
+      ],
+      "type": "Bug",
+      "rename": false
+    },
+    "P2-bug": {
+      "to": [
+        "P2"
+      ],
+      "type": "Bug",
+      "rename": false
+    },
+    "P3-bug": {
+      "to": [
+        "P3"
+      ],
+      "type": "Bug",
+      "rename": false
+    },
+    "P1-feature": {
+      "to": [
+        "P1"
+      ],
+      "type": "Feature",
+      "rename": false
+    },
+    "P2-feature": {
+      "to": [
+        "P2"
+      ],
+      "type": "Feature",
+      "rename": false
+    },
+    "P1-infra": {
+      "to": [
+        "P1"
+      ],
+      "type": "Task",
+      "rename": false
+    },
+    "P2-infra": {
+      "to": [
+        "P2"
+      ],
+      "type": "Task",
+      "rename": false
+    },
+    "P1-debt": {
+      "to": [
+        "P1"
+      ],
+      "type": "Debt",
+      "rename": false
+    },
+    "P2-debt": {
+      "to": [
+        "P2"
+      ],
+      "type": "Debt",
+      "rename": false
+    },
+    "P3-debt": {
+      "to": [
+        "P3"
+      ],
+      "type": "Debt",
+      "rename": false
+    },
+    "P1-rfc": {
+      "to": [
+        "P1"
+      ],
+      "type": "RFC",
+      "rename": false
+    },
+    "P2-rfc": {
+      "to": [
+        "P2"
+      ],
+      "type": "RFC",
+      "rename": false
+    },
+    "P3 - feature": {
+      "to": [
+        "P3"
+      ],
+      "type": "Feature",
+      "rename": false
+    },
+    "P3-candidate": {
+      "to": [
+        "status/needs-triage"
+      ],
+      "type": null,
+      "rename": false
+    },
+    "status:triage": {
+      "to": [
+        "status/needs-triage"
+      ],
+      "type": null,
+      "rename": false
+    },
+    "status:blocked": {
+      "to": [
+        "status/blocked"
+      ],
+      "type": null,
+      "rename": true
+    },
+    "status:in-progress": {
+      "to": [
+        "status/in-progress"
+      ],
+      "type": null,
+      "rename": true
+    },
+    "status:judgment-required": {
+      "to": [
+        "status/needs-decision"
+      ],
+      "type": null,
+      "rename": true
+    },
+    "spec: brief": {
+      "to": [
+        "spec/brief"
+      ],
+      "type": null,
+      "rename": true
+    },
+    "spec: pending": {
+      "to": [
+        "spec/pending"
+      ],
+      "type": null,
+      "rename": true
+    },
+    "spec: ready": {
+      "to": [
+        "spec/ready"
+      ],
+      "type": null,
+      "rename": true
+    },
+    "won't fix": {
+      "to": [
+        "wontfix"
+      ],
+      "type": null,
+      "rename": true
+    }
+  },
+  "historical_paths": [
+    "kitty-specs/**",
+    "docs/diagnostics/**",
+    "docs/research/**",
+    "docs/design/research/**",
+    "docs/design/coherence/decisions.jsonl",
+    "docs/design/architecture/baselines/**",
+    "docs/design/architecture/adr/**",
+    "docs/archive/**",
+    "scripts/openclaw/agents/tests/fixtures/*-pre-1143.txt"
+  ],
+  "guard_exempt_paths": [
+    "docs/design/architecture/data/label-taxonomy.json",
+    "docs/runbooks/label-taxonomy.md",
+    "scripts/repo_labels/**",
+    "tests/repo_labels/**"
+  ]
+}

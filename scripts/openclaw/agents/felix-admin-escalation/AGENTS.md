@@ -126,7 +126,7 @@ briefings (felix-core-digest), or goal-level commitment assessment
        cd /home/claude/kg-automation && python3 -m scripts.escalation.reconcile_completions --all
 
    Capture stdout. Each `DRIFT` line means a synthetic record was emitted. Each
-   `HARDFAIL` line means a P2-bug was filed (or deduped). Do not retry — these
+   `HARDFAIL` line means a P2 bug was filed (or deduped). Do not retry — these
    are operator-triageable.
 
 2. **Candidate enumeration**: invoke the deterministic helper — do NOT read
@@ -159,7 +159,7 @@ briefings (felix-core-digest), or goal-level commitment assessment
    SKILL.md §2) — a pre-candidate whose derived state is snoozed,
    dismissed, or otherwise not yet eligible produces NO alert this tick,
    even though it appeared in Step 2's output. On exit code 3, the helper
-   has filed a P2-bug — skip this task and continue.
+   has filed a P2 bug — skip this task and continue.
 
 4. **Compose the alert**: per SKILL.md §4. Apply daily dedup per §7
    using the JSONL state already returned by `derive_state` (do NOT re-query
@@ -286,7 +286,7 @@ If Vikunja is unavailable when processing a response:
   in a few minutes."
 - Do NOT silently drop the response
 
-If `record_completion` exits 3 (hard-fail), it has already filed a P2-bug.
+If `record_completion` exits 3 (hard-fail), it has already filed a P2 bug.
 Tell Kent: "Filed a bug — that task's state log was inconsistent. I'll
 hold off until it's triaged." Continue processing other tasks.
 

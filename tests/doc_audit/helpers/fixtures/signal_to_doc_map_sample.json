@@ -15,7 +15,7 @@
       ],
       "rationale": "OpenClaw cron config drift implies service-inventory.json may need updating.",
       "issue_title_prefix": "[doc-audit] openclaw-cron drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "listening-ports-drift",
@@ -28,7 +28,7 @@
       ],
       "rationale": "Listening ports changed.",
       "issue_title_prefix": "[doc-audit] listening-ports drift",
-      "issue_labels": ["P3-candidate", "spec: brief"]
+      "issue_labels": ["status/needs-triage", "spec/brief"]
     }
   ]
 }

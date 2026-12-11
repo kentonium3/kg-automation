@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 from typing import Any, Optional
 
 import pytest
@@ -592,8 +593,8 @@ def test_file_invokes_when_no_dedup_match(monkeypatch):
                 '{"issue_number": 555, '
                 '"issue_url": "https://github.com/kentonium3/kg-automation/issues/555", '
                 '"title": "Bug: Escalation hard-fail: Task (task #1234) — malformed JSONL", '
-                '"labels": ["P2-bug", "area/escalation", "spec: ready"]}\n'
-                "SUMMARY: type=bug priority=P2 area=escalation tier=3 spec=ready issue=#555"
+                '"labels": ["P2", "area/task-intel", "spec/ready"]}\n'
+                "SUMMARY: type=bug priority=P2 area=task-intel tier=3 spec=ready issue=#555"
             )
         )
 
@@ -631,7 +632,7 @@ def test_file_invokes_when_no_dedup_match(monkeypatch):
     assert "--priority" in felix_argv
     assert felix_argv[felix_argv.index("--priority") + 1] == "P2"
     assert "--area" in felix_argv
-    assert felix_argv[felix_argv.index("--area") + 1] == "escalation"
+    assert felix_argv[felix_argv.index("--area") + 1] == "task-intel"
     assert "--title" in felix_argv
     title_arg = felix_argv[felix_argv.index("--title") + 1]
     # Title MUST match the Entity 5 format (em dash, not ASCII hyphens).
@@ -839,9 +840,70 @@ def test_file_returns_error_on_dedup_failure(monkeypatch):
 
 def test_hard_fail_labels_constant():
     """``HARD_FAIL_LABELS`` is the canonical label list."""
-    assert HARD_FAIL_LABELS == ["P2-bug", "area/escalation"]
+    assert HARD_FAIL_LABELS == ["P2", "area/task-intel"]
 
 
 def test_repo_constant():
     """``REPO`` pins to the kg-automation repository."""
     assert REPO == "kentonium3/kg-automation"
+
+
+# ---------------------------------------------------------------------------
+# #1201: every label the hard-fail chain applies exists in the live scheme
+# ---------------------------------------------------------------------------
+
+
+def _labels_felix_would_apply(felix_argv: list[str]) -> list[str]:
+    """Run felix-file-issue.py --dry-run with hard_fail's argv; parse LABELS."""
+    import sys as _sys
+
+    root = Path(__file__).resolve().parents[2]
+    argv = [_sys.executable, str(root / felix_argv[1]), *felix_argv[2:], "--dry-run"]
+    proc = subprocess.run(argv, capture_output=True, text=True, check=True, cwd=root)
+    section = proc.stdout.split("=== LABELS ===\n", 1)[1].split("\n", 1)[0]
+    return [label.strip() for label in section.split(",")]
+
+
+def test_hard_fail_labels_all_exist_in_label_taxonomy(monkeypatch, tmp_path):
+    """Before #1201 the chain applied a kind-bearing P2 bug label plus an
+    escalation area label that never existed, so ``gh`` rejected every
+    hard-fail create. Every label it applies now must be a live label in
+    label-taxonomy.json, and the old pair must not be."""
+    from scripts.repo_labels import taxonomy
+
+    captured: list[list[str]] = []
+    body_copy = tmp_path / "body.md"
+
+    def fake_run(argv, **kwargs):
+        if argv[:3] == ["gh", "issue", "list"]:
+            return _FakeCompletedProcess(stdout="[]")
+        argv = list(argv)
+        # Keep the body: hard_fail deletes its tempfile after the call.
+        idx = argv.index("--problem-statement-file") + 1
+        body_copy.write_text(Path(argv[idx]).read_text(encoding="utf-8"), encoding="utf-8")
+        argv[idx] = str(body_copy)
+        captured.append(argv)
+        return _FakeCompletedProcess(stdout="")
+
+    monkeypatch.setattr("scripts.escalation.hard_fail.subprocess.run", fake_run)
+    file_hard_fail_bug(
+        task_id=1, project_id=4, task_title="Task", reason="malformed_jsonl_record",
+        jsonl_path="/data/x.jsonl", detection_snippet="s",
+        vikunja_state=_default_vikunja_state(),
+    )
+    (felix_argv,) = captured
+    monkeypatch.undo()  # the patch above is the shared subprocess module
+    applied = _labels_felix_would_apply(felix_argv)
+
+    tax = taxonomy.load()
+    live = set(tax.labels)
+    assert set(HARD_FAIL_LABELS) <= set(applied)
+    assert [label for label in applied if label not in live] == []
+    # The pre-#1201 pair, derived rather than spelled out so the
+    # retired-label guard stays clean: the retired P2 bug label and the
+    # escalation area label that never existed.
+    old_priority = next(
+        name for name, r in tax.retired.items() if r.to == ("P2",) and r.type == "Bug"
+    )
+    old_set = [old_priority, "area/" + "escalation"]
+    assert [label for label in old_set if label not in live] == old_set

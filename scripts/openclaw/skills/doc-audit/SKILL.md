@@ -96,7 +96,7 @@ Execute these steps in order. Steps map 1:1 to the lifecycle in
 8. **Branch on remaining outcome:**
    - **Empty audit** (zero high-confidence edits, zero debt, zero
      missing): post an empty audit-summary comment on the originating
-     audit, close the audit, release the `status:in-progress` label.
+     audit, close the audit, release the `status/in-progress` label.
      Done.
    - **Debt-only audit** (zero high-confidence edits, but debt and/or
      missing-artifact issues already filed in step 7): post the
@@ -140,7 +140,7 @@ Execute these steps in order. Steps map 1:1 to the lifecycle in
    `audit-pending-approval`, plus the matching `area/*` labels.
 
    Comment on the originating audit issue: "Pending review at #<new>"
-   and **leave the audit open** with the `status:in-progress` label
+   and **leave the audit open** with the `status/in-progress` label
    intact — the audit remains locked until the decision lands.
 
    **Exit the agent's turn here.** Decision processing happens on a
@@ -373,7 +373,7 @@ For each judgment gap and missing artifact, create one issue using
    not specific enough.
 6. **Success criteria** — 2–4 verifiable bullet points.
 
-Apply labels: `P2-debt`, the matching `area/*` label(s), and `type/debt`.
+Apply labels: `P2` and the matching `area/*` label(s); set the issue type to Debt (kind is the issue type, never a label).
 
 **Special case `area/biz-ops`** (per spec C-006): prefix the title with
 `Docs (biz-ops): ` and include a body line:
@@ -422,13 +422,13 @@ cron tick (Section 8.6).
 
 | Decision label | Action |
 |---|---|
-| `audit-approve` | Apply all proposed edits, commit atomically (Section 7), post the audit summary on the originating audit, close both pending-approval and originating audit, release the `status:in-progress` lock. |
+| `audit-approve` | Apply all proposed edits, commit atomically (Section 7), post the audit summary on the originating audit, close both pending-approval and originating audit, release the `status/in-progress` lock. |
 | `audit-reject` | Do not commit. Demote each proposed edit to a separate `docs-debt` issue (with the proposed before/after as evidence), close both pending-approval and originating audit, release the lock. Activity log records the rejection. |
 | `audit-skip` | Close both pending-approval and originating audit with a skip note. No commit, no demotion, no further debt issues. Release the lock. Activity log records the skip. |
 
 **No timeout.** Decisions are asynchronous — pending-approval issues
 stay open indefinitely until Kent applies a label. The originating
-audit's `status:in-progress` lock blocks the cron from picking up the
+audit's `status/in-progress` lock blocks the cron from picking up the
 same audit again, but does not gate other audits.
 
 **Why not `audit-approve N,M` (partial approve)?** The original WhatsApp
@@ -546,7 +546,7 @@ mutations, and are individually reviewable / closeable post-hoc.
 
 ## 8.7 Lock Lifecycle
 
-Every audit is protected by a `status:in-progress` GitHub label on the
+Every audit is protected by a `status/in-progress` GitHub label on the
 audit issue. This is the concurrency control (R-009) — multiple cron
 ticks must not double-process the same audit.
 
@@ -556,7 +556,7 @@ At the start of every audit run, after § 3 issue selection:
 
 ```bash
 gh issue edit <#> --repo kentonium3/kg-automation \
-  --add-label "status:in-progress"
+  --add-label "status/in-progress"
 ```
 
 Failure modes: see § 9 (rate-limit retry, etc.).
@@ -577,7 +577,7 @@ On any exit path — success, failure, or skip:
 
 ```bash
 gh issue edit <#> --repo kentonium3/kg-automation \
-  --remove-label "status:in-progress"
+  --remove-label "status/in-progress"
 ```
 
 Use a try/finally pattern. If release fails (transient API error):
@@ -586,7 +586,7 @@ and exit. Next tick sees the stale lock per the rule below.
 
 ### Stale-lock detection
 
-If § 3 selection encounters an audit issue with `status:in-progress`:
+If § 3 selection encounters an audit issue with `status/in-progress`:
 
 - **Has a referenced pending-approval issue with no decision label** →
   not stale; this is the expected Level 1 wait state. Skip this audit
@@ -601,8 +601,8 @@ If § 3 selection encounters an audit issue with `status:in-progress`:
 |---|---|
 | Doc unreadable / locked / missing | Log to audit summary's "Items requiring human review"; skip this doc; continue with the rest. **Never** abort the whole audit (NFR-003). |
 | `git push` fails (rebase needed) | `git pull --rebase origin main`. If clean, retry push. If the rebase produces conflicts, abort the commit (`git rebase --abort`), demote ALL proposals from this audit to debt issues, record the conflict in the summary's "Items requiring human review". Never resolve conflicts manually — that is judgment work. |
-| GitHub API rate limit (HTTP 403 with rate-limit headers) | Exponential backoff: 30s, 60s, 120s. After 3 failed retries, leave the audit at `status:in-progress` and exit; the next cron tick (60 min) retries. |
-| `gh issue create` fails (Level 1 pending-approval filing) | Do NOT commit. Leave the audit at `status:in-progress`. Log the failure to the activity log including the proposed-edits block. Next cron tick retries. Recovery is via the runbook. |
+| GitHub API rate limit (HTTP 403 with rate-limit headers) | Exponential backoff: 30s, 60s, 120s. After 3 failed retries, leave the audit at `status/in-progress` and exit; the next cron tick (60 min) retries. |
+| `gh issue create` fails (Level 1 pending-approval filing) | Do NOT commit. Leave the audit at `status/in-progress`. Log the failure to the activity log including the proposed-edits block. Next cron tick retries. Recovery is via the runbook. |
 | `gh` decision-label query/apply fails (§ 8.6) | Log; skip that pending-approval issue this tick; continue to § 3 selection. Next tick retries. Originating audit lock is unaffected. |
 | Domain map missing / unreadable | **Critical.** Post a comment on the audit issue stating the map could not be read, and that the map is the scope contract (C-005). Do not mutate anything else. Release the lock. |
 | Skill missing / unreadable | Same handling as domain map missing. Post a comment, do not proceed, release the lock. |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Felix issue-queueing helper. Wraps `gh issue create` with template-compliant
-body construction, label discipline, and kg-felix-bot identity verification.
+"""Felix issue-queueing helper. Files a GitHub issue with template-compliant
+body construction, label discipline, its native issue type, and kg-felix-bot
+identity verification.
 
 Mission #291 / epic #270 (Felix governance discipline).
 
@@ -53,10 +54,16 @@ from pathlib import Path
 
 
 VALID_TYPES = {"bug", "feature", "infra", "research"}
-# P3 intentionally excluded: the repo's only P3 label is `P3-candidate`
-# (human-curated triage), and `P3-<type>` labels do not exist. Felix files
-# at P1 (current cycle) or P2 (backlog). Humans promote ideas from
-# P3-candidate when ready.
+# Native GitHub issue type for each --type (#1201 label scheme: kind is the
+# issue type, never a label; infra work is a Task).
+ISSUE_TYPES = {
+    "bug": "Bug",
+    "feature": "Feature",
+    "infra": "Task",
+    "research": "Research",
+}
+# Felix files at P1 (current cycle) or P2 (backlog). P0, P3 and
+# status/needs-triage are human decisions, so Felix never applies them.
 VALID_PRIORITIES = {"P1", "P2"}
 VALID_TIERS = {"0", "1", "2", "3", "4", "unknown"}
 VALID_SPEC_READY = {"brief", "ready"}
@@ -64,11 +71,15 @@ VALID_SPEC_READY = {"brief", "ready"}
 # Whitelist of area labels (subset; helper accepts any string matching the
 # pattern but warns if not in the canonical list).
 KNOWN_AREAS = {
-    "felix-core",
-    "security",
     "biz-ops",
-    "tooling",
+    "content",
+    "docs",
     "ea",
+    "felix-core",
+    "infrastructure",
+    "security",
+    "task-intel",
+    "tooling",
 }
 
 REPO = "kentonium3/kg-automation"
@@ -221,7 +232,7 @@ _TBD — complete during spec-readiness work._
 
 ---
 
-_Filed at `spec: brief` quality for prioritization. Spec-readiness work
+_Filed at `spec/brief` quality for prioritization. Spec-readiness work
 (complete reproduction, evidence, root cause, suggested fix) happens at
 the laptop when the issue is prioritized._
 """
@@ -299,7 +310,7 @@ _TBD — list during spec-readiness work._
 
 ---
 
-_Filed at `spec: brief` quality for prioritization. Spec-readiness work
+_Filed at `spec/brief` quality for prioritization. Spec-readiness work
 happens at the laptop when the issue is prioritized for action._
 """
 
@@ -383,7 +394,7 @@ _TBD — list JSON files to update (or affirm none affected)._
 
 ---
 
-_Filed at `spec: brief` quality for prioritization. Spec-readiness work
+_Filed at `spec/brief` quality for prioritization. Spec-readiness work
 happens at the laptop when the issue is prioritized._
 """
 
@@ -467,7 +478,7 @@ _TBD — what findings.md must contain. Map outputs to research questions._
 
 ---
 
-_Filed at `spec: brief` quality for prioritization. Spec-readiness work
+_Filed at `spec/brief` quality for prioritization. Spec-readiness work
 happens at the laptop when the issue is prioritized._
 """
 
@@ -553,44 +564,47 @@ def file_issue(
     title: str,
     body: str,
     labels: list[str],
+    issue_type: str,
     dry_run: bool,
 ) -> tuple[int, str, str]:
-    """Invoke gh issue create. Returns (returncode, stdout, stderr)."""
+    """Create the issue with its labels AND type in one REST call.
+
+    office2's `gh` (2.45) has no `gh issue create --type`, so the issue is
+    created through `gh api` POST with a JSON body carrying `type`. Setting
+    the type in the creating call leaves no window in which a P1/P2 issue
+    exists untyped (spec promotion keys on type; #1201 plan ruling 16).
+    Returns (returncode, stdout, stderr); stdout is the created issue JSON.
+    """
     if dry_run:
         return 0, "", "(dry-run: no gh invocation)"
-    cmd = [
-        "gh", "issue", "create",
-        "--repo", REPO,
-        "--title", title,
-        "--label", ",".join(labels),
-        "--body", body,
-    ]
+    payload = {"title": title, "body": body, "labels": labels, "type": issue_type}
+    cmd = ["gh", "api", "-X", "POST", f"repos/{REPO}/issues", "--input", "-"]
     try:
         result = subprocess.run(
             cmd,
+            input=json.dumps(payload),
             capture_output=True,
             text=True,
             check=False,
             timeout=30,
         )
     except subprocess.TimeoutExpired:
-        return 124, "", "gh issue create timed out after 30s"
+        return 124, "", "gh api issue create timed out after 30s"
     return result.returncode, result.stdout, result.stderr
 
 
-def parse_issue_url(stdout: str) -> tuple[int | None, str | None]:
-    """Extract issue number + URL from gh issue create stdout.
-
-    `gh issue create` outputs the issue URL like:
-        https://github.com/kentonium3/kg-automation/issues/290
-    """
-    url = stdout.strip().splitlines()[-1].strip() if stdout.strip() else None
-    if not url or not url.startswith("https://github.com/"):
+def parse_created_issue(stdout: str) -> tuple[int | None, str | None]:
+    """Extract issue number + URL from the `POST /issues` response JSON."""
+    try:
+        data = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
         return None, None
-    match = re.search(r"/issues/(\d+)", url)
-    if not match:
-        return None, url
-    return int(match.group(1)), url
+    if not isinstance(data, dict):
+        return None, None
+    number = data.get("number")
+    url = data.get("html_url")
+    return (number if isinstance(number, int) else None,
+            url if isinstance(url, str) else None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -656,11 +670,11 @@ def main(argv: list[str] | None = None) -> int:
     # --- Labels + title prefix ---
 
     full_title = f"{TITLE_PREFIX[args.type]}: {args.title}"
-    spec_label = f"spec: {args.spec_ready_eval}"
+    issue_type = ISSUE_TYPES[args.type]
     labels = [
-        f"{args.priority}-{args.type}",
+        args.priority,
         f"area/{args.area}",
-        spec_label,
+        f"spec/{args.spec_ready_eval}",
     ]
 
     # --- Filing or preview ---
@@ -668,17 +682,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print(f"=== TITLE ===\n{full_title}\n")
         print(f"=== LABELS ===\n{', '.join(labels)}\n")
+        print(f"=== ISSUE TYPE ===\n{issue_type}\n")
         print(f"=== BODY ===\n{body}")
         print(f"\nSUMMARY: type={args.type} priority={args.priority} area={args.area} "
               f"tier={args.tier_hypothesis} spec={args.spec_ready_eval} dry_run=True")
         return 0
 
-    rc, stdout, stderr = file_issue(full_title, body, labels, dry_run=False)
+    rc, stdout, stderr = file_issue(full_title, body, labels, issue_type, dry_run=False)
     if rc != 0:
-        print(f"ERROR: gh issue create failed (exit {rc}):\n{stderr}", file=sys.stderr)
+        print(f"ERROR: gh api issue create failed (exit {rc}):\n{stderr}", file=sys.stderr)
         return 1
 
-    issue_number, issue_url = parse_issue_url(stdout)
+    issue_number, issue_url = parse_created_issue(stdout)
     output = {
         "issue_number": issue_number,
         "issue_url": issue_url,

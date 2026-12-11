@@ -105,6 +105,7 @@ VALID_OUTCOMES = frozenset(
         "auto_closed",
         "judgment_required_posted",
         "retry_exhausted",
+        "filing_failed",
     }
 )
 """Set of permissible ``outcome`` values for a ledger entry.
@@ -112,6 +113,9 @@ VALID_OUTCOMES = frozenset(
 ``judgment_required_posted`` is unique to the audit ledger (drift uses
 ``issue_filed`` for the same logical outcome because drift FILES a new
 issue; audit POSTS a comment on the existing audit issue).
+
+``filing_failed`` records a debt or pending-approval issue that could not
+be created, so lost work is visible instead of being logged as filed (#1201).
 """
 
 

@@ -216,7 +216,7 @@ def test_audit_references_missing_file(
     + originating audit closed + real issue number in debt_filed.
 
     Post-#348 behavior: the driver no longer records a placeholder ``0``.
-    It files a real ``docs-debt`` issue, comments on the originating
+    It files a real debt issue (``P2`` + issue type Debt, #1201), comments on the originating
     audit with the cross-reference, and closes the audit.
     """
     audits = [
@@ -302,9 +302,16 @@ def test_audit_references_missing_file(
 
     # Verify the 3 gh operations happened.
     has_create = any(
-        "create" in c and "docs-debt" in c and "missing-doc.md" in " ".join(c)
+        "create" in c and "P2" in c and "missing-doc.md" in " ".join(c)
         for c in gh_calls
     )
+    # #1201: kind is the native issue type, set by PATCH right after create
+    # (office2's gh 2.45 has no `gh issue create --type`); no kind label.
+    assert not any("create" in c and "docs-debt" in c for c in gh_calls)
+    assert [
+        "gh", "api", "-X", "PATCH",
+        "repos/kentonium3/kg-automation/issues/9999", "-f", "type=Debt",
+    ] in gh_calls
     has_comment = any(
         "comment" in c and "8500" in c for c in gh_calls
     )
@@ -312,7 +319,7 @@ def test_audit_references_missing_file(
         "close" in c and "8500" in c for c in gh_calls
     )
     assert has_create, (
-        f"expected gh issue create with docs-debt + filename; "
+        f"expected gh issue create with P2 + filename; "
         f"got {[' '.join(c) for c in gh_calls]}"
     )
     assert has_comment, (
@@ -339,17 +346,17 @@ def test_stuck_lock_recovery(
 
     Setup:
     - The normal ``doc-audit`` query (no in-progress filter at the gh
-      level; we just hand it an issue without the ``status:in-progress``
+      level; we just hand it an issue without the ``status/in-progress``
       label).
     - The dedicated in-progress query (label=doc-audit + label=
-      status:in-progress) returns an issue (#9000) whose body does NOT
+      status/in-progress) returns an issue (#9000) whose body does NOT
       reference any pending-approval.
     - The pending-approval query is empty, so the cross-reference
       index is empty → #9000 is unambiguously stale.
 
     Expectations:
     - Tick signal contains a ``recovered-stale-lock`` marker in errors.
-    - A ``gh issue edit ... --remove-label status:in-progress`` call
+    - A ``gh issue edit ... --remove-label status/in-progress`` call
       was issued for #9000.
     """
     stale = [
@@ -359,7 +366,7 @@ def test_stuck_lock_recovery(
             "body": "",
             "labels": [
                 {"name": "doc-audit"},
-                {"name": "status:in-progress"},
+                {"name": "status/in-progress"},
                 {"name": "area/felix-core"},
             ],
             "createdAt": "2026-05-20T08:00:00Z",
@@ -367,14 +374,14 @@ def test_stuck_lock_recovery(
         }
     ]
     # The normal doc-audit list should NOT include the in-progress
-    # issue (the signal source filters status:in-progress out). The
+    # issue (the signal source filters status/in-progress out). The
     # in-progress query (two --label flags) returns the stale issue.
     def list_router(cmd):
         labels = [
             cmd[i + 1] for i, tok in enumerate(cmd)
             if tok == "--label" and i + 1 < len(cmd)
         ]
-        if "doc-audit" in labels and "status:in-progress" in labels:
+        if "doc-audit" in labels and "status/in-progress" in labels:
             return _completed(json.dumps(stale))
         if "doc-audit" in labels:
             # The normal scan: no audits emitted (the only audit is

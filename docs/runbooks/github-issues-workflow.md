@@ -3,7 +3,7 @@ title: GitHub Issues Workflow
 doc_type: runbook
 audience: agents_and_humans
 status: approved
-last_updated: '2026-04-08'
+last_updated: '2026-12-11'
 revision: v1.0
 ---
 
@@ -17,13 +17,18 @@ creation to closure.
 
 Every issue has:
 - **Title**: `<Type>: <Short description>` (e.g., `Feature: Remote diagnostics via WhatsApp`)
-- **Type**: GitHub native type — Bug, Feature, RFC, or Infra
-- **P-label**: One triage label encoding priority and type (e.g., `P1-feature`, `P1-bug`)
+- **Type**: GitHub native issue type — Bug, Feature, Task (infrastructure,
+  maintenance, migration), Documentation, Research, RFC or Debt. Kind lives
+  here, never in a label.
+- **Priority label**: Exactly one of `P0`–`P3` once triaged
 - **Area label**: One or more domain labels (e.g., `area/ea`, `area/infrastructure`)
+- **Optional** `status/*` and `spec/*` labels — see the
+  [label taxonomy](label-taxonomy.md)
 - **Milestone**: The capability cluster this issue belongs to
 - **Body**: The spec — written using the appropriate issue template
 
-Issues without a P-label are untriaged. Gaining a P-label is the triage decision.
+Issues carrying `status/needs-triage` (or no priority label) are untriaged.
+Assigning a priority and removing `status/needs-triage` is the triage decision.
 
 ## Creating an issue
 
@@ -39,7 +44,8 @@ and select the appropriate template. Templates are at `.github/ISSUE_TEMPLATE/`.
 gh issue create \
   --repo kentonium3/kg-automation \
   --title "Feature: <description>" \
-  --label "P3-candidate,area/ea" \
+  --type Feature \
+  --label "status/needs-triage,area/ea" \
   --milestone "EA-Calendaring" \
   --body-file /path/to/body.md
 
@@ -47,7 +53,8 @@ gh issue create \
 gh issue create \
   --repo kentonium3/kg-automation \
   --title "Bug: <description>" \
-  --label "P1-bug,area/task-intel" \
+  --type Bug \
+  --label "P1,area/task-intel" \
   --body "## Summary\n..."
 ```
 
@@ -58,21 +65,24 @@ milestone, and issue type, then create the issue on confirmation.
 
 ## Triage
 
-New issues arrive with `P3-candidate` from the template default. Triage
-assigns the final P-label:
+New issues arrive with `status/needs-triage` from the template default (and
+the issue type the template sets). Triage assigns the priority:
 
 1. Read the issue body
-2. Confirm or assign area/ label(s)
+2. Confirm the issue type and area/ label(s)
 3. Assign to the appropriate milestone
-4. Replace `P3-candidate` with the correct P-label
+4. Add the priority label (`P0`–`P3`) and remove `status/needs-triage`
 5. Add to the Felix Roadmap project board
 
+Adding `P1` or `P2` to a Feature or Task issue moves `spec/brief` to
+`spec/pending` automatically (Spec Lifecycle Labels workflow).
+
 ```bash
-# Relabel
+# Relabel (gh 2.45 on office2 lacks --type; use `gh api` there to set a type)
 gh issue edit <number> \
   --repo kentonium3/kg-automation \
-  --add-label "P1-feature" \
-  --remove-label "P3-candidate"
+  --add-label "P1" \
+  --remove-label "status/needs-triage"
 
 # Assign milestone
 gh issue edit <number> \
@@ -86,7 +96,8 @@ gh issue edit <number> \
 # Find highest priority open features in active milestone
 gh issue list \
   --repo kentonium3/kg-automation \
-  --label P1-feature \
+  --label P1 \
+  --search "type:Feature" \
   --state open \
   --limit 5 \
   --json number,title,body,labels,milestone
@@ -94,7 +105,7 @@ gh issue list \
 # Find all P1 items across types
 gh issue list \
   --repo kentonium3/kg-automation \
-  --search "label:P1-feature OR label:P1-bug OR label:P1-infra" \
+  --label P1 \
   --state open \
   --json number,title,labels,milestone
 ```
@@ -167,14 +178,14 @@ the required scopes. See `docs/runbooks/repo-governance.md` for details.
 
 ## Issue templates reference
 
-| Template | Use for | Default label |
-|----------|---------|---------------|
-| feature.md | New capabilities (software-dev missions) | P3-candidate |
-| research.md | Investigations that must complete before a feature can be specced | P3-candidate |
-| bug.md | Defects | P3-candidate |
-| rfc.md | Design decisions | P1-rfc |
-| infra.md | Infrastructure changes | P3-candidate |
-| docs-debt.md | Documentation gaps or outdated content | P2-debt |
+| Template | Use for | Issue type | Default labels |
+|----------|---------|------------|----------------|
+| feature.md | New capabilities (software-dev missions) | Feature | status/needs-triage, spec/brief |
+| research.md | Investigations that must complete before a feature can be specced | Research | status/needs-triage |
+| bug.md | Defects | Bug | status/needs-triage |
+| rfc.md | Design decisions | RFC | status/needs-triage |
+| infra.md | Infrastructure changes | Task | status/needs-triage, spec/brief |
+| docs-debt.md | Documentation gaps or outdated content | Documentation | status/needs-triage |
 
 Templates enforce consistent structure. The `config.yml` disables blank
 issues — all issues must use a template.

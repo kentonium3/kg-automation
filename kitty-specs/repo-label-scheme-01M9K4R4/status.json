@@ -1,0 +1,100 @@
+{
+  "event_count": 26,
+  "last_event_id": "01M9KGPV416YA3MNSH216EQES1",
+  "materialized_at": "2026-12-11T21:38:51.649097+00:00",
+  "mission_number": "138",
+  "mission_slug": "repo-label-scheme-01M9K4R4",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M9KGPKNCAVZ1F2XKVH7MT8PT",
+      "last_transition_at": "2026-12-11T21:38:44.012486+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP01 ready: commits e53d779a2, 1a1115c64. pytest tests/repo_labels: 83 passed (exit 0). Full suite: 13089 passed; only failures are tests/issue_queue/test_cli_workflow.py (14) + test_reliability_workflow.py (2), which fail identically on base d42f7f188 (pre-existing, unrelated). uvx ruff check scripts/repo_labels tests/repo_labels exit 0; uvx mypy scripts/repo_labels clean; validate_architecture_data.py --strict exit 0; migrate --help exit 0. Read-only real plan (pre-rename): 865 items (720 closed, 145 open, 0 PRs), 837 need per-item writes after renames; priority before=after P0 6/P1 203/P2 451/P3 84; type backfills 622; conflicts 50 (all type_disagrees). Deviations: guard_exempt_paths + top-level description added to taxonomy; apply refuses if target labels missing; apply log adds apply-start/apply-end lines with plan_digest (delete-retired binds to it, no --plan flag); create-labels takes optional --log; fake is a gh-api-level runner driving the real GhClient.",
+        "Cycle 2 (commit 588adb588) fixes all 4 Codex findings, each with tests that failed first: (1) --log required for create-labels/rename-labels/apply/delete-retired; create/update/delete log intent before each write and done after; (2) rename logs intent with original metadata before the PATCH; on a transport error it re-reads labels (source gone + target present = done, else skipped/uncertain and stop); (3) github.py turns subprocess.TimeoutExpired/OSError/no-HTTP-response into GhTransportError (GhError family), so apply re-reads and records done/uncertain with a resumable summary; (4) repo is in the plan, apply-start/end and item log lines, and the verification record; delete-retired refuses if the record's or last apply-start's repo differs from --repo; verify/apply refuse a plan for another repo. pytest tests/repo_labels: 101 passed (exit 0). Full pytest -q -x with default TMPDIR: 13217 passed, exit 0 (the earlier issue_queue failures came from TMPDIR=/dev/shm). ruff exit 0; mypy clean; validate_architecture_data --strict exit 0; migrate --help exit 0.",
+        "Cycle 2 review passed (Codex, cross-vendor, read-only, 2026-12-11): all 4 cycle-1 findings fixed with failing-first tests; 101 repo_labels tests pass. One non-blocking finding deferred to the post-merge fix batch: delete-retired freshness check counts its own deletion records, so a retry after partial failure needs a fresh verify."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/kitty-specs/repo-label-scheme-01M9K4R4/tasks/WP01-migration-engine/review-cycle-2.md",
+        "reference": "review-cycle://repo-label-scheme-01M9K4R4/WP01-migration-engine/review-cycle-2.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 824897,
+      "shell_pid_created_at": "1797021752.8",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M9KGPV416YA3MNSH216EQES1",
+      "last_transition_at": "2026-12-11T21:38:51.649097+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP02 complete in 5 commits (f9946cdb0..5ce53c8fb). Full pytest 13258 passed/0 failed (default TMPDIR); retired-label guard green on real tree (0.4s) + positive control; validate_architecture_data --strict OK; validate_docs OK; ruff clean on new test files, no new findings in pre-existing ruff-dirty files; actionlint only pre-existing SC2086. Out-of-owned edits: label-taxonomy.json (guard exemption for docs/runbooks/label-taxonomy.md), tests/security/test_orchestrator.py (fakes accept issue_type kwarg).",
+        "Cycle 2: fixed Codex cycle-1 findings. (1) handle_audit_routing debt filer: docs-debt -> P2 + area/*, type Debt by PATCH after create; failed debt/Tier-B filings recorded as new audit-ledger outcome filing_failed (commit 59a9ee04b). (2) spec-lifecycle reconcile: cap counts eligible promotions only, scan to search's 1000-result ceiling; node-harness test (commit 7734a87ef). Both tests red before / green after. Full pytest 13260 passed; arch --strict OK; validate_docs OK; actionlint spec-lifecycle exit 0. Extra out-of-owned edits: audit_ledger.py + test_audit_ledger.py (new outcome), test_handle_audit_routing.py (lead-authorised).",
+        "Cycle 2 review passed (Codex, cross-vendor, read-only, 2026-12-11): both cycle-1 findings fixed with failing-first tests (typed Debt filing + filing_failed outcome; reconcile cap counts only eligible issues). 782 doc-audit+lifecycle and 132 repo_labels tests pass. No findings."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/kitty-specs/repo-label-scheme-01M9K4R4/tasks/WP02-consumers-docs-guard/review-cycle-2.md",
+        "reference": "review-cycle://repo-label-scheme-01M9K4R4/WP02-consumers-docs-guard/review-cycle-2.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1395061,
+      "shell_pid_created_at": "1797024647.2",
+      "subtasks": {
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done"
+      }
+    }
+  }
+}

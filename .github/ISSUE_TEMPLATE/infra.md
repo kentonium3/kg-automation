@@ -2,15 +2,16 @@
 name: Infra
 about: Infrastructure change — server, networking, credentials, hardware, config
 title: "Infra: "
-labels: P3-candidate, spec: brief
+labels: status/needs-triage, spec/brief
+type: Task
 assignees: ''
 ---
 
 <!--
 SPEC LIFECYCLE (3 labels, auto-managed):
-  1. "spec: brief" (default) — capture the idea. Fill in what you know.
-  2. "spec: pending" — auto-added when promoted to P1/P2.
-  3. "spec: ready" — manually applied when body is complete. Required for spec-kitty.
+  1. "spec/brief" (default) — capture the idea. Fill in what you know.
+  2. "spec/pending" — auto-added when promoted to P1/P2.
+  3. "spec/ready" — manually applied when body is complete. Required for spec-kitty.
 
 Infrastructure changes are governed by the five-tier risk taxonomy.
 Identify the tier FIRST — it determines what Claude Code can and cannot do.
@@ -146,13 +147,13 @@ Reference: docs/runbooks/governance/post-change-verification.md
 ## Spec-ready criteria
 
 <!--
-Self-check before applying `spec: ready`. Until all items below are true,
-leave at `spec: brief`. Phone-filed and capture-first issues are not
+Self-check before applying `spec/ready`. Until all items below are true,
+leave at `spec/brief`. Phone-filed and capture-first issues are not
 expected to meet this bar at file time — spec-readiness work happens at
 the laptop when the issue is prioritized for /spec-kitty.specify.
 -->
 
-This issue qualifies for the `spec: ready` label when:
+This issue qualifies for the `spec/ready` label when:
 
 - [ ] **Summary** clearly states what is changing and why
 - [ ] **Risk tier** is selected (exactly one box checked)

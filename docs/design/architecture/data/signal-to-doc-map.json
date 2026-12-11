@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
-  "last_updated": "2026-11-26",
-  "updated_by": "#1135 (agent-prompt-changed rationale: TOOLS.md retired) + pull-based-deploy-pipeline-01KTYQQS (#136 deploy-manifest-added, office2-service-deployment, deploy-library-modified) + agent-prompt-deploy-pipeline-01KTMDDD (#567) + inbox-calendar-and-aspiration-routing-01KTHHXS (verified service-added-or-modified and data-flow-added-or-modified targets) + #510-sweeper-tick + #343-wp01 + #492-mission-end-classes + clarification-allday-fallback-01KXVBPK (#780 — calendar-flow-changed + inbox-routing-changed classes route to the new calendar-clarification process-flow doc) + process-flow-docs-home (#794 — inbox-routing.md added to inbox-routing-changed; someday/journal/habits-flow-changed classes added for the back-filled process-flow docs) + office2-deploy-paths (#636 — office2-deploy-paths.md surface-partition doc added to agent-prompt-changed / office2-service-deployment / deploy-library-modified targets)",
+  "last_updated": "2026-12-11",
+  "updated_by": "repo-label-scheme-01M9K4R4 (#1201 — drift-event issue_labels moved to the new label scheme: status/needs-triage, spec/brief, plain P2) + #1135 (agent-prompt-changed rationale: TOOLS.md retired) + pull-based-deploy-pipeline-01KTYQQS (#136 deploy-manifest-added, office2-service-deployment, deploy-library-modified) + agent-prompt-deploy-pipeline-01KTMDDD (#567) + inbox-calendar-and-aspiration-routing-01KTHHXS (verified service-added-or-modified and data-flow-added-or-modified targets) + #510-sweeper-tick + #343-wp01 + #492-mission-end-classes + clarification-allday-fallback-01KXVBPK (#780 — calendar-flow-changed + inbox-routing-changed classes route to the new calendar-clarification process-flow doc) + process-flow-docs-home (#794 — inbox-routing.md added to inbox-routing-changed; someday/journal/habits-flow-changed classes added for the back-filled process-flow docs) + office2-deploy-paths (#636 — office2-deploy-paths.md surface-partition doc added to agent-prompt-changed / office2-service-deployment / deploy-library-modified targets)",
   "description": "Maps deterministic change signals to the documentation surfaces that likely need review when the signal fires. Two consumer classes: (1) drift-event entries (match.source='audit.sh') consumed by scripts/doc_audit/helpers/handle_drift_events.py to auto-file [doc-audit] issues; (2) mission-end entries (match.source='mission-architecture-impact') consumed by /spec-kitty.specify and /spec-kitty.plan agents per CLAUDE.md to populate a mission's Architecture Impact section with the full set of likely-affected docs. v1.1 adds match.change_class and consumer_hint fields; existing v1.0 entries unchanged.",
   "mappings": [
     {
@@ -15,7 +15,7 @@
       ],
       "rationale": "OpenClaw cron config drift implies service-inventory.json fields (timeout_seconds, delivery, schedule) may need updating. Class includes Felix self-modifications (see #273).",
       "issue_title_prefix": "[doc-audit] openclaw-cron drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "openclaw-config-drift",
@@ -29,7 +29,7 @@
       ],
       "rationale": "openclaw.json content hash changed. May reflect agent additions/removals, model assignments, channel routing, or credential changes. Manual review needed to determine which docs require updates.",
       "issue_title_prefix": "[doc-audit] openclaw.json hash drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "systemd-user-units-drift",
@@ -42,7 +42,7 @@
       ],
       "rationale": "Systemd user-scope enabled units changed (add/remove). Service inventory should record any new or removed user-scope services.",
       "issue_title_prefix": "[doc-audit] systemd-user-units drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "systemd-user-dropins-drift",
@@ -55,7 +55,7 @@
       ],
       "rationale": "Systemd user-scope unit files or drop-ins changed. May reflect new services, new env-var injections (EnvironmentFile drop-ins), or PATH/identity overrides — all of which can be load-bearing for runtime behavior and warrant doc updates.",
       "issue_title_prefix": "[doc-audit] systemd-user-dropins drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "brew-packages-drift",
@@ -68,7 +68,7 @@
       ],
       "rationale": "Homebrew packages on office2 changed. New packages may indicate a new tool or capability requiring inventory documentation; removed packages may indicate dependencies that should be deprecated.",
       "issue_title_prefix": "[doc-audit] brew-packages drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "brew-taps-drift",
@@ -81,7 +81,7 @@
       ],
       "rationale": "Homebrew taps (non-default recipe repos) changed. Supply-chain surface change; should be reflected in service inventory or a dependency catalog.",
       "issue_title_prefix": "[doc-audit] brew-taps drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/security", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/security", "area/felix-core"]
     },
     {
       "id": "listening-ports-drift",
@@ -95,7 +95,7 @@
       ],
       "rationale": "Listening ports changed. New ports likely correspond to new services and need inventory + topology entries; removed ports indicate deprecations.",
       "issue_title_prefix": "[doc-audit] listening-ports drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "enabled-services-drift",
@@ -108,7 +108,7 @@
       ],
       "rationale": "Systemd system-scope enabled services changed. Inventory should reflect any new or removed services.",
       "issue_title_prefix": "[doc-audit] enabled-services drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "pip-packages-drift",
@@ -121,7 +121,7 @@
       ],
       "rationale": "System Python packages changed. May affect documented runtime dependencies for any Python-based service.",
       "issue_title_prefix": "[doc-audit] pip-packages drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "docker-images-drift",
@@ -134,7 +134,7 @@
       ],
       "rationale": "Docker images on office2 changed. Service inventory entries for containerized services (vikunja, etc.) should reflect current image tags.",
       "issue_title_prefix": "[doc-audit] docker-images drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "crontabs-drift",
@@ -147,7 +147,7 @@
       ],
       "rationale": "System crontabs or /etc/cron.d contents changed. Scheduled work surfaces should be reflected in service inventory under the appropriate service entry.",
       "issue_title_prefix": "[doc-audit] crontabs drift",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"]
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"]
     },
     {
       "id": "ssh-keys-drift",
@@ -160,7 +160,7 @@
       ],
       "rationale": "SSH authorized_keys changed on office2. High-impact access surface; credential-manifest should reflect any new access grants or revocations.",
       "issue_title_prefix": "[doc-audit] ssh-keys drift",
-      "issue_labels": ["P2-bug", "area/security", "spec: brief"]
+      "issue_labels": ["P2", "area/security", "spec/brief"]
     },
     {
       "id": "mission-service-added-or-modified",
@@ -307,8 +307,8 @@
       "rationale": "The felix-core-digest signal-extraction loop tripped the sweeper_tick signal — felix-habit-sweeper either failed, raised per-habit errors, or hasn't fired within 26 hours. When the operator diagnoses the cause, the habits ops runbook and the felix-admin-habits agent prompt may need updating to capture the new failure pattern (added in #510 alongside the extractor itself).",
       "issue_title_prefix": "[doc-audit] sweeper-tick stale or failed",
       "issue_labels": [
-        "P3-candidate",
-        "spec: brief",
+        "status/needs-triage",
+        "spec/brief",
         "area/felix-core"
       ]
     },
@@ -323,7 +323,7 @@
         "scripts/deploy/lib/README.md"
       ],
       "rationale": "New deploys/queued/<name>.yaml requires familiarity with the manifest schema and library API. Surfaced during specify/plan when the mission needs an office2 deploy.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/infrastructure"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/infrastructure"],
       "consumer_hint": "spec-author",
       "introduced_by": "#136"
     },
@@ -339,7 +339,7 @@
         "docs/design/architecture/data/service-inventory.json"
       ],
       "rationale": "Any new or modified office2 service should be planned against the discipline runbook and recorded in service-inventory.json. Consult the office2-deploy-paths surface partition first to confirm WHICH mechanism delivers the change (felix-deployer manifest vs agent-prompt-sync vs self-pull) — not everything needs a manifest.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/infrastructure"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/infrastructure"],
       "consumer_hint": "spec-author",
       "introduced_by": "#136"
     },
@@ -355,7 +355,7 @@
         "docs/runbooks/deploy/office2-deploy-paths.md"
       ],
       "rationale": "Changes to scripts/deploy/lib/ affect every downstream deploy. Library API contract (kitty-specs/<slug>/contracts/deploy-library-api.md) should be reviewed. The office2-deploy-paths surface partition names the felix-deployer half of the deploy surface.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/infrastructure"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/infrastructure"],
       "consumer_hint": "spec-author",
       "introduced_by": "#136"
     },
@@ -370,7 +370,7 @@
         "docs/INDEX.md"
       ],
       "rationale": "A mission changes the calendar-clarification lifecycle — the validate → route_calendar_event → route_and_finalize → clarification sweep-finalize path, the 8h SWEEP_MAX_AGE window, the timing-only eligibility gate, the all-day fallback, or the calendar_all_day_fallback observability marker. The current-state explanation lives in docs/design/process-flows/calendar-clarification.md and MUST be updated so future missions read shipped behavior there instead of spelunking prior kitty-specs/ missions (the pain #780 hit). INDEX.md lists the process-flow doc, so it is transitively discoverable, but is named here because the process-flows group is new and easily missed. Seams: scripts/calendar_routing/validate_calendar_event.py, scripts/inbox/route_calendar_event.py, scripts/inbox/route_and_finalize.py, scripts/inbox/handle_clarification_state.py, scripts/inbox/clarification_sweep_finalize.py, scripts/openclaw/agents/felix-admin-capture/AGENTS.md.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"],
       "consumer_hint": "spec-author",
       "introduced_by": "#780"
     },
@@ -386,7 +386,7 @@
         "docs/INDEX.md"
       ],
       "rationale": "A mission changes the felix-admin-capture inbox routing/finalize path (prescan → classify → route_and_finalize → mark processed, or the clarification/sweep steps in the capture AGENTS.md). The umbrella current-state explanation lives in docs/design/process-flows/inbox-routing.md and MUST be updated. Where the change touches the calendar-clarification sub-flow, also update docs/design/process-flows/calendar-clarification.md. Where it touches the someday or journal routes, update someday-flow-changed / journal-flow-changed too. Seams: scripts/inbox/prescan.py, scripts/inbox/classify_content.py, scripts/inbox/route_and_finalize.py, scripts/inbox/mark_processed.py, scripts/inbox/routing_log.py, scripts/openclaw/agents/felix-admin-capture/AGENTS.md.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"],
       "consumer_hint": "spec-author",
       "introduced_by": "#780"
     },
@@ -401,7 +401,7 @@
         "docs/INDEX.md"
       ],
       "rationale": "A mission changes the someday routing flow — the route_someday creator (q:schedule + no-due-date task landed in Inbox), the reference-seam destination resolution, the fail-soft q:schedule label attach (felix-bot #715 403 boundary), the anti-silent-loss guarantee (#743), or the CREATE-endpoint-only rule (#524). The current-state explanation lives in docs/design/process-flows/someday.md and MUST be updated. Seams: scripts/inbox/route_someday.py, scripts/inbox/route_and_finalize.py (_adapt_someday/_adapt_vikunja_task), scripts/common/vikunja_refs.py, scripts/common/vikunja_refs.json.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/task-intel"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/task-intel"],
       "consumer_hint": "spec-author",
       "introduced_by": "#794"
     },
@@ -416,7 +416,7 @@
         "docs/INDEX.md"
       ],
       "rationale": "A mission changes the journal routing flow — the route_journal_entry helper (dated atomic append into 08-Journal/, canonical frontmatter, registry path resolution), the _adapt_journal per-block sentinel + verify-before-append idempotency, or the JOURNAL_KEYWORDS classification. The current-state explanation lives in docs/design/process-flows/journal.md and MUST be updated. Seams: scripts/inbox/route_journal_entry.py, scripts/inbox/route_and_finalize.py (_adapt_journal), scripts/inbox/classify_content.py, scripts/vault/resolver.py + scripts/vault/paths.json (key 'journal').",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"],
       "consumer_hint": "spec-author",
       "introduced_by": "#794"
     },
@@ -431,7 +431,7 @@
         "docs/INDEX.md"
       ],
       "rationale": "A mission changes the habits completion lifecycle — morning check-in, record_completion (done=true POST echoing repeat_after/repeat_mode #524; three-write atomic; idempotent), the 48h auto-skip sweeper, the EOD-ET due_date write (#112) or its ET helper migration (#761), the schedule-load no-rearm ratchet (#608), reconcile, or the weekly-report ownership (#409). The current-state explanation lives in docs/design/process-flows/habits.md and MUST be updated. Seams: scripts/habits/record_completion.py, scripts/habits/sweeper.py, scripts/habits/set_due_dates.py, scripts/habits/schedule_loader.py, scripts/habits/reconcile_completions.py, scripts/habits/query_active_habits_weekly.py, scripts/habits/weekly_report_driver.py, scripts/openclaw/agents/felix-admin-habits/{AGENTS,SOUL,TOOLS}.md.",
-      "issue_labels": ["P3-candidate", "spec: brief", "area/felix-core"],
+      "issue_labels": ["status/needs-triage", "spec/brief", "area/felix-core"],
       "consumer_hint": "spec-author",
       "introduced_by": "#794"
     }

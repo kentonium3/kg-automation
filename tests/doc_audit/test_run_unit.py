@@ -832,7 +832,7 @@ def test_weekly_audit_dispatches(
                 cmd[i + 1] for i, tok in enumerate(cmd)
                 if tok == "--label" and i + 1 < len(cmd)
             ]
-            if "doc-audit" in labels and "status:in-progress" not in labels:
+            if "doc-audit" in labels and "status/in-progress" not in labels:
                 return subprocess.CompletedProcess(
                     args=cmd, returncode=0,
                     stdout=json.dumps(weekly), stderr="",
@@ -1048,7 +1048,7 @@ def test_dry_run_doc_audit(
                 cmd[i + 1] for i, tok in enumerate(cmd)
                 if tok == "--label" and i + 1 < len(cmd)
             ]
-            if "doc-audit" in labels and "status:in-progress" not in labels:
+            if "doc-audit" in labels and "status/in-progress" not in labels:
                 return subprocess.CompletedProcess(
                     args=cmd, returncode=0,
                     stdout=json.dumps(audits), stderr="",
@@ -1132,7 +1132,7 @@ def test_routing_called_process_error_non_rate_limit_marks_partial(
                 cmd[i + 1] for i, tok in enumerate(cmd)
                 if tok == "--label" and i + 1 < len(cmd)
             ]
-            if "doc-audit" in labels and "status:in-progress" not in labels:
+            if "doc-audit" in labels and "status/in-progress" not in labels:
                 return subprocess.CompletedProcess(
                     args=cmd, returncode=0,
                     stdout=json.dumps(audits), stderr="",
@@ -1206,7 +1206,7 @@ def test_in_progress_query_rate_limited_raises(
         # prior calls are pending-approvals, doc-audits, weekly).
         if (
             len(cmd) >= 3 and cmd[1] == "issue" and cmd[2] == "list"
-            and "status:in-progress" in cmd
+            and "status/in-progress" in cmd
         ):
             raise subprocess.CalledProcessError(
                 returncode=1, cmd=cmd, output="",
@@ -1872,7 +1872,7 @@ def test_recover_stuck_locks_synthesizes_signal(
             "body": "...",
             "labels": [
                 {"name": "doc-audit"},
-                {"name": "status:in-progress"},
+                {"name": "status/in-progress"},
                 {"name": "area/felix-core"},
             ],
             "createdAt": "2026-05-20T08:00:00Z",
@@ -1886,7 +1886,7 @@ def test_recover_stuck_locks_synthesizes_signal(
         calls.append(cmd)
         if (
             len(cmd) >= 3 and cmd[1] == "issue" and cmd[2] == "list"
-            and "status:in-progress" in cmd
+            and "status/in-progress" in cmd
         ):
             return subprocess.CompletedProcess(
                 args=cmd, returncode=0, stdout=json.dumps(stuck), stderr="",
@@ -1921,7 +1921,7 @@ def test_recover_stuck_locks_skips_without_label(
             "number": 5,
             "title": "Doc audit: x",
             "body": "",
-            "labels": [{"name": "doc-audit"}],  # no status:in-progress!
+            "labels": [{"name": "doc-audit"}],  # no status/in-progress!
             "createdAt": "2026-05-20T08:00:00Z",
         }
     ]
@@ -1930,7 +1930,7 @@ def test_recover_stuck_locks_skips_without_label(
         cmd = list(cmd)
         if (
             len(cmd) >= 3 and cmd[1] == "issue" and cmd[2] == "list"
-            and "status:in-progress" in cmd
+            and "status/in-progress" in cmd
         ):
             return subprocess.CompletedProcess(
                 args=cmd, returncode=0, stdout=json.dumps(fake_issue), stderr="",
@@ -1957,7 +1957,7 @@ def test_recover_stuck_locks_skipped_with_pending_approval(
             "body": "",
             "labels": [
                 {"name": "doc-audit"},
-                {"name": "status:in-progress"},
+                {"name": "status/in-progress"},
             ],
             "createdAt": "2026-05-20T08:00:00Z",
         }
@@ -1967,7 +1967,7 @@ def test_recover_stuck_locks_skipped_with_pending_approval(
         cmd = list(cmd)
         if (
             len(cmd) >= 3 and cmd[1] == "issue" and cmd[2] == "list"
-            and "status:in-progress" in cmd
+            and "status/in-progress" in cmd
         ):
             return subprocess.CompletedProcess(
                 args=cmd, returncode=0, stdout=json.dumps(stuck), stderr="",
@@ -1995,7 +1995,7 @@ def test_recover_stuck_locks_weekly_priority(
             "body": "",
             "labels": [
                 {"name": "doc-audit"},
-                {"name": "status:in-progress"},
+                {"name": "status/in-progress"},
             ],
             "createdAt": "2026-05-20T08:00:00Z",
         }
@@ -2005,7 +2005,7 @@ def test_recover_stuck_locks_weekly_priority(
         cmd = list(cmd)
         if (
             len(cmd) >= 3 and cmd[1] == "issue" and cmd[2] == "list"
-            and "status:in-progress" in cmd
+            and "status/in-progress" in cmd
         ):
             return subprocess.CompletedProcess(
                 args=cmd, returncode=0, stdout=json.dumps(stuck), stderr="",
@@ -2047,7 +2047,7 @@ def test_in_progress_audit_with_undecided_pending_approval_is_not_reprocessed(
 
     Production scenario this reproduces: audit #6500 was processed,
     filed pending-approval #7000 with no decision label, and the
-    audit kept ``status:in-progress``. On the next tick the driver
+    audit kept ``status/in-progress``. On the next tick the driver
     must recognize this as the expected wait state.
     """
     # Stuck-lock query result: one in-progress audit (#6500).
@@ -2058,7 +2058,7 @@ def test_in_progress_audit_with_undecided_pending_approval_is_not_reprocessed(
             "body": "Triggered by commit abc1234 on main.",
             "labels": [
                 {"name": "doc-audit"},
-                {"name": "status:in-progress"},
+                {"name": "status/in-progress"},
                 {"name": "area/felix-core"},
             ],
             "createdAt": "2026-05-20T08:00:00Z",
@@ -2110,7 +2110,7 @@ def test_in_progress_audit_with_undecided_pending_approval_is_not_reprocessed(
                     stdout=json.dumps(pa_cross_ref), stderr="",
                 )
             # The stuck-lock query (in-progress audits).
-            if "status:in-progress" in cmd:
+            if "status/in-progress" in cmd:
                 return subprocess.CompletedProcess(
                     args=cmd, returncode=0,
                     stdout=json.dumps(in_progress), stderr="",
@@ -2152,7 +2152,7 @@ def test_in_progress_audit_with_undecided_pending_approval_is_not_reprocessed(
     )
     # No lock-removal call was issued for #6500. The cycle-3 bug
     # would have invoked `gh issue edit 6500 ... --remove-label
-    # status:in-progress` here.
+    # status/in-progress` here.
     label_removals = [
         c for c in calls
         if len(c) >= 5 and c[1] == "issue" and c[2] == "edit"
@@ -2240,7 +2240,7 @@ def test_tier_classification_exception_routes_partial(
             ]
             if (
                 "doc-audit" in labels
-                and "status:in-progress" not in labels
+                and "status/in-progress" not in labels
                 and "audit-pending-approval" not in labels
             ):
                 return subprocess.CompletedProcess(
@@ -2386,3 +2386,59 @@ def test_main_finally_writes_tick_signal_and_activity_log(
         f"got {tick_header_count} in {log_text_after_tick2!r}"
     )
     assert "Status: failure" in log_text_after_tick2
+
+
+# ---------------------------------------------------------------------------
+# Debt filing on the #1201 label scheme: P2 label + native issue type Debt
+# ---------------------------------------------------------------------------
+
+
+def test_rejected_edit_debt_is_p2_and_typed_debt(monkeypatch: pytest.MonkeyPatch):
+    """The rejected-edit filer applies plain ``P2`` (no kind label) and sets
+    the issue type to Debt with a REST PATCH right after creation, because
+    office2's ``gh`` 2.45 has no ``gh issue create --type``."""
+    from types import SimpleNamespace
+
+    from doc_audit.data_model import ProposedEdit
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, *args, **kwargs):  # type: ignore[no-untyped-def]
+        cmd = list(cmd)
+        calls.append(cmd)
+        if cmd[1:3] == ["issue", "create"]:
+            return subprocess.CompletedProcess(
+                cmd, 0,
+                stdout="https://github.com/kentonium3/kg-automation/issues/4242\n",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    config = SimpleNamespace(github=SimpleNamespace(repo="kentonium3/kg-automation"))
+    edit = ProposedEdit(
+        doc_path="docs/x.md", change_type="service_version",
+        current_value="a", proposed_value="b", evidence_source="e",
+        tier="tier_a", confidence="high",
+    )
+
+    number = run._file_debt_for_rejected_edit(
+        config, edit, 100, 200, ["area/docs", "doc-audit"],  # type: ignore[arg-type]
+    )
+
+    assert number == 4242
+    create, patch = calls
+    labels = [create[i + 1] for i, tok in enumerate(create) if tok == "--label"]
+    assert labels == ["P2", "area/docs"]
+    assert patch == [
+        "gh", "api", "-X", "PATCH",
+        "repos/kentonium3/kg-automation/issues/4242", "-f", "type=Debt",
+    ]
+
+
+def test_set_issue_type_failure_is_tolerated(monkeypatch: pytest.MonkeyPatch):
+    def fake_run(cmd, *args, **kwargs):  # type: ignore[no-untyped-def]
+        raise subprocess.CalledProcessError(1, cmd, stderr="HTTP 422")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert run._set_issue_type("o/r", 1, "Debt") is False

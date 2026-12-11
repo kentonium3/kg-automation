@@ -258,7 +258,7 @@ rollback (the pre-#310 AGENTS.md also references it).
 - Helper crash storm that blocks legitimate enrichment cycles
 
 Isolated bugs that affect a single task do NOT trigger rollback — file a
-P2-bug and triage via manual `operator_repair` JSONL records.
+P2 bug and triage via manual `operator_repair` JSONL records.
 
 ## Maintenance
 
@@ -315,7 +315,7 @@ with a fresh `run_at_utc` timestamp.
 |---|---|---|
 | `record_completion` exits 1 | Read stderr — Vikunja API unreachable or 401 | Verify token at `/data/services/openclaw/secrets/vikunja`; retry after Vikunja recovery |
 | `record_completion` exits 0 with stderr warning | Read stderr — JSONL write failure (e.g., disk full) after Vikunja side-effect succeeded | Soft-fail per FR-013 — exit 0 means Vikunja is consistent; only the JSONL append failed. Agent continues; reconcile recovers the row later. |
-| Duplicate state records for one task | `grep '"task_id": <id>' enrichment-history.jsonl` | Investigate dedup logic in `derive_state.py`; file P2-bug |
+| Duplicate state records for one task | `grep '"task_id": <id>' enrichment-history.jsonl` | Investigate dedup logic in `derive_state.py`; file P2 bug |
 | Tasker re-proposes a `skipped` task | `derive_state.py --task-id <id>` and compare against the JSONL tail | Likely a JSONL parse bug; rollback per § Rollback procedure |
 | Cutover script reports "already-done" but didn't run | `cat ~/.config/openclaw/cutover-310.done` | Pass `--force` to override the marker |
 | AGENTS.md changes don't take effect | Tasker session is cached (systemPromptReport snapshots at session-init) | The tasker is delegation-driven and isolated — sessions are short-lived; no manual rotation needed |

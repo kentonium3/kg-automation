@@ -30,7 +30,7 @@ For each judgment gap and missing artifact, create one issue using
    not specific enough.
 6. **Success criteria** — 2–4 verifiable bullet points.
 
-Apply labels: `P2-debt`, the matching `area/*` label(s), and `type/debt`.
+Apply labels: `P2` and the matching `area/*` label(s); set the issue type to Debt (kind is the issue type, never a label).
 
 **Special case `area/biz-ops`** (per spec C-006): the driver prefixes
 the title with `Docs (biz-ops): ` and adds a body line:

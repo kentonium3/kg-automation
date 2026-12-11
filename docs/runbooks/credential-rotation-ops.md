@@ -1026,7 +1026,7 @@ gh auth status --hostname github.com
 # Token scopes line should include: repo, read:org, workflow
 
 # Verify a write operation works (e.g., add and remove a temporary label)
-gh issue edit 525 --repo kentonium3/kg-automation --add-label "P3-debt"
+gh issue edit 525 --repo kentonium3/kg-automation --add-label "P3"
 # (Already labeled, so this is a no-op; confirms write access without
 # changing state)
 ```

@@ -105,7 +105,7 @@ any) to send this tick.
 
 ### Error handling
 
-On `EscalationStateError` (exit code 3): `derive_state` has filed a P2-bug
+On `EscalationStateError` (exit code 3): `derive_state` has filed a P2 bug
 automatically. Skip this task; continue with others. Do NOT attempt to retry.
 
 ---

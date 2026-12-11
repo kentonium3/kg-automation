@@ -482,10 +482,11 @@ def test_orchestrator_files_issue_on_dead():
     def fake_probe(c):
         return _fake_dead_result(c, "dead")
 
-    def fake_file(title, body, labels):
+    def fake_file(title, body, labels, issue_type=None):
         captured["title"] = title
         captured["body"] = body
         captured["labels"] = labels
+        captured["issue_type"] = issue_type
         return 999
 
     with (
@@ -501,6 +502,8 @@ def test_orchestrator_files_issue_on_dead():
     assert result.liveness_alerts_filed == 1
     assert captured["title"].startswith("credential-liveness-dead:")
     assert cred.name in captured["title"]
+    assert captured["labels"] == ("P1", "area/infrastructure")
+    assert captured["issue_type"] == "Bug"
 
 
 def test_orchestrator_dead_body_has_unconditional_investigate_block():
@@ -511,7 +514,7 @@ def test_orchestrator_dead_body_has_unconditional_investigate_block():
     def fake_probe(c):
         return _fake_dead_result(c, "dead")
 
-    def fake_file(title, body, labels):
+    def fake_file(title, body, labels, issue_type=None):
         captured["title"] = title
         captured["body"] = body
         return 101

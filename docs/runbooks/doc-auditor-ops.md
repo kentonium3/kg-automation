@@ -75,13 +75,13 @@ listener. Each cron tick is a complete audit attempt against one issue.
 1. **Cron fires** (every 60 minutes, top of the hour).
 2. **Query for unprocessed audits**:
    ```
-   gh issue list --label "P2-debt" --state open \
+   gh issue list --label "doc-audit" --state open \
      --search "Doc audit OR Weekly doc audit" --json number,labels,title
    ```
-   Filter out any issue carrying the `status:in-progress` label (active or
+   Filter out any issue carrying the `status/in-progress` label (active or
    stale lock — see [Stale-Lock Recovery](<#stale-lock-recovery>)).
 3. **Pick oldest unprocessed issue** (FIFO by creation date).
-4. **Claim it** by applying `status:in-progress` label. This is the
+4. **Claim it** by applying `status/in-progress` label. This is the
    concurrency control — survives crashes, visible in the GitHub UI, no
    on-disk state.
 5. **Load the doc-audit skill** (`~/.openclaw/skills/doc-audit/SKILL.md`).
@@ -118,7 +118,7 @@ listener. Each cron tick is a complete audit attempt against one issue.
       issues.
     - Timeout (default-deny) → convert proposed edits to debt issues; record
       the timeout in the summary; close.
-12. **Release the lock** by removing the `status:in-progress` label.
+12. **Release the lock** by removing the `status/in-progress` label.
 
 For the per-doc state machine and full data model, see
 [`kitty-specs/felix-doc-auditor-agent-01KR7JK9/data-model.md`](../../kitty-specs/felix-doc-auditor-agent-01KR7JK9/data-model.md).
@@ -230,7 +230,7 @@ The threshold change takes effect on the next cron tick.
 ## Stale-Lock Recovery
 
 **Symptom**: a `Doc audit:` or `Weekly doc audit` issue carries the
-`status:in-progress` label for more than 30 minutes without progressing
+`status/in-progress` label for more than 30 minutes without progressing
 (no commits, no debt issues, no summary comment).
 
 **Root causes**:
@@ -244,7 +244,7 @@ The threshold change takes effect on the next cron tick.
 **Recovery** (any user — no sudo required):
 
 ```
-gh issue edit <#> --remove-label "status:in-progress" --repo kentonium3/kg-automation
+gh issue edit <#> --remove-label "status/in-progress" --repo kentonium3/kg-automation
 ```
 
 The next cron tick (within 60 minutes) will re-pick the issue and start a
@@ -307,7 +307,7 @@ systemctl --user stop openclaw-gateway.service
 Re-start with `systemctl --user start openclaw-gateway.service` once
 the underlying issue is resolved.
 
-Any audit issue currently carrying `status:in-progress` when the kill
+Any audit issue currently carrying `status/in-progress` when the kill
 switch is hit will become a stale lock — clear it per
 [Stale-Lock Recovery](<#stale-lock-recovery>) before re-enabling.
 
@@ -366,10 +366,10 @@ Demotion follows the same flip in reverse.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Agent never processes audit issues | Timer disabled, service failing, or last run errored out | `systemctl --user status felix-doc-auditor.timer felix-doc-auditor.service` — confirm both are `enabled` and the timer's `Last:` / `Next:` look healthy. Tail `journalctl --user -u felix-doc-auditor --since "2 hours ago"` for the last invocation's exit status. If the timer is inactive, re-arm with `systemctl --user enable --now felix-doc-auditor.timer`. |
-| Issue stuck at `status:in-progress` for >30 min | Agent crashed mid-run, WhatsApp delivery failed at Level 1, or network blip | [Stale-Lock Recovery](<#stale-lock-recovery>) — remove the label; next tick will retry |
+| Issue stuck at `status/in-progress` for >30 min | Agent crashed mid-run, WhatsApp delivery failed at Level 1, or network blip | [Stale-Lock Recovery](<#stale-lock-recovery>) — remove the label; next tick will retry |
 | Agent files debt issues for what should be high-confidence types | Skill threshold misconfigured | Review confidence rules in `scripts/openclaw/skills/doc-audit/SKILL.md`; demote/promote categories per [Adjusting the Confidence Threshold](<#adjusting-the-confidence-threshold>) |
 | Agent commits an incorrect doc edit | Comparison rules wrong, or system-state source out of date | Revert the commit (`git revert <sha>`); reopen the audit issue (`gh issue reopen <#>`); inspect skill comparison rules; consider lowering autonomy until the rule is fixed |
-| WhatsApp delivery fails | Existing WhatsApp service issue | Per [`docs/runbooks/whatsapp-ops.md`](<./whatsapp-ops.md>). At Level 1 the agent halts (no commits without approval); the audit issue stays open with `status:in-progress` until the lock is manually cleared. |
+| WhatsApp delivery fails | Existing WhatsApp service issue | Per [`docs/runbooks/whatsapp-ops.md`](<./whatsapp-ops.md>). At Level 1 the agent halts (no commits without approval); the audit issue stays open with `status/in-progress` until the lock is manually cleared. |
 | GitHub API rate-limit hit (5000/hr authenticated) | Many audits stacked + many commits/issues per audit | Lower the timer cadence: edit `scripts/office2/felix-doc-auditor.timer` (set `OnCalendar` to e.g. `*-*-* */2:00:00` for every 2 hours), redeploy via `scripts/office2/deploy/felix-doc-auditor.sh`, then `systemctl --user daemon-reload && systemctl --user restart felix-doc-auditor.timer`. Investigate why the backlog accumulated. |
 | Agent reads a file outside the domain map's scope | Skill or AGENTS.md mistake | Inspect activity log at `/home/kgale/second-brain/agents/logs/doc-auditor-*.md`; tighten `TOOLS.md` disallowed-paths list; redeploy workspace |
 | Doc unreadable mid-audit | File missing, permissions issue, encoding error | Per spec NFR-003 the agent logs the failure, skips the doc, includes it in the audit summary as "could not read", and continues. Manual follow-up via the summary's flagged item. |

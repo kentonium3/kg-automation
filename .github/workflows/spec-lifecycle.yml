@@ -1,23 +1,42 @@
 name: Spec Lifecycle Labels
 
+# Label scheme: docs/runbooks/label-taxonomy.md (authoritative data:
+# docs/design/architecture/data/label-taxonomy.json). Priority is a plain
+# P0-P3 label; kind is the native issue type, never a label. Every job reads
+# the issue's state, labels and type fresh by GraphQL and never trusts the
+# event payload's copy (#1201 plan ruling 21). Closed issues are never touched.
+
 on:
   issues:
     types: [labeled, unlabeled, opened, reopened]
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Job to run
+        type: choice
+        options:
+          - reconcile
+        default: reconcile
 
 permissions:
   issues: write
 
 jobs:
   priority-field-sync:
-    # Mirror the issue's effective priority label (P1-* / P2-* / P3-*) onto the
-    # Felix Roadmap project's Priority single-select field. Uses a dedicated PAT
-    # (PROJECT_SYNC_PAT, scope=project only, held by kg-felix-bot) — the default
-    # GITHUB_TOKEN cannot write to a user-owned project. See #523.
+    # Mirror the issue's effective priority label (P0-P3) onto the Felix
+    # Roadmap project's Priority single-select field. P0 maps to the field's
+    # P1 option (the field has P1, P2, P3 and none). Uses a dedicated PAT
+    # (PROJECT_SYNC_PAT, scope=project only, held by kg-felix-bot) — the
+    # default GITHUB_TOKEN cannot write to a user-owned project. See #523.
     if: >-
-      github.event.action == 'opened' ||
-      github.event.action == 'reopened' ||
-      (github.event.action == 'labeled' && startsWith(github.event.label.name, 'P')) ||
-      (github.event.action == 'unlabeled' && startsWith(github.event.label.name, 'P'))
+      github.event_name == 'issues' && (
+        github.event.action == 'opened' ||
+        github.event.action == 'reopened' ||
+        ((github.event.action == 'labeled' || github.event.action == 'unlabeled') &&
+          contains(fromJSON('["P0","P1","P2","P3"]'), github.event.label.name))
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Sync priority to project field
@@ -34,29 +53,37 @@ jobs:
               P3: 'b130af01',
               none: '530664a5',
             };
+            // Highest priority wins; P0 shares the field's P1 option.
+            const PRIORITY_MAP = [['P0', 'P1'], ['P1', 'P1'], ['P2', 'P2'], ['P3', 'P3']];
             const projectId = process.env.PROJECT_ID;
             const fieldId = process.env.FIELD_ID;
-
-            const labels = context.payload.issue.labels.map(l => l.name);
-            let priority = 'none';
-            if (labels.some(l => l.startsWith('P1-'))) priority = 'P1';
-            else if (labels.some(l => l.startsWith('P2-'))) priority = 'P2';
-            else if (labels.some(l => l.startsWith('P3-'))) priority = 'P3';
-            const optionId = OPTIONS[priority];
-            core.info(`Issue #${context.issue.number} effective priority: ${priority}`);
 
             const lookup = await github.graphql(
               `query($number: Int!, $owner: String!, $repo: String!) {
                 repository(owner: $owner, name: $repo) {
                   issue(number: $number) {
+                    id
+                    state
+                    labels(first: 100) { nodes { name } }
                     projectItems(first: 20) { nodes { id project { id } } }
                   }
                 }
               }`,
               { owner: context.repo.owner, repo: context.repo.repo, number: context.issue.number }
             );
+            const issue = lookup.repository.issue;
+            if (issue.state === 'CLOSED') {
+              core.info(`Issue #${context.issue.number} is CLOSED — skipping`);
+              return;
+            }
 
-            let itemId = lookup.repository.issue.projectItems.nodes
+            const labels = issue.labels.nodes.map(l => l.name);
+            const hit = PRIORITY_MAP.find(([label]) => labels.includes(label));
+            const priority = hit ? hit[1] : 'none';
+            const optionId = OPTIONS[priority];
+            core.info(`Issue #${context.issue.number} effective priority: ${priority}`);
+
+            let itemId = issue.projectItems.nodes
               .find(n => n.project.id === projectId)?.id;
 
             if (!itemId) {
@@ -68,7 +95,7 @@ jobs:
                     item { id }
                   }
                 }`,
-                { projectId, contentId: context.payload.issue.node_id }
+                { projectId, contentId: issue.id }
               );
               itemId = added.addProjectV2ItemById.item.id;
               core.info(`Added issue to project as item ${itemId}`);
@@ -86,62 +113,76 @@ jobs:
             core.info(`Set Priority=${priority} on item ${itemId}`);
 
   priority-promotion:
-    # When P1/P2 priority label is added, add spec: pending and remove spec: brief
+    # When P1 or P2 is added to an OPEN issue of type Feature or Task that has
+    # neither spec/ready nor spec/pending: add spec/pending, remove spec/brief.
+    # Bug, Debt, RFC, Research, Documentation and untyped issues are skipped.
     if: >-
+      github.event_name == 'issues' &&
       github.event.action == 'labeled' &&
-      contains(fromJSON('["P1-feature","P2-feature","P1-infra","P2-infra"]'), github.event.label.name)
+      contains(fromJSON('["P1","P2"]'), github.event.label.name)
     runs-on: ubuntu-latest
     steps:
-      - name: Check for spec labels
-        id: check
+      - name: Promote to spec/pending
         uses: actions/github-script@v8
         with:
           script: |
-            const labels = context.payload.issue.labels.map(l => l.name);
-            // Skip if already spec: ready or spec: pending
-            if (labels.includes('spec: ready') || labels.includes('spec: pending')) {
-              core.setOutput('skip', 'true');
-              return;
-            }
-            // Skip non-feature/infra issues (bugs, RFCs, debt)
-            const skipTypes = ['P1-rfc', 'P2-bug', 'P2-debt', 'P3-candidate'];
-            if (skipTypes.some(t => labels.includes(t))) {
-              core.setOutput('skip', 'true');
-              return;
-            }
-            core.setOutput('skip', 'false');
-
-      - name: Add spec pending
-        if: steps.check.outputs.skip != 'true'
-        uses: actions/github-script@v8
-        with:
-          script: |
+            const PROMOTE_PRIORITIES = ['P1', 'P2'];
+            const PROMOTE_TYPES = ['Feature', 'Task'];
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
 
-            // Add spec: pending
-            await github.rest.issues.addLabels({
-              owner, repo, issue_number,
-              labels: ['spec: pending']
-            });
+            const result = await github.graphql(
+              `query($number: Int!, $owner: String!, $repo: String!) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $number) {
+                    state
+                    labels(first: 100) { nodes { name } }
+                    issueType { name }
+                  }
+                }
+              }`,
+              { owner, repo, number: issue_number }
+            );
+            const issue = result.repository.issue;
+            const labels = issue.labels.nodes.map(l => l.name);
+            const type = issue.issueType ? issue.issueType.name : null;
 
-            // Remove spec: brief if present
-            const labels = context.payload.issue.labels.map(l => l.name);
-            if (labels.includes('spec: brief')) {
-              await github.rest.issues.removeLabel({
-                owner, repo, issue_number,
-                name: 'spec: brief'
-              }).catch(() => {});
+            if (issue.state === 'CLOSED') {
+              core.info(`#${issue_number}: CLOSED — skipping`);
+              return;
             }
-            // Note: the "needs formalization" reminder comment was intentionally
-            // removed — the spec: pending label alone signals the state; the
-            // comment only generated notification email noise (per operator).
+            if (!PROMOTE_PRIORITIES.some(p => labels.includes(p))) {
+              core.info(`#${issue_number}: no P1/P2 label any more — skipping`);
+              return;
+            }
+            if (!PROMOTE_TYPES.includes(type)) {
+              core.info(`#${issue_number}: issue type ${type} is not Feature or Task — skipping`);
+              return;
+            }
+            if (labels.includes('spec/ready') || labels.includes('spec/pending')) {
+              core.info(`#${issue_number}: already spec/ready or spec/pending — skipping`);
+              return;
+            }
+
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number, labels: ['spec/pending']
+            });
+            core.info(`#${issue_number}: added spec/pending`);
+            if (labels.includes('spec/brief')) {
+              await github.rest.issues.removeLabel({
+                owner, repo, issue_number, name: 'spec/brief'
+              }).catch(() => {});
+              core.info(`#${issue_number}: removed spec/brief`);
+            }
+            // No reminder comment: the spec/pending label alone signals the
+            // state; the comment only generated notification noise (operator).
 
   spec-ready-cleanup:
-    # When spec: ready is added, remove spec: pending and spec: brief
+    # When spec/ready is added to an open issue, remove spec/pending and spec/brief.
     if: >-
+      github.event_name == 'issues' &&
       github.event.action == 'labeled' &&
-      github.event.label.name == 'spec: ready'
+      github.event.label.name == 'spec/ready'
     runs-on: ubuntu-latest
     steps:
       - name: Remove prior spec labels
@@ -150,13 +191,110 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
-            const labels = context.payload.issue.labels.map(l => l.name);
-
-            for (const label of ['spec: pending', 'spec: brief']) {
+            const result = await github.graphql(
+              `query($number: Int!, $owner: String!, $repo: String!) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $number) {
+                    state
+                    labels(first: 100) { nodes { name } }
+                  }
+                }
+              }`,
+              { owner, repo, number: issue_number }
+            );
+            const issue = result.repository.issue;
+            if (issue.state === 'CLOSED') {
+              core.info(`#${issue_number}: CLOSED — skipping`);
+              return;
+            }
+            const labels = issue.labels.nodes.map(l => l.name);
+            for (const label of ['spec/pending', 'spec/brief']) {
               if (labels.includes(label)) {
                 await github.rest.issues.removeLabel({
-                  owner, repo, issue_number,
-                  name: label
+                  owner, repo, issue_number, name: label
                 }).catch(() => {});
+                core.info(`#${issue_number}: removed ${label}`);
               }
             }
+
+  reconcile:
+    # Daily (and on demand): apply the promotion rule to open P1/P2 issues
+    # whose type was set after the priority label landed. A type written by
+    # the issue queue uses the Actions token, which never triggers this
+    # workflow, so the labeled-event job alone would miss them (ruling 16).
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'reconcile')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reconcile spec/pending
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const PROMOTE_TYPES = ['Feature', 'Task'];
+            // The cap bounds WRITES per run and counts only eligible issues:
+            // already-promoted and ineligible issues are filtered out first,
+            // so they can never crowd an eligible issue out of the window.
+            const MAX_PROMOTIONS = 200;
+            // GitHub search returns at most 1,000 results (10 pages of 100).
+            const MAX_PAGES = 10;
+            const { owner, repo } = context.repo;
+            const query = `repo:${owner}/${repo} is:issue is:open label:P1,P2`;
+
+            const eligible = (issue) => {
+              // The search index can lag; the state check is authoritative.
+              if (!issue || !issue.number || issue.state !== 'OPEN') return false;
+              const labels = issue.labels.nodes.map(l => l.name);
+              const type = issue.issueType ? issue.issueType.name : null;
+              return (labels.includes('P1') || labels.includes('P2')) &&
+                PROMOTE_TYPES.includes(type) &&
+                !labels.includes('spec/ready') && !labels.includes('spec/pending');
+            };
+
+            const toPromote = [];
+            let scanned = 0;
+            let cursor = null;
+            for (let page = 0; page < MAX_PAGES && toPromote.length < MAX_PROMOTIONS; page++) {
+              const result = await github.graphql(
+                `query($q: String!, $cursor: String) {
+                  search(query: $q, type: ISSUE, first: 100, after: $cursor) {
+                    pageInfo { hasNextPage endCursor }
+                    nodes {
+                      ... on Issue {
+                        number
+                        state
+                        labels(first: 100) { nodes { name } }
+                        issueType { name }
+                      }
+                    }
+                  }
+                }`,
+                { q: query, cursor }
+              );
+              for (const node of result.search.nodes) {
+                scanned += 1;
+                if (eligible(node) && toPromote.length < MAX_PROMOTIONS) toPromote.push(node);
+              }
+              if (!result.search.pageInfo.hasNextPage) break;
+              cursor = result.search.pageInfo.endCursor;
+            }
+            core.info(`Scanned ${scanned} open P1/P2 issues; ${toPromote.length} eligible (cap ${MAX_PROMOTIONS})`);
+
+            let changed = 0;
+            for (const issue of toPromote) {
+              const labels = issue.labels.nodes.map(l => l.name);
+              const type = issue.issueType.name;
+              await github.rest.issues.addLabels({
+                owner, repo, issue_number: issue.number, labels: ['spec/pending']
+              });
+              let note = 'added spec/pending';
+              if (labels.includes('spec/brief')) {
+                await github.rest.issues.removeLabel({
+                  owner, repo, issue_number: issue.number, name: 'spec/brief'
+                }).catch(() => {});
+                note += ', removed spec/brief';
+              }
+              core.info(`#${issue.number} (${type}): ${note}`);
+              changed += 1;
+            }
+            core.info(`Reconcile complete: ${changed} issue(s) promoted`);

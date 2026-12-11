@@ -21,7 +21,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DATE=$(date +%Y-%m-%d)
-          COUNT=$(gh issue list --label "P2-debt" --state open \
+          COUNT=$(gh issue list --label "doc-audit" --state open \
             --search "Weekly doc audit — ${DATE} in:title" --json number --jq 'length')
           if [ "$COUNT" -gt "0" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -70,6 +70,7 @@ jobs:
 
           gh issue create \
             --title "Weekly doc audit — ${DATE}" \
-            --label "P2-debt" \
+            --type Debt \
+            --label "P2" \
             --label "doc-audit" \
             --body "$BODY"

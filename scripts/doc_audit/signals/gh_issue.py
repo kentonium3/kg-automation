@@ -10,9 +10,9 @@ Three kinds of issue produce signals (in priority order):
   happens first each tick because it represents work the operator
   already greenlit.
 - ``doc_audit`` (priority 20) — open ``Doc audit:`` issues without
-  ``status:in-progress``.
+  ``status/in-progress``.
 - ``weekly_doc_audit`` (priority 30) — open ``Weekly doc audit —``
-  issues without ``status:in-progress``.
+  issues without ``status/in-progress``.
 
 The adapter is idempotent within a tick via the ``_cached`` list;
 the driver instantiates a fresh adapter per tick so the cache resets
@@ -20,7 +20,7 @@ automatically. ``commit()`` is a no-op: the GitHub issue's own state
 (open/closed + labels) IS the persistent record of outcome, mutated
 by the routing layer post-judgment rather than by this adapter.
 
-Stale-lock recovery (re-opening ``status:in-progress`` issues whose
+Stale-lock recovery (re-opening ``status/in-progress`` issues whose
 lock owner is gone) is intentionally NOT implemented here. WP06 adds
 that atop the simple skip behavior this WP locks in.
 
@@ -45,7 +45,7 @@ _DECISION_LABELS = frozenset({"audit-approve", "audit-reject", "audit-skip"})
 
 # Label that suppresses ``Doc audit:`` / ``Weekly doc audit —`` signals
 # (stuck-lock recovery is WP06's job, not this adapter's).
-_IN_PROGRESS_LABEL = "status:in-progress"
+_IN_PROGRESS_LABEL = "status/in-progress"
 
 
 class GHIssueSignalSource:
@@ -152,7 +152,7 @@ class GHIssueSignalSource:
     def _fetch_doc_audits(self, weekly: bool) -> list[Signal]:
         """Query open ``Doc audit:`` (or ``Weekly doc audit —``) issues.
 
-        ``status:in-progress`` issues are skipped: a tick that crashed
+        ``status/in-progress`` issues are skipped: a tick that crashed
         mid-audit leaves the label on — recovery is WP06's job. This
         WP's contract is the simple skip.
 

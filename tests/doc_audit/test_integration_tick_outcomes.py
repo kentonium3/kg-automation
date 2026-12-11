@@ -1302,7 +1302,7 @@ def test_full_pipeline_acquires_lock(
     monkeypatch: pytest.MonkeyPatch,
     mock_anthropic: Any,
 ) -> None:
-    """Driver issues ``gh issue edit ... --add-label status:in-progress`` per audit."""
+    """Driver issues ``gh issue edit ... --add-label status/in-progress`` per audit."""
     audits = [
         {
             "number": 6400,
@@ -1332,7 +1332,7 @@ def test_full_pipeline_acquires_lock(
         if len(c) >= 5
         and c[1] == "issue" and c[2] == "edit" and c[3] == "6400"
         and "--add-label" in c
-        and "status:in-progress" in c
+        and "status/in-progress" in c
     ]
     assert locks, f"expected lock acquisition for #6400; got calls={calls!r}"
 
@@ -1344,7 +1344,7 @@ def test_stuck_lock_processed_in_tick(
 ) -> None:
     """Cycle-2 finding #3: stuck lock is processed THIS tick, not deferred.
 
-    A stuck audit (status:in-progress with no matching PA) is synthesized
+    A stuck audit (status/in-progress with no matching PA) is synthesized
     into the signal queue and dispatched through the normal workflow.
     The tick signal's ``audits_processed`` should INCLUDE the recovered
     audit number — proving it ran in-tick rather than being deferred.
@@ -1356,7 +1356,7 @@ def test_stuck_lock_processed_in_tick(
             "body": "",
             "labels": [
                 {"name": "doc-audit"},
-                {"name": "status:in-progress"},
+                {"name": "status/in-progress"},
                 {"name": "area/felix-core"},
             ],
             "createdAt": "2026-05-20T07:00:00Z",
@@ -1369,7 +1369,7 @@ def test_stuck_lock_processed_in_tick(
             return _completed("")
         if (
             len(cmd) >= 3 and cmd[1] == "issue" and cmd[2] == "list"
-            and "status:in-progress" in cmd
+            and "status/in-progress" in cmd
         ):
             return _completed(json.dumps(stuck))
         # Normal list scan returns nothing (the only audit is stuck).

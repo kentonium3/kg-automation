@@ -2,7 +2,8 @@
 name: Bug
 about: Something is broken or behaving incorrectly
 title: "Bug: "
-labels: P3-candidate
+labels: status/needs-triage
+type: Bug
 assignees: ''
 ---
 

@@ -10,10 +10,10 @@ supplies only what is specific to this repo.
 - Backlog is the GitHub issue queue on `kentonium3/kg-automation`.
 - Candidate query (highest-priority open features in the active milestone):
   ```
-  gh issue list --repo kentonium3/kg-automation --label P1-feature \
+  gh issue list --repo kentonium3/kg-automation --label P1 --search "type:Feature" \
     --state open --limit 5 --json number,title,body,labels,milestone
   ```
-- Spec-readiness: full spec-kitty missions need the `spec: ready` label; the
+- Spec-readiness: full spec-kitty missions need the `spec/ready` label; the
   lighter autopilot vehicles (quick-direct / kitty-light) do not, but the issue
   must still carry symptom/observer/cost (Directive 8). Read the full issue body
   — it is the spec.

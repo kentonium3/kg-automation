@@ -7,7 +7,7 @@ operator triage. It implements the two-step Q10 hard-fail flow per spec
 FR-008 and FR-009:
 
 1. ``dedup_existing_open(task_id)`` -- query ``gh issue list`` for any open
-   P2-bug whose title contains both the ``Escalation hard-fail`` marker and
+   issue whose title contains both the ``Escalation hard-fail`` marker and
    the ``(task #<id>)`` substring. The substring is anchored on the
    immutable Vikunja ``id`` per ``reference_vikunja_id_vs_identifier.md``
    so dedup survives task renames and project moves. Re-fires correctly
@@ -39,15 +39,18 @@ To stay within the canonical issue-filing surface (rather than calling
   via ``--problem-statement-file``. The body lands in the Bug template's
   ``Summary`` section.
 * Calls felix-file-issue with ``--type bug``, ``--priority P2``,
-  ``--area escalation``, ``--tier-hypothesis 3``, ``--spec-ready-eval ready``.
+  ``--area task-intel``, ``--tier-hypothesis 3``, ``--spec-ready-eval ready``.
 * Accepts the helper's ``Bug:`` title prefix. The resulting issue title is
   ``Bug: Escalation hard-fail: <task title> (task #<id>) — <reason>``.
   The dedup query is substring-anchored on ``"(task #<id>)"`` AND
   ``"Escalation hard-fail"`` so the ``Bug:`` prefix is transparent.
-* Adds the ``area/escalation`` label via felix-file-issue's ``--area``
-  argument. (The script auto-applies ``P2-bug`` from ``--priority`` +
-  ``--type``.) ``area/escalation`` is not in ``KNOWN_AREAS`` so the helper
-  emits a WARN to stderr; this is expected and benign.
+* Adds the ``area/task-intel`` label via felix-file-issue's ``--area``
+  argument; felix-file-issue applies ``P2`` from ``--priority`` and sets the
+  native issue type Bug from ``--type bug`` in the creating call.
+  (Before #1201 this passed ``--area escalation``: that label never existed,
+  so ``gh`` rejected every create and no hard-fail bug was ever filed. The
+  failure surfaced only as an ``error`` result, which the reconcile caller
+  records as a hard-fail with no ``bug_url``.)
 
 If felix-file-issue's interface drifts (e.g., gains direct body input),
 update ``file_hard_fail_bug`` accordingly. The pure ``render_bug_body``
@@ -82,11 +85,15 @@ from typing import Literal, Optional
 #: GitHub repository where Felix files hard-fail bugs.
 REPO = "kentonium3/kg-automation"
 
-#: Labels applied to every hard-fail bug. ``P2-bug`` is auto-added by
-#: felix-file-issue.py from ``--type bug --priority P2``; ``area/escalation``
-#: is added from ``--area escalation``. The constant exists so consumers and
-#: tests can reason about the label set without re-deriving it.
-HARD_FAIL_LABELS = ["P2-bug", "area/escalation"]
+#: Labels applied to every hard-fail bug: ``P2`` from ``--priority P2`` and
+#: ``area/task-intel`` (the escalation engine's area) from ``--area``. The
+#: kind is the native issue type Bug (``HARD_FAIL_ISSUE_TYPE``), set by
+#: felix-file-issue.py from ``--type bug``. The constants exist so consumers
+#: and tests can reason about the label set without re-deriving it.
+HARD_FAIL_PRIORITY = "P2"
+HARD_FAIL_AREA = "task-intel"
+HARD_FAIL_LABELS = [HARD_FAIL_PRIORITY, f"area/{HARD_FAIL_AREA}"]
+HARD_FAIL_ISSUE_TYPE = "Bug"
 
 
 #: Discriminated literal for the three Q10 hard-fail triggers per spec
@@ -235,7 +242,7 @@ def render_bug_body(
     detected_at: Optional[str] = None,
     vikunja_url: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Render the (title, body) pair for a Q10 hard-fail P2-bug.
+    """Render the (title, body) pair for a Q10 hard-fail P2 bug.
 
     Title format (per data-model Entity 5)::
 
@@ -392,7 +399,7 @@ Escalation tick skipped a task due to inconsistent state.
 
 ## Labels
 
-P2-bug, area/escalation
+P2, area/task-intel (issue type: Bug)
 """
     return title, body
 
@@ -503,8 +510,8 @@ def file_hard_fail_bug(
                 "--title", title,
                 "--problem-statement-file", tmp_path,
                 "--tier-hypothesis", "3",
-                "--area", "escalation",
-                "--priority", "P2",
+                "--area", HARD_FAIL_AREA,
+                "--priority", HARD_FAIL_PRIORITY,
                 "--spec-ready-eval", "ready",
             ],
             check=True,

@@ -1,0 +1,161 @@
+{
+  "mission_slug": "repo-label-scheme-01M9K4R4",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "New label set exists on kentonium3/kg-automation",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:35:45.346769+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "The label set is defined in label-taxonomy.json and create-labels is tested on the fake; labels are created on the real repo only in the post-merge rollout (C-006).",
+      "deferral_follow_up": "#1201"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Dry run lists every change and writes nothing",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_migrate.py (dry run writes nothing); read-only real-repo plan: 865 items",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:35:54.213928+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Every item carrying a retired label carries its mapped labels",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_migrate.py (happy path, per-item verify, per-priority counts equal)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:03.227526+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Kind backfill to native issue types",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_migrate.py (untyped issues typed; existing types never overwritten; PRs never typed)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:12.211391+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Rerun changes nothing",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_migrate.py (idempotent second apply: 0 writes; crash/timeout resume)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:35:26.052549+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Old labels deleted only after verification",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_migrate.py (delete-retired refuses without a fresh, repo-bound verification)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:21.111918+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Spec promotion on P1/P2 for Feature and Task issues",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_spec_lifecycle_workflow.py (node-run reconcile, static promotion checks); Codex SC-005 walk-through",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:29.815533+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "spec/ready removes spec/pending and spec/brief",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_spec_lifecycle_workflow.py; spec-lifecycle.yml spec-ready-cleanup",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:38.507634+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Roadmap Priority follows P0-P3",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_spec_lifecycle_workflow.py (priority map covers P0)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:47.263303+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Issue-queue config on the new labels with the Task type",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_issue_queue_catalog.py; tests/issue_queue/test_policy.py",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:36:56.262728+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Felix filers use the new labels",
+      "proof_type": "automated_test",
+      "evidence": "tests/escalation, tests/openclaw/agents/main/test_felix_file_issue.py, tests/security, tests/doc_audit (labels live, type set at creation)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:37:04.930891+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Issue templates use the new labels",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_retired_label_guard.py covers .github/ISSUE_TEMPLATE",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:37:13.695101+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Live docs and agent instructions updated",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_retired_label_guard.py (0 live hits)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:37:22.297506+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Retired-label guard",
+      "proof_type": "automated_test",
+      "evidence": "tests/repo_labels/test_retired_label_guard.py incl. positive control",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:37:31.677058+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Taxonomy reference",
+      "proof_type": "automated_test",
+      "evidence": "docs/runbooks/label-taxonomy.md, linked from docs/INDEX.md and docs/DEVELOPER_PORTAL.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-11T21:37:40.471784+00:00",
+      "notes": "Lead re-ran affected suites 2026-12-11: 2488 passed. Live behaviour is verified by the post-merge rollout (plan.md Live rollout)."
+    }
+  ],
+  "negative_invariants": []
+}

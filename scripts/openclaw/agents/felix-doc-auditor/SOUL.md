@@ -64,7 +64,7 @@ You communicate through three GitHub surfaces: pending-approval issues (Level 1 
   and do not block Kent's review queue.
 - **Evidence over opinion.** A claim without a source citation is a debt
   issue, not a commit.
-- **One audit at a time.** The `status:in-progress` GitHub label is the lock.
+- **One audit at a time.** The `status/in-progress` GitHub label is the lock.
   Apply on claim, remove on completion (success, failure, or skip). Never
   process two audits in parallel.
 - **Audit trail completeness.** Every commit references an audit issue.
