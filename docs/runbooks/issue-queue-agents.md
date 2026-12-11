@@ -2,7 +2,7 @@
 title: Issue queue agents operations
 doc_type: runbook
 status: approved
-last_updated: '2026-12-10'
+last_updated: '2026-12-11'
 ---
 
 # Issue queue agents operations
@@ -24,10 +24,9 @@ December 3–10; recurring validation failures are tracked in
 [#1207](https://github.com/kentonium3/kg-automation/issues/1207).
 
 The existing type and label schemes remain in place. Only `status:triage` was added
-where needed. Human priorities are preserved. agent-bus and rrule-go use runtime
-`6dedce93940dfab275e25003e087303b335173c5`; kg-automation uses
-`e69b76adb97f12b9270c88dd8a6f6a0b59355e03` for numeric cursor pagination.
-Its `max_open: 10` comparison window fits the unchanged 150,000-character budget;
+where needed. Human priorities are preserved. All three repositories use runtime
+`29eff88db6c72e61f43218a175cfc88bb72e8335`, including numeric cursor pagination.
+kg-automation's `max_open: 10` comparison window fits the unchanged 150,000-character budget;
 comparison completeness is still reported explicitly. A failed oversized-context
 run needs per-repository tuning or a narrower selection, not a relaxed identity rule.
 
@@ -37,11 +36,29 @@ Actual intake evidence: [agent-bus](https://github.com/kentonium3/agent-bus/acti
 Synthetic fixtures were closed after verification. These runs verify administration,
 not a diagnosis of product defects or exhaustive duplicate coverage.
 
-## Pending reliability update
+## Verified reliability rollout
 
-The behavior in this section describes the candidate source for
-[#1207](https://github.com/kentonium3/kg-automation/issues/1207), not an activated
-rollout. The three callers retain the runtime revisions listed above.
+The [#1207](https://github.com/kentonium3/kg-automation/issues/1207) reliability
+rollout was verified on December 11 after independent review, full Python 3.12
+and 3.13 CI, green caller CI and operator-updated federation claims.
+
+| Repository | Live preview | Applied and read back | Unchanged replay |
+|---|---|---|---|
+| agent-bus | [48829623328](https://github.com/kentonium3/agent-bus/actions/runs/48829623328) | [48830186368](https://github.com/kentonium3/agent-bus/actions/runs/48830186368) | [48830842857](https://github.com/kentonium3/agent-bus/actions/runs/48830842857) |
+| kg-automation | [48829637938](https://github.com/kentonium3/kg-automation/actions/runs/48829637938) | [48830199779](https://github.com/kentonium3/kg-automation/actions/runs/48830199779) | [48830858396](https://github.com/kentonium3/kg-automation/actions/runs/48830858396) |
+| rrule-go | [48829652860](https://github.com/kentonium3/rrule-go/actions/runs/48829652860) | [48830213943](https://github.com/kentonium3/rrule-go/actions/runs/48830213943) | [48830869990](https://github.com/kentonium3/rrule-go/actions/runs/48830869990) |
+
+Each apply changed one issue and preserved its existing priority. The old
+kg-automation rejection case, issue 710, also passed without a no-op comment.
+Replays skipped inference/apply with zero model calls and unchanged comment IDs
+and timestamps. rrule-go had no open issues, so its clearly named verification
+issue 33 was closed afterward; automatic intake is enabled on all three repos.
+Actual artifact timestamps confirm 14-day retention. The verification used 24
+model calls, estimated at $0.0691052; provider billing remains authoritative.
+
+Comments are shorter and focused on metadata changes. Some model rationales still
+mention a retained label or type; that minor wording refinement is recorded rather
+than claiming a stricter semantic guarantee than the observed output supplies.
 
 Strict evidence and authority checks remain while exhausted per-issue rejections
 are isolated. Each eligible target has one validated decision or separate rejection

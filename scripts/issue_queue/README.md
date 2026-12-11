@@ -2,7 +2,7 @@
 title: Issue queue runtime
 doc_type: reference
 status: approved
-last_updated: '2026-12-10'
+last_updated: '2026-12-11'
 ---
 
 # Issue queue runtime
@@ -13,11 +13,11 @@ the policy is plain JSON, never imported or executed. See the
 [operator runbook](../../docs/runbooks/issue-queue-agents.md) for enrollment,
 credential boundaries, recovery and rollout gates.
 
-The reliability behavior below describes the candidate source for
-[#1207](https://github.com/kentonium3/kg-automation/issues/1207), not an activated
-rollout. The three callers retain their recorded old runtime pins until review,
-CI, matching federation claims and canaries pass; see the runbook's current-operation
-section and the architecture enrollment records.
+The reliability behavior below is active on all three enrolled repositories at
+`29eff88db6c72e61f43218a175cfc88bb72e8335`. The
+[#1207 rollout](https://github.com/kentonium3/kg-automation/issues/1207) passed
+review, CI, real federation/inference, preview, live application and unchanged
+replay on December 11. See the runbook and architecture enrollment records.
 
 Run from the repository root (or the extracted trusted runtime root):
 

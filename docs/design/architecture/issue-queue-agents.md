@@ -2,7 +2,7 @@
 title: Hosted issue queue agents
 doc_type: reference
 status: approved
-last_updated: '2026-12-02'
+last_updated: '2026-12-11'
 ---
 
 # Hosted issue queue agents
@@ -14,6 +14,14 @@ its comparison window to fit the existing input budget.
 This is a GitHub-hosted CLI integration, independent of office2, OpenClaw and the
 agent bus. See the [operations guide](../../runbooks/issue-queue-agents.md).
 
+All callers now pin `29eff88db6c72e61f43218a175cfc88bb72e8335`. The December 11
+reliability rollout passed real inference, preview, application and zero-work
+replay on all three repositories. Strict evidence/authority checks remain;
+exhausted per-issue rejections are isolated and receive a finite 72-hour checkpoint.
+Changed evidence/policy/runtime or manual dispatch permits reconsideration.
+The checkpoint holds only public-read-safe IDs, hashes, times and error enums;
+it grants no mutation authority and does not suppress pending recovery.
+
 ```mermaid
 flowchart LR
   G[Repository issues and default-branch policy] --> C[Collect: read only]
@@ -21,7 +29,7 @@ flowchart LR
   R --> I[Infer: OIDC only]
   A[Anthropic federation and Messages API] <--> I
   I --> P[Validated proposal artifact]
-  I -->|validation failure only| D[Separate bounded untrusted diagnostic artifact]
+  I -->|exhausted rejection including partial batches| D[Bounded untrusted diagnostics: 14 days]
   R --> W[Apply: issue write only]
   P --> W
   W --> G
@@ -111,7 +119,7 @@ before writes. A fresh completed-intent replacement starts a new origin/budget;
 earlier completed versions follow GitHub's bounded comment history. This supplies
 current-intent traceability without promising a permanent audit archive.
 
-Artifacts carry snapshots/proposals with one-day retention; repository readers
+Artifacts carry snapshots/proposals with 14-day retention; repository readers
 can access them, including public repository readers. Summaries
 contain counters, dated per-call cost estimates and fixed inference diagnostics.
 Diagnostics are allowlisted `error_code` / derived `error_stage`, with a bounded
@@ -123,10 +131,11 @@ parser boundary so failure reporting and paid/unknown usage accounting remain
 intact. See the [CLI contract](../../../scripts/issue_queue/README.md).
 
 Proposal validation also emits finite allowlisted codes/stages. An optional
-distinct diagnostic artifact captures projected application evidence only after
-failed inference and fresh exclusive creation. Typed projection excludes unknown
+distinct diagnostic artifact captures projected application evidence for exhausted
+rejections, including partial-success batches, after fresh exclusive creation. Typed projection excludes unknown
 keys and wrong-type subtrees; depth 8, 2,048 nodes, 100 array items, 4,096 characters
-per string and a complete 65,536-byte JSON cap bound work/storage. It never captures provider response
+per string and a 65,536-byte cap per projection bound work/storage. A batch envelope
+is bounded to two MB. It never captures provider response
 envelopes, thinking, headers or credential metadata. Application strings remain
 untrusted issue/model content within the existing snapshot-reader boundary.
 Failure capture cannot convert a rejected proposal into a validated bundle, invoke
