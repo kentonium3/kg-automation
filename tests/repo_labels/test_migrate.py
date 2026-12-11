@@ -311,16 +311,56 @@ def test_create_labels_updates_drifted_metadata_and_never_deletes(h: Harness) ->
     assert len(h.fake.labels) == count + 6
 
 
-def test_rename_refuses_when_both_exist(h: Harness) -> None:
+def test_rename_falls_back_per_item_when_both_exist(h: Harness) -> None:
     h.fake.add_label("status/blocked", "6e7781", "x")
     code, out = h.rename()
-    assert code == 1
-    assert out["refused_both_exist"] == [["status:blocked", "status/blocked"]]
-    assert "status:blocked" in h.fake.labels
+    assert code == 0, out
+    assert out["fallback_per_item"] == [["status:blocked", "status/blocked"]]
+    assert "status:blocked" in h.fake.labels  # not renamed: items migrate per item
+    assert h.fake.labels["status/blocked"] == {
+        "color": TAX.labels["status/blocked"].color,
+        "description": TAX.labels["status/blocked"].description,
+    }
     assert len(out["renamed"]) == 6
     rename_lines = [ln for ln in h.log_lines() if ln.get("op") == "rename" and ln["phase"] == "done"]
     assert len(rename_lines) == 6
     assert all(ln["before"]["color"] and ln["after"]["name"] for ln in rename_lines)
+    updates = [ln for ln in h.log_lines() if ln.get("op") == "update"]
+    assert [ln["phase"] for ln in updates] == ["intent", "done"]
+    assert updates[0]["before"] == {"name": "status/blocked", "color": "6e7781", "description": "x"}
+    # A rerun changes nothing further and still reports the pair.
+    writes = h.fake.write_count
+    code, out = h.rename()
+    assert code == 0 and out["fallback_per_item"] == [["status:blocked", "status/blocked"]]
+    assert h.fake.write_count == writes
+
+
+def test_both_exist_rollout_window_end_to_end(h: Harness) -> None:
+    """A filer's REST POST created ``spec/brief`` before rename-labels ran."""
+    fake = h.fake
+    fake.add_label("spec/brief")  # REST issue creation: default colour, no description
+    fake.add_item(30, ["spec/brief", "P2-feature"])
+    assert h.create()[0] == 0
+    code, out = h.rename()
+    assert code == 0, out
+    assert out["fallback_per_item"] == [["spec: brief", "spec/brief"]]
+    assert fake.labels["spec/brief"]["color"] == TAX.labels["spec/brief"].color
+    carriers = sorted(n for n, i in fake.items.items() if "spec: brief" in i.labels)
+    assert carriers == [15, 17]
+    assert h.make_plan()[0] == 0
+    planned = {p["number"]: p for p in h.plan_doc()["items"]}
+    for number in carriers:
+        assert "spec: brief" in planned[number]["before"]["labels"]
+        assert "spec/brief" in planned[number]["after"]["labels"]
+        assert "spec: brief" not in planned[number]["after"]["labels"]
+    assert h.apply()[0] == 0
+    assert h.verify()[0] == 0
+    code, out = h.delete()
+    assert code == 0, out
+    assert "spec: brief" in out["deleted"]
+    assert "spec: brief" not in fake.labels
+    assert fake.items[15].labels == {"P2", "spec/brief"}
+    assert fake.items[30].labels == {"P2", "spec/brief"}
 
 
 def test_crash_mid_apply_then_resume(h: Harness) -> None:

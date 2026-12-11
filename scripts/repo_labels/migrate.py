@@ -5,7 +5,8 @@ Usage: ``python3 -m scripts.repo_labels.migrate [--repo R] [--taxonomy PATH] COM
 Commands (contract: kitty-specs/repo-label-scheme-01M9K4R4/contracts/label-migration-cli.md):
 
 - ``create-labels --log FILE``      create missing new labels, sync colour/description (additive)
-- ``rename-labels --log FILE``      rename the one-to-one retired labels in place
+- ``rename-labels --log FILE``      rename the one-to-one retired labels in place (a pair whose
+                                    target already exists falls back to per-item migration)
 - ``plan --out FILE``               dry run over every issue and PR; writes nothing to GitHub
 - ``apply --plan FILE --log FILE``  apply exactly the saved plan, one PATCH per item, resumable
 - ``verify --plan FILE --out FILE`` check every plan item equals ``after``; write a record
@@ -182,11 +183,17 @@ def cmd_rename_labels(tax: Taxonomy, client: Client, log: ChangeLog) -> tuple[in
     The original name, colour and description are logged before each write. A
     write whose outcome is unknown (transport failure) is resolved by re-reading
     the label list: source gone and target present means done.
+
+    When both the source and the target already exist (for example a filer's
+    REST issue creation made the target during the rollout window), the pair is
+    not renamed: the target's colour and description are synced to the taxonomy
+    and the pair is reported as ``fallback_per_item``. ``plan`` then migrates
+    every item still carrying the source label, and ``delete-retired`` removes it.
     """
     present = {lab["name"]: lab for lab in client.list_labels()}
     renamed: list[list[str]] = []
     skipped: list[list[str]] = []
-    refused: list[list[str]] = []
+    fallback: list[list[str]] = []
     missing: list[list[str]] = []
     for old, new in tax.rename_pairs():
         spec = tax.labels[new]
@@ -214,12 +221,17 @@ def cmd_rename_labels(tax: Taxonomy, client: Client, log: ChangeLog) -> tuple[in
         elif old not in present and new in present:
             skipped.append([old, new])
         elif old in present and new in present:
-            refused.append([old, new])
+            current = present[new]
+            if current["color"].lower() != spec.color or current["description"] != spec.description:
+                record = {"op": "update", "before": _meta(new, current), "after": _spec_meta(new, tax)}
+                log.write({**record, "phase": "intent"})
+                client.update_label(new, color=spec.color, description=spec.description)
+                log.write({**record, "phase": "done"})
+            fallback.append([old, new])
         else:
             missing.append([old, new])
-    code = EXIT_REFUSED if refused else EXIT_OK
-    return code, {"command": "rename-labels", "renamed": renamed, "already": skipped,
-                  "refused_both_exist": refused, "neither_exists": missing}
+    return EXIT_OK, {"command": "rename-labels", "renamed": renamed, "already": skipped,
+                     "fallback_per_item": fallback, "neither_exists": missing}
 
 
 # --------------------------------------------------------------------------- #
