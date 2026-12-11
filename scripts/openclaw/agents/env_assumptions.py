@@ -4,7 +4,10 @@ corrects #658).
 Detects helper invocations in agent prompts that assume an unstated runtime
 environment (cwd / an inherited ``PYTHONPATH`` / a hardcoded absolute checkout path)
 or write to a HOME-relative path, and distinguishes them from the canonical,
-self-contained form.
+self-contained form. As of #1204 it also flags any mention of
+``~/.openclaw/workspace`` (``STALE_DEFAULT_WORKSPACE``): that is OpenClaw's unused
+starter default, not the configured workspace, so a prompt naming it points the
+agent at files nothing reads. Other ``~/.openclaw/…`` reads stay permitted.
 
 Canonical (compliant) form — the invocation ``cd``s into the exact OpenClaw checkout
 first, so it depends on neither the deployed cwd nor an inherited env var::
@@ -61,6 +64,7 @@ class ViolationKind(enum.Enum):
     PYTHONPATH_ANCHOR = "pythonpath_anchor"
     HARDCODED_ABS_PATH = "hardcoded_abs_path"
     HOME_RELATIVE_WRITE = "home_relative_write"
+    STALE_DEFAULT_WORKSPACE = "stale_default_workspace"
 
 
 #: Per-kind remediation guidance surfaced in each Finding (NFR-004). Every kind now
@@ -85,6 +89,11 @@ _REMEDIATION = {
     ),
     ViolationKind.HOME_RELATIVE_WRITE: (
         "write to a canonical absolute path, not a ~/$HOME-relative one"
+    ),
+    ViolationKind.STALE_DEFAULT_WORKSPACE: (
+        "name the configured workspace /data/services/openclaw/data "
+        "(service-inventory agents.<id>.workspace); ~/.openclaw/workspace is "
+        "OpenClaw's unused starter default"
     ),
 }
 
@@ -136,6 +145,13 @@ _PYTHONPATH_RE = re.compile(r"\$\{PYTHONPATH:\?")
 _HOME_WRITE_RE = re.compile(
     r"(?:>>?|\btee\b)\s+[\"']?(?P<dest>(?:~|\$HOME|\$\{HOME\})/[^\s`\"']*)"
 )
+
+# #1204 — a mention (prose or command) of OpenClaw's starter workspace, under any
+# home spelling (``~``, ``$HOME``, ``/home/<user>``). The lookahead requires a path
+# boundary so a lookalike sibling such as ``~/.openclaw/workspaces-foo`` or
+# ``~/.openclaw/workspace-state`` is not matched; other ``~/.openclaw/…`` reads
+# (skills, agents, openclaw.json) never contain this segment.
+_STALE_WORKSPACE_RE = re.compile(r"\.openclaw/workspace(?=[/`\"'\s,;:)]|$)")
 
 # A waiver marker: `# env-guard: waive <KIND> — <reason>` on the same/previous line.
 _WAIVER_RE = re.compile(r"#\s*env-guard:\s*waive\s+(?P<kind>[a-z_]+)", re.IGNORECASE)
@@ -312,6 +328,13 @@ def _classify(start: int, text: str, path: str) -> list[Finding]:
         findings.append(
             Finding(path, start, ViolationKind.HOME_RELATIVE_WRITE, snippet,
                     _REMEDIATION[ViolationKind.HOME_RELATIVE_WRITE])
+        )
+
+    # The starter-default workspace (#1204) — reported once per logical line.
+    if _STALE_WORKSPACE_RE.search(text):
+        findings.append(
+            Finding(path, start, ViolationKind.STALE_DEFAULT_WORKSPACE, snippet,
+                    _REMEDIATION[ViolationKind.STALE_DEFAULT_WORKSPACE])
         )
 
     return findings

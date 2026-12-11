@@ -225,7 +225,11 @@ invariant on office2 (the repo is always cloned there for the `claude` user).
   — use the relative `cd … && python3 scripts/…py` form instead (`hardcoded_abs_path`).
 - A `~`/`HOME`-relative **write** — write to a canonical absolute anchor instead
   (`home_relative_write`). (Reads of `~/.openclaw/…`, OpenClaw's own stable home,
-  are permitted.)
+  are permitted, with one exception below.)
+- Any mention of `~/.openclaw/workspace` (any home spelling, prose or command) —
+  that is OpenClaw's unused starter default, not the configured workspace; name
+  the workspace `service-inventory.json` records for the agent instead
+  (`stale_default_workspace`, #1204).
 
 Helper path arguments must be **absolute** so the `cd` never breaks a
 cwd-relative argument.

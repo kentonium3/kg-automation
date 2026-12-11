@@ -8,6 +8,8 @@ is a violation.
 
 from __future__ import annotations
 
+import pytest
+
 from scripts.openclaw.agents.env_assumptions import (
     CANONICAL_CHECKOUT,
     Finding,
@@ -327,3 +329,54 @@ def test_importer_placeholder_path_not_flagged():
     """A `<placeholder>` path is documentation, never resolved."""
     text = "cd /home/claude/kg-automation && python3 scripts/inbox/<helper>.py"
     assert ViolationKind.SCRIPT_PATH_IMPORTS_SCRIPTS not in _kinds(text)
+
+
+# --- #1204: OpenClaw's starter workspace (stale_default_workspace) ----------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Workspace `~/.openclaw/workspace/` (`MEMORY.md`)",
+        "Workspace ~/.openclaw/workspace holds memory",
+        "cat $HOME/.openclaw/workspace/MEMORY.md",
+        "ls /home/claude/.openclaw/workspace",
+        'cd "~/.openclaw/workspace" && ls',
+        "see `~/.openclaw/workspace`",
+    ],
+)
+def test_stale_default_workspace_flagged(text: str) -> None:
+    """Guards: a prompt pointing the agent at the unused starter workspace (#1204)."""
+    assert _kinds(text) == [ViolationKind.STALE_DEFAULT_WORKSPACE]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "`~/.openclaw/skills/task-intelligence/SKILL.md`",
+        "`~/.openclaw/openclaw.json`",
+        "~/.openclaw/agents/main/sessions",
+        "~/.openclaw/workspaces-foo/x",
+        "~/.openclaw/workspace-state.json",
+        "Workspace `/data/services/openclaw/data/`",
+    ],
+)
+def test_other_openclaw_paths_not_flagged_as_stale_workspace(text: str) -> None:
+    """Guards: over-broad matching rejecting legitimate ~/.openclaw reads (#1204)."""
+    assert ViolationKind.STALE_DEFAULT_WORKSPACE not in _kinds(text)
+
+
+def test_stale_default_workspace_waiver_suppresses() -> None:
+    """Guards: the new kind ignoring the shared waiver mechanism (#1204)."""
+    text = (
+        "# env-guard: waive stale_default_workspace — documents the starter dir\n"
+        "~/.openclaw/workspace is OpenClaw's starter default"
+    )
+    assert scan_text(text) == []
+
+
+def test_stale_default_workspace_finding_line_and_remediation() -> None:
+    """Guards: a finding that does not say where or how to fix it (#1204)."""
+    findings = scan_text("intro\n\nWorkspace `~/.openclaw/workspace/`")
+    assert [f.line for f in findings] == [3]
+    assert "/data/services/openclaw/data" in findings[0].remediation
