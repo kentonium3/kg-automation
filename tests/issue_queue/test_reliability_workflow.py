@@ -1,13 +1,15 @@
 """End-to-end bounded rejection isolation and hosted checkpoint contracts."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.issue_queue import __main__ as cli
+from scripts.issue_queue import snapshot as snapshots
 from scripts.issue_queue.cooldown import empty_state, update_state
+from tests.issue_queue.test_cli_workflow import environment  # noqa: F401
 from tests.issue_queue.test_inference import HTTP, classifier, organizer
 from tests.issue_queue.test_writer import API
-from tests.issue_queue.test_cli_workflow import environment  # noqa: F401
 
 
 def collect(api, path, state=None):
@@ -21,6 +23,16 @@ def collect(api, path, state=None):
 def test_rejected_sibling_does_not_discard_valid_work_and_is_cooled_down(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    # Even-ordinal day on purpose: the open window rotates by date ordinal and the
+    # fake responses below are order-dependent, so an odd day flips the issues (#1212).
+    pinned = datetime(2026, 12, 10, 18, tzinfo=UTC)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(pinned.timestamp(), tz=tz)
+
+    monkeypatch.setattr(snapshots, "datetime", Clock)
     api = API(2)
     snapshot, bundle, state, rejected = [tmp_path / name for name in ("snapshot.json", "bundle.json", "state.json", "rejected.json")]
     assert collect(api, snapshot) == 0
