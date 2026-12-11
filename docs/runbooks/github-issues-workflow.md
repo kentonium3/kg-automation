@@ -39,24 +39,28 @@ and select the appropriate template. Templates are at `.github/ISSUE_TEMPLATE/`.
 
 ### Via gh CLI
 
-```bash
-# Create with labels and milestone
-gh issue create \
-  --repo kentonium3/kg-automation \
-  --title "Feature: <description>" \
-  --type Feature \
-  --label "status/needs-triage,area/ea" \
-  --milestone "EA-Calendaring" \
-  --body-file /path/to/body.md
+Post the issue as a JSON body through `gh api`; this is the form the Felix
+filers use, and it works on office2's gh 2.45, which has no `gh issue create
+--type`:
 
-# Create inline
-gh issue create \
-  --repo kentonium3/kg-automation \
-  --title "Bug: <description>" \
-  --type Bug \
-  --label "P1,area/task-intel" \
-  --body "## Summary\n..."
+```bash
+gh api -X POST repos/kentonium3/kg-automation/issues --input - <<'JSON'
+{
+  "title": "Bug: <description>",
+  "body": "## Summary\n...",
+  "labels": ["P1", "area/task-intel"],
+  "type": "Bug"
+}
+JSON
 ```
+
+`type` takes the issue type name (Feature, Bug, Task, ...). To set a
+milestone, add `"milestone": <number>` (the milestone's number, not its
+title). Labels named here must already exist: REST issue creation silently
+creates any unknown label, so a typo becomes a new label.
+
+On a newer gh (e.g. the 2.100 on office4), `gh issue create --type Bug
+--label "P1,area/task-intel" ...` does the same.
 
 ### Via WhatsApp (once F022 is live)
 
