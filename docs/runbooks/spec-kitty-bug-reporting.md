@@ -22,7 +22,7 @@ version: 3.0.0
 > `qa-verdict-writer.md` and `cli-qa.md` links removed together with the passages they served.
 >
 > **2026-12-12:** step 2a no longer says a defect-row match always means "apply the workaround";
-> `None known` and other-implementation rows are not workarounds (post-merge review, with the
+> `None known` and other-implementation rows are not workarounds by themselves, but all sources are checked (post-merge review, with the
 > fault-protocol fix). The source runbook carried this defect.
 
 How to report defects in **spec-kitty** to the upstream trackers as an **outside user** of the
@@ -81,8 +81,10 @@ workaround outlives the fix, surviving until you run a release that consumes it.
                    matches an Expected-symptoms row, you are done. If it matches
                    a defect row that gives an actual workaround for your
                    implementation, apply it and continue to 2b; a `None known`
-                   row or one for the other implementation is no workaround
-                   (go to the fault protocol's STOP-B) but still continue to 2b. If
+                   row or one for the other implementation is not enough by
+                   itself: check the cited upstream issue and memory for an
+                   applicable workaround (fault protocol, step 4; STOP-B only
+                   if none), and continue to 2b either way. If
                    every issue that row cites is closed, re-measure on your
                    build before you trust the row (Retiring a row).
                 b. Search the upstream queue, open AND closed:

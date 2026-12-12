@@ -20,8 +20,8 @@ version: 3.0.0
 > `.agents/rules/cross-repo-standing-rules.md` and no longer includes `spec-kitty-qa`.
 >
 > **2026-12-12:** fixed the "pre-known" rule (step 2, step 4, STOP-B and the registry section): a row
-> counts only when it gives an actual workaround for the implementation in use, and `None known` or
-> other-implementation rows go to [STOP-B] (post-merge review). The source runbook carried this defect.
+> counts only when some authorized source (row, upstream issue, memory) gives an actual workaround for
+> the implementation in use; STOP-B only when none does (post-merge review, two rounds). The source runbook carried this defect.
 
 > **Scope:** spec-kitty and the repos that run missions with it. Third-party tooling is out of
 > scope here. Filing mechanics live in [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md).
@@ -56,8 +56,10 @@ The **only** stops are:
   recurrence comments do **not** need per-action copy approval.
 - **[STOP-B]** when there is **no pre-known workaround** — present continue-vs-abandon. A workaround
   is *pre-known* only when a register row, an upstream issue or a memory note gives an **actual
-  workaround that applies to the implementation in use** (Python or Go). A row that says `None known`,
-  or that applies to the other implementation, is not a workaround: it goes to **[STOP-B]**.
+  workaround that applies to the implementation in use** (Python or Go). Check **all** of those
+  sources (the row, the issue it cites, memory) before concluding there is none. A `None known` row,
+  or one for the other implementation, is not a workaround by itself; **[STOP-B]** applies only when
+  no source gives one.
 
 Everything else proceeds without asking "how should I proceed."
 
@@ -106,9 +108,10 @@ For Go, use the Go build record rather than the Python installer receipt.
 
 - An *Expected symptoms* match ends the detour: no report and no workaround are due.
 - A defect-row match makes the workaround pre-known, so step 4 applies, **only if** the row gives an
-  actual workaround for the implementation in use. A `None known` row, or one that applies to the
-  other implementation, is not pre-known: go to step 5 **[STOP-B]** (the row still tells you the
-  defect is already tracked). If every issue the row cites is closed, re-measure on the installed
+  actual workaround for the implementation in use. A `None known` row, or one for the other
+  implementation, does not end the search: read the upstream issue it cites and any memory note
+  too, and go to step 5 **[STOP-B]** only when none of the three gives an applicable workaround
+  (the row still tells you the defect is already tracked). If every issue the row cites is closed, re-measure on the installed
   build before you rely on it.
 - In either case, still search the queue below. The register does not catch duplicates.
 
@@ -156,8 +159,9 @@ attribution footer on every issue and comment, never claiming a human review tha
 never link a private repository upstream.)*
 
 ### 4. Apply the known workaround
-If a workaround is **pre-known** (an actual workaround, from a register row, upstream issue or memory
-note, that applies to the implementation in use; `None known` does not count) → **apply it and
+If a workaround is **pre-known** (an actual workaround, found in the register row, the upstream issue
+it cites or a memory note, that applies to the implementation in use; `None known` does not count,
+but check all three sources first) → **apply it and
 continue the mission.**
 Record what was applied, in the commit or the mission's running report. If the defect is open and
 the workaround is not yet in the register, add a one-line row: symptom keywords, `owner/repo#n`, a
@@ -177,8 +181,8 @@ so it can be read from any context and each row can carry a retirement condition
 
 That file is what makes step 4 autonomous: if the symptom has a row that gives an actual workaround
 for the implementation in use, the workaround is pre-known and you apply it and continue. If the row
-says `None known`, applies to the other implementation, or there is no row (and no upstream-issue or
-memory workaround), it is **[STOP-B]** — an improvised workaround is a
+says `None known`, applies to the other implementation, or there is no row, check the upstream issue
+and memory before deciding; if none of the sources gives an applicable workaround it is **[STOP-B]** — an improvised workaround is a
 silent workaround and is prohibited.
 
 ## Cross-references
