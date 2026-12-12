@@ -488,11 +488,11 @@ exit 0. **That** is the evidence the fix overwrites its own read-only output.
 its own read-only output — it did not stop producing read-only files. Anything else that edits those
 files in place still has to cope with the mode.
 
-⚠ `doctor command-files` regenerates only **9 of the 12** surfaces. `.codex/prompts`,
+⚠ The regenerating commands (`doctor skills --fix`, `doctor tool-surfaces --fix`; `doctor command-files` is a read-only health check, see §3a) cover only **9 of the 12** surfaces. `.codex/prompts`,
 `.opencode/command` and `.roo/commands` are written *only* by the failing migration; measured
 months-stale (April/April/June) with a retired naming scheme (`tasks_finalize` underscores, a
 `checklist` command that no longer exists). **Back them up before deleting anything** — they will not
-come back from `doctor command-files`.
+come back from those commands.
 
 ⚠ And `doctor command-files` printed **`Command Files: all files healthy` with ZERO files on disk.**
 Verify by count and mtime; the "healthy" line establishes nothing.
@@ -651,7 +651,7 @@ for f in $(grep -l "spec-kitty-command-version:" "$CMD"/spec-kitty.*.md); do mv 
 spec-kitty doctor skills --fix                           # the OLD CLI regenerates what it generated
 for f in "$BK"/aside/*.md; do n=$(basename "$f")
   if cmp -s "$f" "$CMD/$n"; then echo "$n" >> "$BK/unmodified.list"          # byte-identical: unmodified
-  else diff -u "$f" "$CMD/$n" > "$BK/$n.handedit.diff"; echo "$n" >> "$BK/handedited.list"; fi
+  else diff -u "$CMD/$n" "$f" > "$BK/$n.handedit.diff"; echo "$n" >> "$BK/handedited.list"; fi
 done
 cp "$BK"/aside/*.md "$CMD"/                              # restore the originals: machine unchanged
 
@@ -660,12 +660,13 @@ cp "$BK"/aside/*.md "$CMD"/                              # restore the originals
 # Phase B: after the upgrade, NEW CLI
 for n in $(cat "$BK/unmodified.list"); do rm "$CMD/$n"; done   # delete ONLY the unmodified-generated files
 spec-kitty doctor skills --fix                           # the NEW CLI regenerates them
-diff -ru "$BK" "$CMD" | diffstat 2>/dev/null || diff -rq "$BK" "$CMD"   # measure the delta
+diff -ru -x aside -x "*.list" -x "*.diff" "$BK" "$CMD" | diffstat 2>/dev/null || diff -rq -x aside -x "*.list" -x "*.diff" "$BK" "$CMD"   # delta, command files only
 ```
 
 **Hand-edited files** (on `handedited.list`): move the file aside, regenerate it with the new CLI,
-then re-apply the saved `$BK/<name>.handedit.diff` with `patch`. The diff is your edits against the
-OLD render, so it carries only your changes. Report any hunk that does not apply instead of forcing
+then re-apply your edits with `patch "$CMD/$n" < "$BK/$n.handedit.diff"` (`n` = the file name). The
+saved diff runs old render → your hand-edited file (`diff -u "$CMD/$n" "$f"` in Phase A), so it carries
+only your changes and applies onto the new render. Report any hunk that does not apply instead of forcing
 it, and never re-apply the stale file wholesale. A file that is on neither list was added or removed
 between the phases: treat it as hand-edited.
 
