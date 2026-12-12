@@ -392,6 +392,116 @@ def test_historical_authenticated_receipt_keeps_writer_only_www_compatibility() 
     assert eligible_snapshot(fresh, api.policy)["targets"] == []
 
 
+def migrated_receipt_api(old_priority: str = "P2-infra") -> API:
+    """Produce real completed bot history, then migrate its managed taxonomy."""
+    api = API()
+    api.policy["labels"][old_priority] = api.policy["labels"].pop("P2")
+    api.policy["priority_labels"][old_priority] = api.policy["priority_labels"].pop("P2")
+    api.policy["labels"]["status:triage"] = api.policy["labels"].pop("needs-triage")
+    api.policy["triage_label"] = "status:triage"
+    api.label(1, "needs-triage", remove=True)
+    api.label(1, "status:triage")
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s, priority=old_priority))
+    api.policy["labels"]["P2"] = api.policy["labels"].pop(old_priority)
+    api.policy["priority_labels"]["P2"] = api.policy["priority_labels"].pop(old_priority)
+    api.policy["labels"]["status/needs-triage"] = api.policy["labels"].pop("status:triage")
+    api.policy["triage_label"] = "status/needs-triage"
+    api.label(1, old_priority, actor="maintainer", remove=True)
+    api.label(1, "P2", actor="maintainer")
+    api.writes.clear()
+    return api
+
+
+@pytest.mark.parametrize("old_priority", ["P2-infra", "P2-feature"])
+def test_completed_receipts_survive_priority_and_triage_migration_without_authority(
+    old_priority: str,
+) -> None:
+    api = migrated_receipt_api(old_priority)
+    old = receipt(api)
+    assert old["priority_value"] == old_priority
+    assert old["operations"][-1]["value"] == "status:triage"
+    s = api.snapshot()
+    eligible = eligible_snapshot(s, api.policy)
+    assert len(eligible["targets"]) == 1 and needs_apply(s, api.policy)
+    # A fresh proposal is required; history neither suppresses classification
+    # nor grants the bot permission to replace the migrated human priority.
+    api.label(1, "status/needs-triage", actor="maintainer")
+    s = api.snapshot()
+    result = apply(api.github(), api.policy, s, bundle(s, priority="P1"))
+    assert result["changed"] == 1
+    labels = {x["name"] for x in api.issues[1]["labels"]}
+    assert "P2" in labels and "P1" not in labels
+    assert "status/needs-triage" not in labels
+    new = receipt(api)
+    assert new["priority_owned"] is False
+    assert new["policy_hash"] == s["policy_hash"]
+    assert all(op["value"] != old_priority for op in new["operations"])
+
+
+@pytest.mark.parametrize("status", ["pending", "reconciliation_needed"])
+def test_pending_receipt_does_not_receive_historical_taxonomy_exception(status: str) -> None:
+    api = migrated_receipt_api()
+    old = receipt(api)
+    old["status"] = status
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(old) + "\n-->"
+    with pytest.raises(WriterError, match="receipt"):
+        eligible_snapshot(api.snapshot(), api.policy)
+    assert not api.writes
+
+
+@pytest.mark.parametrize("broken", ["operation_hash", "operation_kind", "operation_stage", "priority_value", "completion", "provenance"])
+def test_historical_completed_receipt_still_requires_valid_shape_and_authorship(
+    broken: str,
+) -> None:
+    from scripts.issue_queue.writer import _operation
+
+    api = migrated_receipt_api()
+    old = receipt(api)
+    if broken == "operation_hash":
+        old["operations"][0]["id"] = "0" * 64
+    elif broken == "operation_kind":
+        old["operations"][0] = _operation("close", "Bug", "classify")
+        old["completed"][0] = old["operations"][0]["id"]
+    elif broken == "operation_stage":
+        old["operations"][0] = _operation("type", "Bug", "triage")
+        old["completed"][0] = old["operations"][0]["id"]
+    elif broken == "priority_value":
+        old["priority_value"] = "x" * 101
+    elif broken == "completion":
+        old["completed"] = []
+    else:
+        old["provenance"] = {"origin": {}, "resumptions": []}
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(old) + "\n-->"
+    with pytest.raises(WriterError, match="receipt|provenance"):
+        eligible_snapshot(api.snapshot(), api.policy)
+    assert not api.writes
+
+
+def test_same_policy_receipt_cannot_claim_retired_priority() -> None:
+    api = migrated_receipt_api()
+    old = receipt(api)
+    old["policy_hash"] = api.snapshot()["policy_hash"]
+    api.comments[1][0]["body"] = RECEIPT_PREFIX + json.dumps(old) + "\n-->"
+    with pytest.raises(WriterError, match="receipt"):
+        eligible_snapshot(api.snapshot(), api.policy)
+    assert not api.writes
+
+
+def test_historical_receipt_cannot_transfer_ownership_even_for_retained_priority() -> None:
+    api = API()
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s))
+    assert receipt(api)["priority_owned"] is True
+    api.policy["labels"]["status/needs-triage"] = api.policy["labels"].pop("needs-triage")
+    api.policy["triage_label"] = "status/needs-triage"
+    api.label(1, "status/needs-triage")
+    s = api.snapshot()
+    apply(api.github(), api.policy, s, bundle(s, priority="P1"))
+    assert "P2" in {x["name"] for x in api.issues[1]["labels"]}
+    assert receipt(api)["priority_owned"] is False
+
+
 def test_effective_action_digest_binds_later_target_before_any_writes() -> None:
     api = API(2)
     s = api.snapshot("catchup", None)
@@ -1154,6 +1264,45 @@ def test_preview_and_stale_refusal_share_positive_fixture() -> None:
     assert not api.writes
     fresh = api.snapshot()
     assert apply(api.github(), api.policy, fresh, bundle(fresh))["changed"] == 1
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_closed_target_with_valid_abstention_is_a_distinct_zero_write_skip(preview: bool) -> None:
+    api = API()
+    s = api.snapshot()
+    proposed = bundle(s)
+    proposed["decisions"][0]["classifier"].update(
+        {"abstain": True, "type": None, "labels": [], "rationale": "Operator review required."}
+    )
+    proposed["decisions"][0]["organizer"] = None
+    api.issues[1]["state"] = "closed"
+    result = apply(api.github(), api.policy, s, proposed, preview=preview)
+    assert result["processed"] == result["abstained"] == result["skipped_closed"] == 1
+    assert result["changed"] == result["would_change"] == result["failed"] == 0
+    assert not api.writes and not api.comments[1]
+
+
+def test_closed_target_does_not_allow_stale_mutation_proposal() -> None:
+    api = API()
+    s = api.snapshot()
+    api.issues[1]["state"] = "closed"
+    with pytest.raises(WriterError, match="stale"):
+        apply(api.github(), api.policy, s, bundle(s))
+    assert not api.writes
+
+
+def test_changed_open_target_still_refuses_even_an_abstention() -> None:
+    api = API()
+    s = api.snapshot()
+    proposed = bundle(s)
+    proposed["decisions"][0]["classifier"].update(
+        {"abstain": True, "type": None, "labels": [], "rationale": "Operator review required."}
+    )
+    proposed["decisions"][0]["organizer"] = None
+    api.issues[1]["body"] = "New evidence after collection."
+    with pytest.raises(WriterError, match="stale"):
+        apply(api.github(), api.policy, s, proposed)
+    assert not api.writes
 
 
 def test_type_readback_failure_preserves_legacy_and_triage() -> None:

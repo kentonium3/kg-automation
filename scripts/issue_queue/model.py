@@ -388,14 +388,18 @@ class _Client:
     def prepare(
         self, mode: str, context: dict[str, Any]
     ) -> tuple[dict[str, Any], dict[str, Any], int]:
-        """Bound real wire JSON, pruning only oldest closed comparison reports.
+        """Bound real wire JSON, pruning closed then optional open comparisons.
 
-        Active targets and open context are irreducible. Omitted closed reports
-        make comparison coverage explicitly incomplete and cannot be cited by
+        Active targets are irreducible. Omitted reports make the respective
+        comparison coverage explicitly incomplete and cannot be cited by
         the proposal returned for this call. This pure preparation acquires no
         credentials and allows known oversized work to fail before paid calls.
         """
         bounded = copy.deepcopy(context)
+        targets = bounded.get("targets", [])
+        if "target" in bounded:
+            targets = [bounded["target"]]
+        target_ids = {target["number"] for target in targets}
         system = (
             Path(__file__).parent
             / "prompts"
@@ -435,23 +439,31 @@ class _Client:
                 for index, item in enumerate(candidates)
                 if item.get("state") == "closed"
             ]
-            if not closed:
-                raise InferenceError(
-                    "Active issue and open context exceed inference input budget"
-                )
             # REST closed comparisons are newest first; timestamps also keep
             # trimming deterministic if input order differs. Unknown dates go first.
-            oldest = min(
-                closed,
-                key=lambda index: (
-                    candidates[index].get("updated_at")
-                    if isinstance(candidates[index].get("updated_at"), str)
-                    else "",
-                    -index,
-                ),
-            )
-            candidates.pop(oldest)
-            bounded["completeness"]["closed"] = False
+            if closed:
+                optional = min(
+                    closed,
+                    key=lambda index: (
+                        candidates[index].get("updated_at")
+                        if isinstance(candidates[index].get("updated_at"), str)
+                        else "",
+                        -index,
+                    ),
+                )
+            else:
+                optional = next(
+                    (
+                        index
+                        for index in range(len(candidates) - 1, -1, -1)
+                        if candidates[index]["number"] not in target_ids
+                    ),
+                    None,
+                )
+            if optional is None:
+                raise InferenceError("Active target evidence exceeds inference input budget")
+            omitted = candidates.pop(optional)
+            bounded["completeness"][omitted["state"]] = False
 
     def message(
         self, mode: str, context: dict[str, Any]

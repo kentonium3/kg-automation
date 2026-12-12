@@ -1270,14 +1270,43 @@ def test_actual_request_budget_prunes_oldest_closed_context_and_preserves_target
     assert organizer_context["completeness"]["closed"] is True
 
 
-def test_irreducible_open_context_fails_before_any_auth_or_paid_request() -> None:
+def test_actual_request_budget_prunes_optional_open_context_and_limits_evidence() -> None:
     s = comparison_budget_snapshot()
     for item in s["candidates"][1:]:
         item["state"] = "open"
+    original = copy.deepcopy(s)
     api = HTTP()
-    with pytest.raises(InferenceError, match="input budget"):
-        infer(s, s["policy"], request=api)
-    assert api.calls == []
+    result = infer(s, s["policy"], request=api)
+    requests = [call[3] for call in api.calls if call[1].endswith("/v1/messages")]
+    context = json.loads(requests[1]["messages"][0]["content"])
+    assert result["usage"]["calls"] == 2
+    assert context["target"]["body"] == original["targets"][0]["body"]
+    assert context["completeness"] == {"open": False, "closed": True}
+    kept = [item["number"] for item in context["candidates"]]
+    assert 1 in kept and 12 not in kept
+    allowed = requests[1]["output_config"]["format"]["schema"]["properties"]["evidence"]["items"]["enum"]
+    assert "issue:12" not in allowed
+    assert set(allowed) == {"issue:1", "comment:11", "event:12"} | {
+        f"issue:{number}" for number in kept
+    }
+    assert all(
+        len(json.dumps(request, ensure_ascii=True, separators=(",", ":")).encode())
+        <= s["policy"]["limits"]["max_input_chars"]
+        for request in requests
+    )
+    assert s == original
+
+
+def test_duplicate_cannot_cite_an_open_report_pruned_from_actual_request() -> None:
+    s = comparison_budget_snapshot()
+    for item in s["candidates"][1:]:
+        item["state"] = "open"
+    duplicate = {
+        "issue": 12,
+        "rationale": "Both describe the same behavior.",
+        "evidence": ["issue:1", "issue:12"],
+    }
+    assert rejected_proposal(s, [classifier(), organizer(duplicates=[duplicate])])["error_code"] == "duplicate_relationship_invalid"
 
 
 def test_duplicate_cannot_cite_a_closed_report_pruned_from_actual_request() -> None:
@@ -1313,6 +1342,33 @@ def test_group_closed_pruning_preserves_open_coverage_for_neutral_parent() -> No
     assert [issue["number"] for issue in context["targets"]] == [1, 2, 3]
     assert all(
         item["state"] == "open" for item in context["candidates"] if item["number"] < 10
+    )
+
+
+def test_group_open_pruning_preserves_members_but_refuses_new_parent() -> None:
+    s = group_snapshot()
+    s["policy"]["limits"]["max_input_chars"] = 15000
+    s["policy_hash"] = canonical_hash(s["policy"])
+    for number in (10, 11):
+        s["candidates"].append(
+            {
+                "number": number,
+                "id": number + 1000,
+                "state": "open",
+                "title": "Optional comparison report",
+                "body": '"' * 1500,
+                "updated_at": "2026-11-30T00:00:00Z",
+            }
+        )
+    api = HTTP([{"groups": [group(parent=None)]}])
+    with pytest.raises(ProposalError, match="incomplete open comparison"):
+        infer(s, s["policy"], request=api)
+    context = json.loads(api.calls[-1][3]["messages"][0]["content"])
+    assert context["completeness"] == {"open": False, "closed": True}
+    assert [issue["number"] for issue in context["targets"]] == [1, 2, 3]
+    assert all(
+        target["body"] == original["body"]
+        for target, original in zip(context["targets"], s["targets"])
     )
 
 

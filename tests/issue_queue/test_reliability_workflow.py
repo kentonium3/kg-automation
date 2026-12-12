@@ -136,3 +136,24 @@ def test_hosted_diagnostics_retention_and_cache_scope():
     assert "steps.inference.outputs.failure_evidence == 'true'" in workflow
     assert "Upload rejected application evidence including partial batches" in workflow
     assert "continue-on-error: true" in workflow  # cache availability is not authority
+
+
+def test_closed_abstention_reports_successful_skip_in_cli_and_step_summary(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    api = API()
+    snapshot, bundle = tmp_path / "snapshot.json", tmp_path / "bundle.json"
+    assert collect(api, snapshot) == 0
+    capsys.readouterr()
+    request = HTTP([classifier(abstain=True, type=None, labels=[], evidence=[])])
+    assert cli.main(["infer", "--snapshot", str(snapshot), "--output", str(bundle)], inference_request=request) == 0
+    capsys.readouterr()
+    api.issues[1]["state"] = "closed"
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert cli.main(["apply", "--snapshot", str(snapshot), "--bundle", str(bundle)], github_request=api) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "success" and result["skipped_closed"] == 1
+    assert result["changed"] == result["failed"] == result["verified_operations"] == 0
+    assert result["new_model_calls"] == 0
+    assert "skipped_closed: 1" in summary.read_text()
+    assert not api.writes and not api.comments[1]
