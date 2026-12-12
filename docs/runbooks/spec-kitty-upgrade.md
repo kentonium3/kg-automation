@@ -23,8 +23,10 @@ version: v1.13
 >
 > **2026-12-12:** fixed the force-regenerate recipe (§3a): it selected stale files by comparing the
 > marker to the installed version, which selects nothing between two builds reporting the same
-> version. It now regenerates marker-bearing files that pass the content-based ownership proof, and
-> preserves hand-edited ones (post-merge review, two rounds). The source runbook carried this defect.
+> version. It now classifies marker-bearing files before the upgrade with the old CLI (regenerate
+> and compare), deletes only unmodified ones afterwards, and patches hand-edited ones; it also names
+> the command that really regenerates, because `doctor command-files` is read-only on the measured build
+> (post-merge review, three rounds). The source runbook carried this defect.
 
 **Read this before every spec-kitty upgrade, and before making any statement about which build or
 which repository line is installed.** It is deliberately version-agnostic: no release name appears in
@@ -621,39 +623,51 @@ self-reporting `3.2.6rc3`), forcing regeneration changed exactly one file — an
 A 137-line rewrite of the specify runbook would have sat undelivered indefinitely. Measure the delta;
 do not assume "probably unchanged".
 
-**Force-regenerate after every CLI upgrade. Delete EVERY generated file, not the "stale" ones:**
+**Force-regenerate after every CLI upgrade, in two phases. Classify BEFORE the upgrade.**
 
-Do not select files by comparing the marker to the installed version. Between two builds that report
-the same version string that selects nothing (the case above), so the stale files survive. Select
-candidates by the marker's **presence** instead. The marker alone does not prove the file is
-unmodified, though: a hand-edited generated file keeps its marker. So each candidate must also pass
-the content-based ownership proof from the generated-surface repair (the "Prove each one is
-generated" test in the tool-surfaces order, step 3, in the migration-gate section below). Reuse that
-test as written; do not invent another. A file with no marker is user-authored: leave it.
+Do not select files by comparing the marker to the installed version: between two builds that report
+the same version string that selects nothing (the case above). The marker also does not prove a file
+is unmodified, since a hand-edited generated file keeps it. And after the upgrade the new CLI's render
+differs from every stale file, so a post-upgrade comparison would call all of them hand-edited. Only
+the **old** build, still installed, can tell "unmodified generated" from "hand-edited". A file with no
+marker is user-authored: never touch it.
+
+⚠ **Which command regenerates.** On the build measured here `spec-kitty doctor command-files` is
+**read-only**: it reports health and writes nothing (`cli/commands/_command_surface_doctor.py:748-775`
+calls `check_command_file_health` and prints). Regeneration is `ensure_global_agent_commands()`
+(`runtime/agent_commands.py:967`), reached by `spec-kitty doctor skills --fix`
+(`_command_surface_doctor.py:182-194`, called at `:231`) and by `doctor tool-surfaces --fix`
+(`tool_surface/providers/slash_commands.py:332-339`). It writes only the missing or stale files of the
+slash-command agents configured in the current project, so run these **inside a kittified project**.
+Check the help of your own build before relying on this (`spec-kitty doctor skills --help`).
 
 ```bash
-# Target the ACTIVE config tree — $CLAUDE_CONFIG_DIR when set, else ~/.claude
-CMD="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/commands"
-BK=<backup-dir>; mkdir -p "$BK"
-cp "$CMD"/spec-kitty.*.md "$BK"/                         # back up EVERYTHING first; reversible
+CMD="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/commands"       # the ACTIVE config tree
+BK=<backup-dir>; mkdir -p "$BK"; cp "$CMD"/spec-kitty.*.md "$BK"/   # back up everything; reversible
 
-grep -l "spec-kitty-command-version:" "$CMD"/spec-kitty.*.md   # candidates (marker present)
-# For each candidate apply the ownership proof: its sha256 equals a hash an earlier commit of the
-# manifest recorded for that path, or what the installed CLI renders for it. (The gitignored and
-# untracked conditions apply to in-repo surfaces; these files live in the config tree.)
-# rm ONLY the candidates that pass.
-spec-kitty doctor command-files                          # regenerates the missing files
+# Phase A: before the upgrade, OLD CLI still installed
+mkdir -p "$BK/aside"
+for f in $(grep -l "spec-kitty-command-version:" "$CMD"/spec-kitty.*.md); do mv "$f" "$BK/aside/"; done
+spec-kitty doctor skills --fix                           # the OLD CLI regenerates what it generated
+for f in "$BK"/aside/*.md; do n=$(basename "$f")
+  if cmp -s "$f" "$CMD/$n"; then echo "$n" >> "$BK/unmodified.list"          # byte-identical: unmodified
+  else diff -u "$f" "$CMD/$n" > "$BK/$n.handedit.diff"; echo "$n" >> "$BK/handedited.list"; fi
+done
+cp "$BK"/aside/*.md "$CMD"/                              # restore the originals: machine unchanged
+
+# ... upgrade ...
+
+# Phase B: after the upgrade, NEW CLI
+for n in $(cat "$BK/unmodified.list"); do rm "$CMD/$n"; done   # delete ONLY the unmodified-generated files
+spec-kitty doctor skills --fix                           # the NEW CLI regenerates them
 diff -ru "$BK" "$CMD" | diffstat 2>/dev/null || diff -rq "$BK" "$CMD"   # measure the delta
 ```
 
-**A candidate that fails the proof is hand-edited. Do not delete it.** Leave it in place and report
-it (path, and the diff against what the installed CLI renders). To refresh it, move it aside to the
-backup, let `doctor command-files` regenerate it, then re-apply the hand edits to the new file and
-re-run the diff. Never remove a file you have not proven generated.
-
-`spec-kitty doctor command-files` (per its `--help`) checks every configured agent's command files:
-full prompts, thin shims and current version markers. It regenerates files that are missing, so the
-delete step above is what forces the rewrite. Run it only after the deletion.
+**Hand-edited files** (on `handedited.list`): move the file aside, regenerate it with the new CLI,
+then re-apply the saved `$BK/<name>.handedit.diff` with `patch`. The diff is your edits against the
+OLD render, so it carries only your changes. Report any hunk that does not apply instead of forcing
+it, and never re-apply the stale file wholesale. A file that is on neither list was added or removed
+between the phases: treat it as hand-edited.
 
 ⚠ **v1.4 correction (2026-09-13, measured on `3.2.6.1` → `4.0.0rc1`): the one-file recipe no longer
 works.** This section previously said removing only `spec-kitty.plan.md` rewrote all 15, on the
