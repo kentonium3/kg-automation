@@ -131,6 +131,6 @@ Obsidian is the reliable fix.
 
 ## Related
 
-- [`docs/runbooks/spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md) — dual-track bug filing.
+- [`docs/runbooks/spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md) — single-track, user-voice bug filing (file upstream; no kg-automation tracking issue).
 - Obsidian Better-Markdown-Links transform is benign and repo-expected; do not fight it or file it as a spec-kitty bug.
 - First applied end-to-end on mission `felix-canary-registry-01KX8T7B` (#327), 2026-07-11.

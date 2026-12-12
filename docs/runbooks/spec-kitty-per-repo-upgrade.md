@@ -16,7 +16,7 @@ version: 2.0.0
 **The entire procedure — build identification, install, per-repo project state, the fleet sweep,
 abort conditions — lives in ONE canonical document:**
 
-> `~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-upgrade.md`
+> [`spec-kitty-upgrade.md`](spec-kitty-upgrade.md) (`~/repos/kg-automation/docs/runbooks/spec-kitty-upgrade.md`)
 
 The fleet-sweep content that used to live here is now **§4a** of that document.
 

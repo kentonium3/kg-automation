@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-12T02:23:34.286312Z",
+      "decision_id": "01M9M105CE5FZC65E8G0BF2GVZ",
+      "final_answer": "Confirmed as drafted (Kent, 2026-12-11): FR-001..FR-009, C-001..C-003, SC-001..SC-003 including the defaults (copy spec-kitty-implementations.md; include the unpushed #7993 registry row; leave historical mentions and the autonomous-run guard untouched).",
+      "input_key": "requirement_set_confirmation",
+      "mission_id": "01M9M0YMS4ZQ1NM66JNQVXDQFA",
+      "mission_slug": "speckitty-user-reporting-runbooks-01M9M0YM",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as drafted",
+        "Confirmed with changes",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does the extracted requirement set (copy 6 documents plus the implementations companion; rewrite in user voice; repoint live references; leave spec-kitty-qa, historical docs and the autonomous-run guard untouched) match your intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-12T02:34:38.801840Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M9M0YMS4ZQ1NM66JNQVXDQFA",
+  "version": 1
+}

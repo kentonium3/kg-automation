@@ -91,23 +91,25 @@ publish evidence-backed technical communication within the authorized work.
   silently** — a pin plus `--force` is mandatory, and a successful-looking run is not evidence the
   build moved.
 - Full procedure (installer paths, the three provenance cases, line resolution):
-  `~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-upgrade.md` (v1.3+). Also asserted in
+  `~/repos/kg-automation/docs/runbooks/spec-kitty-upgrade.md`. Also asserted in
   `~/.claude/CLAUDE.md`. If that runbook's paths do not match the machine you are on, **that is the
   bug — fix the runbook**; never fall back to `--version`.
 
 ## Spec-Kitty (and sibling tooling) issue reporting — SINGLE-TRACK
+- Moved home 2026-12-11 (#1216): the procedure was copied from spec-kitty-qa, whose originals remain there unchanged.
 - **Single-track since 2026-09-28. Do NOT create `kentonium3/kg-automation` tracking issues for
   spec-kitty defects**, and do not keep a local mirror of an upstream issue. File upstream
   directly. Existing kg-automation spec-kitty issues stay as history only; do not add to them.
-- The ONE canonical procedure: `~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-bug-reporting.md`
-  (dedup → intent check → evidence-backed draft → authorized filing → register), with templates in
-  `~/repos/spec-kitty-qa/docs/templates/`. Do NOT file upstream ad-hoc.
-- ⛔ `~/repos/kg-automation/docs/runbooks/spec-kitty-bug-reporting.md` and
-  `spec-kitty-workflow-fault-protocol.md` are **retired pointers**. Never follow them as procedure.
-  The dual-track model (internal tracker issue, then a slim external report generated from it)
-  is gone. Following it was a measured failure on 2026-10-20: this file still prescribed it, and
-  a session created a local tracker issue that the canonical runbook had retired.
-- Workarounds are recorded in the registry `~/repos/spec-kitty-qa/docs/spec-kitty-issues.md`
+- The ONE canonical procedure: `~/repos/kg-automation/docs/runbooks/spec-kitty-bug-reporting.md`
+  (dedup → intent check → evidence-backed draft → authorized filing → register), with templates
+  `~/repos/kg-automation/docs/diagnostics/spec-kitty-{bug-report-external,upstream-comment}-template.md`.
+  Do NOT file upstream ad-hoc. Reports are filed as an outside user of the open-source project
+  (no team labels or triage; see the runbook).
+- `~/repos/kg-automation/docs/runbooks/spec-kitty-bug-reporting.md` and
+  `spec-kitty-workflow-fault-protocol.md` are canonical again since 2026-12-11 (#1216).
+  ⛔ The old dual-track model (internal tracker issue, then a slim external report generated from it)
+  stays gone: it caused a measured failure on 2026-10-20 (a session created a local tracker issue).
+- Workarounds are recorded in the registry `~/repos/kg-automation/docs/diagnostics/spec-kitty-issues.md`
   (a row per open upstream issue that needs one). The registry is reference for agents, not
   team-facing copy: commit and merge rows without Kent's review (Kent, 2026-11-29).
 - kg-automation's own non-spec-kitty work still uses the `.github/ISSUE_TEMPLATE/` forms (bug /
@@ -117,12 +119,12 @@ publish evidence-backed technical communication within the authorized work.
 - **Applies in:** `kg-automation`, `spec-kitty`, `spec-kitty-analyzer`, `spec-kitty-saas`,
   `spec-kitty-telescope`, `vikunja-harness`. On ANY unexpected spec-kitty (or sibling-tooling)
   workflow fault in these repos, run the protocol
-  `~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-workflow-fault-protocol.md` **autonomously** —
+  `~/repos/kg-automation/docs/runbooks/spec-kitty-workflow-fault-protocol.md` **autonomously** —
   do NOT stop to ask how to proceed when a workaround is pre-known. Evidence-preservation is
   unchanged (met by diagnose+track, not by halting).
   1. **Stop the failing action and fully diagnose the root cause** while evidence is fresh (exact
      command+error, state, code inspection); note the spec-kitty build.
-  2. **Registry check** — read `~/repos/spec-kitty-qa/docs/spec-kitty-issues.md`. If the symptom
+  2. **Registry check** — read `~/repos/kg-automation/docs/diagnostics/spec-kitty-issues.md`. If the symptom
      is there, apply its workaround (step 4). ⛔ **No kg-automation tracking issue** (single-track;
      see *issue reporting* above).
   3. **Upstream — dedup, then one of exactly three dispositions.** Search the upstream queue,
@@ -140,13 +142,13 @@ publish evidence-backed technical communication within the authorized work.
      the canonical runbook's deduplication, intent, evidence and attribution requirements;
      escalate any independent team approval requirement or action outside the authorized scope.**
      ⚠ **Canonical procedure lives in ONE place:**
-     `spec-kitty-qa/docs/runbooks/spec-kitty-bug-reporting.md`. Follow it, not a local copy.
-  4. **Known workaround** (documented in the registry `spec-kitty-qa/docs/spec-kitty-issues.md` /
+     `kg-automation/docs/runbooks/spec-kitty-bug-reporting.md`. Follow it, not a local copy.
+  4. **Known workaround** (documented in the registry `kg-automation/docs/diagnostics/spec-kitty-issues.md` /
      an upstream issue / memory) → apply it and continue. An **improvised** workaround is NOT "known" — improvising is
      a prohibited silent workaround → treat as step 5.
   5. **No known workaround → [STOP: present continue-with-a-manual-step vs abandon-mission.]**
 - The approval stops in this set are decisions outside the scoped-autonomy rule (3), any
   independent team approval requirement, and the no-workaround decision (5). Outside the set,
   the general stop-and-capture rule (stop + surface) applies. Full
-  protocol: `spec-kitty-qa/docs/runbooks/spec-kitty-workflow-fault-protocol.md`; workarounds
-  registry: `spec-kitty-qa/docs/spec-kitty-issues.md`.
+  protocol: `kg-automation/docs/runbooks/spec-kitty-workflow-fault-protocol.md`; workarounds
+  registry: `kg-automation/docs/diagnostics/spec-kitty-issues.md`.
