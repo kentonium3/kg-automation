@@ -55,7 +55,7 @@ Run from the repo root on 2026-12-11 after the WP02 edits (exit codes shown).
 | Check | Command | Result |
 |---|---|---|
 | Quickstart 1 | copies carry provenance (loop) and combined template removed | exit 0, all 7 ok |
-| Quickstart 2 | `grep -nE 'from:qa\|status:triage\|qa:failed'` over copies | exit 1, zero hits |
+| Quickstart 2 | company-QA label grep (quickstart.md step 2) over copies | exit 1, zero hits |
 | Quickstart 3 | user-rule greps on the bug-reporting runbook | exit 0, 5 of 5 ok |
 | Quickstart 4 | `python3 kitty-specs/speckitty-user-reporting-runbooks-01M9M0YM/checks/registry_rows.py` | exit 0, source 86 + 1 = 87, copy 87, MATCH |
 | Quickstart 5 | `git grep` for `spec-kitty-qa/docs` and `spec-kitty-qa/blob` outside the excepted paths | two hits, both in `docs/runbooks/spec-kitty-upgrade.md` (links to a pinned-SHA evidence record that was not copied) |
