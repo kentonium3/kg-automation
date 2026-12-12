@@ -25,8 +25,10 @@ version: v1.13
 > marker to the installed version, which selects nothing between two builds reporting the same
 > version. It now classifies marker-bearing files before the upgrade with the old CLI (regenerate
 > and compare), deletes only unmodified ones afterwards, and patches hand-edited ones; it also names
-> the command that really regenerates, because `doctor command-files` is read-only on the measured build
-> (post-merge review, three rounds). The source runbook carried this defect.
+> the explicit regenerating command (`doctor skills --fix`), because the `doctor command-files` handler is
+> a read-only check, though any other command's startup sync may regenerate first; the recipe also
+> restores mode-0444 files with a verified forced copy and starts from an empty backup directory
+> (post-merge review, five rounds). The source runbook carried this defect.
 
 **Read this before every spec-kitty upgrade, and before making any statement about which build or
 which repository line is installed.** It is deliberately version-agnostic: no release name appears in
@@ -488,7 +490,7 @@ exit 0. **That** is the evidence the fix overwrites its own read-only output.
 its own read-only output — it did not stop producing read-only files. Anything else that edits those
 files in place still has to cope with the mode.
 
-⚠ The regenerating commands (`doctor skills --fix`, `doctor tool-surfaces --fix`; `doctor command-files` is a read-only health check, see §3a) cover only **9 of the 12** surfaces. `.codex/prompts`,
+⚠ The explicit regenerating commands (`doctor skills --fix`, `doctor tool-surfaces --fix`; the `doctor command-files` handler is a read-only check, though startup sync may regenerate first, see §3a) cover only **9 of the 12** surfaces. `.codex/prompts`,
 `.opencode/command` and `.roo/commands` are written *only* by the failing migration; measured
 months-stale (April/April/June) with a retired naming scheme (`tasks_finalize` underscores, a
 `checklist` command that no longer exists). **Back them up before deleting anything** — they will not
@@ -632,39 +634,51 @@ differs from every stale file, so a post-upgrade comparison would call all of th
 the **old** build, still installed, can tell "unmodified generated" from "hand-edited". A file with no
 marker is user-authored: never touch it.
 
-⚠ **Which command regenerates.** On the build measured here `spec-kitty doctor command-files` is
-**read-only**: it reports health and writes nothing (`cli/commands/_command_surface_doctor.py:748-775`
-calls `check_command_file_health` and prints). Regeneration is `ensure_global_agent_commands()`
-(`runtime/agent_commands.py:967`), reached by `spec-kitty doctor skills --fix`
-(`_command_surface_doctor.py:182-194`, called at `:231`) and by `doctor tool-surfaces --fix`
-(`tool_surface/providers/slash_commands.py:332-339`). It writes only the missing or stale files of the
-slash-command agents configured in the current project, so run these **inside a kittified project**.
-Check the help of your own build before relying on this (`spec-kitty doctor skills --help`).
+⚠ **Which command regenerates.** The `spec-kitty doctor command-files` **handler** only reads: it
+reports health and writes nothing (`cli/commands/_command_surface_doctor.py:748-775` calls
+`check_command_file_health` and prints). But CLI **startup** calls `ensure_global_agent_commands()`
+for every invocation except `doctor skills` (`specify_cli/__init__.py:191-192`, test at `:279-287`),
+so any other spec-kitty command, `doctor command-files` included, may regenerate missing or stale
+files *before* it runs. That makes it neither a reliable freshness gate nor the documented
+regenerator. The explicit one is `spec-kitty doctor skills --fix` (`_command_surface_doctor.py:182-194`,
+called at `:231`; `doctor skills` skips the startup sync so its gap report is not hidden), or
+`doctor tool-surfaces --fix` (`tool_surface/providers/slash_commands.py:332-339`). Both reach
+`ensure_global_agent_commands()` (`runtime/agent_commands.py:967`), which writes only the missing or
+stale files of the slash-command agents configured in the current project: run them **inside a
+kittified project**. Regenerated files are created mode `0444` (`agent_commands.py:845`), which the
+recipe accounts for. Check your own build's help (`spec-kitty doctor skills --help`).
 
 ```bash
 CMD="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/commands"       # the ACTIVE config tree
-BK=<backup-dir>; mkdir -p "$BK"; cp "$CMD"/spec-kitty.*.md "$BK"/   # back up everything; reversible
+BK=<backup-dir>
+[ -z "$(ls -A "$BK" 2>/dev/null)" ] || { echo "$BK must be new or empty"; exit 1; }   # fresh state only
+mkdir -p "$BK/aside"; cp -p "$CMD"/spec-kitty.*.md "$BK"/   # back up everything; reversible
 
-# Phase A: before the upgrade, OLD CLI still installed
-mkdir -p "$BK/aside"
+# Phase A: before the upgrade, OLD CLI still installed.
+# Run NO other spec-kitty command between the first mv and the restore check below:
+# its startup sync could regenerate the aside files and blur the comparison.
+: > "$BK/unmodified.list"; : > "$BK/handedited.list"
 for f in $(grep -l "spec-kitty-command-version:" "$CMD"/spec-kitty.*.md); do mv "$f" "$BK/aside/"; done
 spec-kitty doctor skills --fix                           # the OLD CLI regenerates what it generated
 for f in "$BK"/aside/*.md; do n=$(basename "$f")
   if cmp -s "$f" "$CMD/$n"; then echo "$n" >> "$BK/unmodified.list"          # byte-identical: unmodified
   else diff -u "$CMD/$n" "$f" > "$BK/$n.handedit.diff"; echo "$n" >> "$BK/handedited.list"; fi
 done
-cp "$BK"/aside/*.md "$CMD"/                              # restore the originals: machine unchanged
+# restore the originals; regenerated files are mode 0444, so force and keep modes
+for f in "$BK"/aside/*.md; do cp -pf "$f" "$CMD/$(basename "$f")"; done
+for f in "$BK"/aside/*.md; do cmp -s "$f" "$CMD/$(basename "$f")" || { echo "RESTORE FAILED: $f"; exit 1; }; done
+# the restore check must pass before you upgrade
 
 # ... upgrade ...
 
 # Phase B: after the upgrade, NEW CLI
-for n in $(cat "$BK/unmodified.list"); do rm "$CMD/$n"; done   # delete ONLY the unmodified-generated files
+for n in $(cat "$BK/unmodified.list"); do rm -f "$CMD/$n"; done   # delete ONLY the unmodified-generated files
 spec-kitty doctor skills --fix                           # the NEW CLI regenerates them
 diff -ru -x aside -x "*.list" -x "*.diff" "$BK" "$CMD" | diffstat 2>/dev/null || diff -rq -x aside -x "*.list" -x "*.diff" "$BK" "$CMD"   # delta, command files only
 ```
 
 **Hand-edited files** (on `handedited.list`): move the file aside, regenerate it with the new CLI,
-then re-apply your edits with `patch "$CMD/$n" < "$BK/$n.handedit.diff"` (`n` = the file name). The
+then re-apply your edits with `chmod u+w "$CMD/$n"; patch "$CMD/$n" < "$BK/$n.handedit.diff"` (`n` = the file name; the regenerated file is mode 0444). The
 saved diff runs old render → your hand-edited file (`diff -u "$CMD/$n" "$f"` in Phase A), so it carries
 only your changes and applies onto the new render. Report any hunk that does not apply instead of forcing
 it, and never re-apply the stale file wholesale. A file that is on neither list was added or removed
