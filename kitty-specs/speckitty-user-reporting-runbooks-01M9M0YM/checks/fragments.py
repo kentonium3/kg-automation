@@ -37,8 +37,12 @@ def main(argv: list[str]) -> int:
     files = set(COPIES)
     extra = [argv[i + 1] for i, a in enumerate(argv) if a == "--extra"]
     names = [Path(c).name for c in COPIES]
-    hits = subprocess.run(["git", "grep", "-l", "-F", *sum((["-e", n] for n in names), []), "--", ".", ":!kitty-specs", ":!docs/archive"],
-                          capture_output=True, text=True).stdout.split()
+    g = subprocess.run(["git", "grep", "-l", "-F", *sum((["-e", n] for n in names), []), "--", ".", ":!kitty-specs", ":!docs/archive"],
+                       capture_output=True, text=True)
+    if g.returncode not in (0, 1):  # 1 = no matches; anything else is a git error, not a pass
+        print(f"git grep failed ({g.returncode}): {g.stderr.strip()}", file=sys.stderr)
+        return 2
+    hits = g.stdout.split()
     files = sorted({str(f) for f in files} | set(hits) | set(extra))
     misses = []
     for f in files:
