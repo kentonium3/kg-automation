@@ -1,0 +1,29 @@
+{
+  "rows": {
+    "#1216": {
+      "evidence_ref": "kentonium3/kg-automation#1216 is this mission's driving issue; WP01 (copies) approved, WP02 (repoint) pending; closed at merge.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": null
+    },
+    "#7993": {
+      "evidence_ref": "Upstream spec-kitty/spec-kitty#7993 is cited only as the registry row carried over from spec-kitty-qa commit 68bad769 (FR-007); the mission copies the row and owes that upstream issue no work.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": "WP01"
+    }
+  },
+  "schema_version": 1
+}

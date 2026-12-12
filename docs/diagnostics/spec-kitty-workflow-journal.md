@@ -13,7 +13,7 @@ tags: [416]
 
 **Related**:
 - Upstream bug reports are now tracked as GitHub issues (archived reports at `docs/archive/spec-kitty-feedback/`)
-- Bug reporting: single-track, per `~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-bug-reporting.md` (the local templates in this directory are retired pointers)
+- Bug reporting: single-track, per [`docs/runbooks/spec-kitty-bug-reporting.md`](../runbooks/spec-kitty-bug-reporting.md) (the templates in this directory are canonical)
 - This file is a running internal log; entries may graduate to GitHub issues when they warrant upstream attention
 
 ---

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "mission_slug": "speckitty-user-reporting-runbooks-01M9M0YM",
+  "mission_id": "01M9M0YMS4ZQ1NM66JNQVXDQFA",
+  "mission_branch": "kitty/mission-speckitty-user-reporting-runbooks-01M9M0YM",
+  "target_branch": "feat/speckitty-user-reporting-runbooks",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        ".agents/rules/cross-repo-standing-rules.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        "docs/DEVELOPER_PORTAL.md",
+        "docs/INDEX.md",
+        "docs/diagnostics/spec-kitty-bug-report-external-template.md",
+        "docs/diagnostics/spec-kitty-bug-report-template.md",
+        "docs/diagnostics/spec-kitty-issues.md",
+        "docs/diagnostics/spec-kitty-upstream-comment-template.md",
+        "docs/diagnostics/spec-kitty-workflow-journal.md",
+        "docs/handoff/2026-12-11-global-claude-md-speckitty-pointers.md",
+        "docs/runbooks/spec-kitty-bug-reporting.md",
+        "docs/runbooks/spec-kitty-coord-flatten-workaround.md",
+        "docs/runbooks/spec-kitty-implementations.md",
+        "docs/runbooks/spec-kitty-per-repo-upgrade.md",
+        "docs/runbooks/spec-kitty-upgrade.md",
+        "docs/runbooks/spec-kitty-workflow-fault-protocol.md",
+        "kitty-specs/speckitty-user-reporting-runbooks-01M9M0YM/checks/**"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-12T02:44:32.362113+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [
+    "WP01"
+  ],
+  "planning_commit_sha": "2588bc805eb9eb69253c1e05b74f6d401b45c272"
+}

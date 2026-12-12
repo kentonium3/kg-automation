@@ -178,13 +178,19 @@ All three runbooks are also listed under *Agent-executable* below.
 - [Obsidian Vault](<./runbooks/obsidian.md>)
 - [WhatsApp Channel Operations](<./runbooks/whatsapp-ops.md>) — channel config; `selfChatMode` must be `true` (Felix is linked to Kent's own number, #1122)
 
+### Spec-Kitty procedures (canonical, user-voice)
+
+- [Spec-Kitty Bug Reporting](<./runbooks/spec-kitty-bug-reporting.md>) — **canonical** user-voice procedure for filing spec-kitty defects upstream as an outside user (single-track: no kg-automation tracking issue); dedup → intent check → evidence-backed draft → filing → register (#1216)
+- [Spec-Kitty Workflow-Fault Protocol](<./runbooks/spec-kitty-workflow-fault-protocol.md>) — **canonical** detour protocol for unexpected spec-kitty workflow faults (registry check, upstream dispositions, known workaround or stop)
+- [Spec-Kitty Upgrade](<./runbooks/spec-kitty-upgrade.md>) — **canonical** standing upgrade procedure and build-identification rules (never trust a version string)
+- [Spec-Kitty Implementations](<./runbooks/spec-kitty-implementations.md>) — **canonical** companion to the upgrade runbook: the spec-kitty lines/implementations and how to tell them apart
+- Spec-Kitty install / init / upgrade — **retired 2026-09-02.** Canonical procedure is now
+  [`spec-kitty-upgrade.md`](<./runbooks/spec-kitty-upgrade.md>) (restored to kg-automation 2026-12-11, #1216). The old guide was pipx- and
+  Mac-shaped and prescribed the semver upgrade path; recover it from git history if needed.
+
 ### Deprecated runbooks (retained in place)
 
 - [Spec-Kitty Mission Review Cycle](<./runbooks/spec-kitty-review-cycle.md>) — full mission arc with the two mandatory independent Codex review checkpoints (post-plan + post-merge); how they complement `analyze` and `mission-review`
-- [Spec-Kitty Bug Reporting](<./runbooks/spec-kitty-bug-reporting.md>) — dual-track workflow for filing tooling bugs: internal kg-automation issue tracks status, slim external paste doc goes upstream
-- Spec-Kitty install / init / upgrade — **retired 2026-09-02.** Canonical procedure is now
-  `~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-upgrade.md`. The old guide was pipx- and
-  Mac-shaped and prescribed the semver upgrade path; recover it from git history if needed.
 
 ### Non-runbook content in runbooks/
 
@@ -255,14 +261,14 @@ Templates:
 
 Active troubleshooting and upstream bug reporting.
 
-- [Spec-Kitty Workflow Journal](<./diagnostics/spec-kitty-workflow-journal.md>) — running observations log; promote stabilized entries to internal kg-automation issues per the bug-reporting runbook
+- [Spec-Kitty Workflow Journal](<./diagnostics/spec-kitty-workflow-journal.md>) — running observations log; promote stabilized entries to upstream reports per the bug-reporting runbook
 - [Spec-Kitty 4.0.0rc4 Upgrade Findings](<./diagnostics/spec-kitty-4.0.0rc4-upgrade-findings.md>) — QA-agent-facing register of the 15 findings from the 3.2.7 → 4.0.0rc4 → rc5-dev upgrade across five builds (2026-09-17→23); build-pinned, maps each finding to its kg-automation issue and upstream fix commit
 - [Spec-Kitty Upstream Filing Packet — baseline anomalies](<./diagnostics/spec-kitty-upstream-filing-packet-anomalies.md>) — work order for the spec-kitty QA bot: two approved new issues (P0: CRLF skill sources make the installer double every SKILL.md frontmatter and --fix cannot converge; P3: dry-run PAYLOAD_INVALID rows render blank and 9.1.6 transition rules reject the CLI's own 2026-03 history) with filing mechanics and a do-not-file ledger (2026-09-23)
 - [Spec-Kitty Upstream Filing Packet — PR #4947](<./diagnostics/spec-kitty-upstream-filing-packet-pr4947.md>) — work order for the spec-kitty QA bot: two approved comments (PR #4947: #4923 confirmed fixed, #4927 not fixed with plan-JSON root cause; #4925: the requested Windows re-verify plus the exit-code trace), a do-not-file ledger, and post-filing steps (2026-09-23)
 - [Spec-Kitty Upstream Filing Packet — rc4](<./diagnostics/spec-kitty-upstream-filing-packet-rc4.md>) — work order for the spec-kitty QA bot: six ready-to-post upstream posts (one new defect, three persistence-after-closure, one verification report, one comment on open #4902) with suggested labels, plus what is verified fixed and the do-not-file list; exists because upstream label/priority privileges sit with the work-hat account, not the personal hat that does the analysis
-- [Spec-Kitty External Bug Report Template (superseded pointer)](<./diagnostics/spec-kitty-bug-report-external-template.md>) — retired 2026-10-20; canonical template is in spec-kitty-qa `docs/templates/`
-- [Spec-Kitty Upstream Issue Comment Template (superseded pointer)](<./diagnostics/spec-kitty-upstream-comment-template.md>) — retired 2026-10-20; canonical template is in spec-kitty-qa `docs/templates/`
-- [Spec-Kitty Bug Report Template (superseded pointer)](<./diagnostics/spec-kitty-bug-report-template.md>) — original combined template, deprecated 2026-05-28; now a pointer to the spec-kitty-qa canonical templates
+- [Spec-Kitty Bug Registry](<./diagnostics/spec-kitty-issues.md>) — **canonical** registry of open upstream issues and their workarounds (row per issue; user-voice)
+- [Spec-Kitty External Bug Report Template](<./diagnostics/spec-kitty-bug-report-external-template.md>) — **canonical** user-voice template for a new upstream bug report
+- [Spec-Kitty Upstream Issue Comment Template](<./diagnostics/spec-kitty-upstream-comment-template.md>) — **canonical** user-voice template for a recurrence or reference comment on an upstream issue
 
 ---
 

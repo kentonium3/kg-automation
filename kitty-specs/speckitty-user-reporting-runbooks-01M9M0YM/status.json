@@ -1,0 +1,91 @@
+{
+  "event_count": 16,
+  "last_event_id": "01M9M3ZHDK03RA7PRCHYJ9XWYV",
+  "materialized_at": "2026-12-12T03:15:39.571127+00:00",
+  "mission_number": "139",
+  "mission_slug": "speckitty-user-reporting-runbooks-01M9M0YM",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M9M3Z9MFDH6QMCA0Y8REKEQ8",
+      "last_transition_at": "2026-12-12T03:15:31.599636+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Seven copies + registry_rows.py + fragments.py committed (bc34f75e8, 774e04075). validate_docs 0, registry_rows 0 (87=86+1), fragments 0 with positive controls; check_doc_links 1 miss in docs/INDEX.md (WP02-owned, combined template entry). Out-of-map: DEVELOPER_PORTAL runbook filter regenerated (pre-commit gate).",
+        "Review passed (Codex via codex exec read-only, 2026-12-12): no blocking/significant findings; registry_rows + fragments exit 0 with failing controls; validate_docs OK; only permitted INDEX link miss; spec-kitty-qa unchanged."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/kitty-specs/speckitty-user-reporting-runbooks-01M9M0YM/tasks/WP01-copy-and-rewrite/review-cycle-1.md",
+        "reference": "review-cycle://speckitty-user-reporting-runbooks-01M9M0YM/WP01-copy-and-rewrite/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3490291,
+      "shell_pid_created_at": "1797043983.46",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01M9M3ZHDK03RA7PRCHYJ9XWYV",
+      "last_transition_at": "2026-12-12T03:15:39.571127+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Committed 6afc1cbc8. Quickstart 1-7 + 6b pass; pytest 13270 passed; check_doc_links 0. Step-5 residual: 2 pinned-SHA evidence links in spec-kitty-upgrade.md (history, not procedure pointers).",
+        "Review passed (Codex via codex exec read-only, 2026-12-12): no findings; validators pass; standing-rule semantics intact; INDEX lists seven docs; handoff quote matches CLAUDE.md."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/kg-automation/kitty-specs/speckitty-user-reporting-runbooks-01M9M0YM/tasks/WP02-repoint-and-verify/review-cycle-1.md",
+        "reference": "review-cycle://speckitty-user-reporting-runbooks-01M9M0YM/WP02-repoint-and-verify/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3922747,
+      "shell_pid_created_at": "1797045039.23",
+      "subtasks": {
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done"
+      }
+    }
+  }
+}

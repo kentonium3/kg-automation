@@ -1,0 +1,68 @@
+# Occurrence map for speckitty-user-reporting-runbooks-01M9M0YM (DIRECTIVE_035).
+# The term is the family of spec-kitty-qa procedure paths: references that send an agent to
+# spec-kitty-qa's bug-reporting runbook, fault protocol, upgrade runbook, implementations
+# companion, templates or registry. Each is repointed to the kg-automation copy (research R3/R5).
+
+target:
+  term: "spec-kitty-qa procedure paths (~/repos/spec-kitty-qa/docs/runbooks/spec-kitty-*.md, docs/templates/*, docs/spec-kitty-issues.md, github.com/spec-kitty/spec-kitty-qa/blob/...)"
+  replacement: "kg-automation copies (docs/runbooks/spec-kitty-*.md, docs/diagnostics/spec-kitty-{issues,bug-report-external-template,upstream-comment-template}.md)"
+  operation: rename
+
+categories:
+  code_symbols:         { action: do_not_change }          # no code names these paths; the run-guard OURS constant is excepted below
+  import_paths:         { action: do_not_change }          # no module path involved
+  filesystem_paths:     { action: rename }                 # path references in live rules/docs → kg-automation copies
+  serialized_keys:      { action: do_not_change }          # architecture JSON mentions are inventory history (C-002)
+  cli_commands:         { action: do_not_change }          # no CLI argument names these paths
+  user_facing_strings:  { action: rename_if_user_visible } # rule text and ISSUE_TEMPLATE contact link
+  tests_fixtures:       { action: do_not_change }          # only the run-guard tests mention spec-kitty-qa (excepted)
+  logs_telemetry:       { action: do_not_change }          # run-guard ledger schema names are excepted
+
+# Live surfaces added by plan ruling 6 (edited, not excepted):
+#   docs/DEVELOPER_PORTAL.md (regenerated runbook filter), docs/runbooks/spec-kitty-coord-flatten-workaround.md:134
+exceptions:
+  # Added 2026-12-12 (lead ruling, bulk-edit review gate): the gate classifies this YAML file
+  # as serialized_keys (do_not_change above), but its contact-link URL is a live procedure
+  # pointer that FR-008 requires repointing. Only the url/about values change; no key changes.
+  - path: ".github/ISSUE_TEMPLATE/config.yml"
+    action: rename
+    reason: "Contact-link URL is a live pointer to the bug-reporting runbook (FR-008); values only, keys unchanged"
+  - path: "kitty-specs/**"
+    action: do_not_change
+    reason: "Mission records are history"
+  - path: "docs/handoff/**"
+    action: do_not_change
+    reason: "Historical handoffs (C-002); the new FR-009 handoff is a new file, not an edit"
+  - path: ".agents/autonomous-run-guard/**"
+    action: do_not_change
+    reason: "Byte-identical intake from spec-kitty-qa (#964); OURS wired only in work-hat settings (C-002)"
+  - path: "docs/design/architecture/**"
+    action: do_not_change
+    reason: "Architecture inventory records the decommissioned QA pipeline (C-002)"
+  - path: "scripts/decommission/**"
+    action: do_not_change
+    reason: "QA-pipeline decommission scripts (C-002)"
+  - path: "deploys/applied/**"
+    action: do_not_change
+    reason: "Applied deploy records are history"
+  - path: "docs/runbooks/qa-pipeline-decommission.md"
+    action: do_not_change
+    reason: "QA-pipeline history (C-002)"
+  - path: "docs/runbooks/teamspace-saas-local-qa-setup.md"
+    action: do_not_change
+    reason: "Work-hat QA setup history (C-002)"
+  - path: "docs/runbooks/office4-work-hat-environment.md"
+    action: do_not_change
+    reason: "Machine environment record naming spec-kitty-qa as a repo, not a procedure (C-002)"
+  - path: "tooling/scripts/check_doc_links.py"
+    action: do_not_change
+    reason: "Docstring provenance of the run-guard skip (C-002)"
+  - path: ".kittify/**"
+    action: do_not_change
+    reason: "spec-kitty owned"
+  - path: "docs/runbooks/spec-kitty-*.md"
+    action: manual_review
+    reason: "The copies themselves: provenance notes legitimately name spec-kitty-qa"
+  - path: "docs/diagnostics/spec-kitty-*.md"
+    action: manual_review
+    reason: "The copies themselves: provenance notes legitimately name spec-kitty-qa"

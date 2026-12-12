@@ -1,0 +1,99 @@
+{
+  "mission_slug": "speckitty-user-reporting-runbooks-01M9M0YM",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Six source documents copied into kg-automation with provenance",
+      "proof_type": "automated_test",
+      "evidence": "quickstart step 1: 7/7 copies carry spec-kitty-qa source path + commit 0edd8a27 (bc34f75e8, 774e04075)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:13:36.644880+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Implementations companion copied",
+      "proof_type": "automated_test",
+      "evidence": "docs/runbooks/spec-kitty-implementations.md present with provenance; fragments.py exit 0 for inbound #identify-and-select-a-build links",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:13:45.499227+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Copies rewritten for an outside user",
+      "proof_type": "automated_test",
+      "evidence": "quickstart step 2: zero from:qa|status:triage|qa:failed hits; WP01 Codex review: no exact-copy gate, no QA mechanics remain",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:13:54.430433+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "User rules preserved",
+      "proof_type": "manual_review",
+      "evidence": "quickstart step 3 5/5 (closed, dedup, @mention, provenance, verif); WP01 Codex review compared dedup/intent/closed-match/provenance sections against source word by word",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:14:03.724128+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Outside-contributor label rights measured and posture recorded",
+      "proof_type": "manual_review",
+      "evidence": "Measured 2026-12-11 via gh api permissions (maintain+triage on spec-kitty and open-packs); runbook 'Filing as a user' sets no type/labels/priority/milestone/status and explains why (plan ruling 5)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:14:12.756102+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Pointer stubs replaced; combined template removed",
+      "proof_type": "automated_test",
+      "evidence": "Two runbook stubs and two template stubs now canonical; docs/diagnostics/spec-kitty-bug-report-template.md removed; check_doc_links exit 0",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:14:22.446734+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Every registry row carried over",
+      "proof_type": "automated_test",
+      "evidence": "checks/registry_rows.py: source 86 + #7993 = 87, copy 87, MATCH; failing controls (row deleted, cell altered) exit 1",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:14:31.550656+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Live references repointed",
+      "proof_type": "automated_test",
+      "evidence": "6afc1cbc8: standing rules, ISSUE_TEMPLATE/config.yml, INDEX, per-repo upgrade, journal, coord-flatten; quickstart step 5 residual = 2 pinned-SHA evidence links (history); WP02 Codex review no findings",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:14:40.542734+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Out-of-repo pointers handed off",
+      "proof_type": "manual_review",
+      "evidence": "docs/handoff/2026-12-11-global-claude-md-speckitty-pointers.md quotes CLAUDE.md 389-391 (verified by Codex) and lists 9 memory files; bus-lead message and memory updates are post-merge steps",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-12T03:14:49.534685+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}
