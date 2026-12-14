@@ -563,6 +563,48 @@ def test_context_budget_is_enforced_without_partial_success() -> None:
     assert "private" not in str(error.value)
 
 
+def test_context_budget_trims_optional_open_reports_without_losing_target_evidence() -> None:
+    api = API()
+    reports = [issue(number) for number in range(1, 5)]
+    for report in reports[1:]:
+        report["body"] = f"Comparison {report['number']}. " * 500
+    for report in reports:
+        api.add_issue(report)
+    api.responses[
+        "/repos/example/project/issues?state=open&sort=created&direction=asc&per_page=100&page=1"
+    ] = (200, {}, reports)
+    value = policy()
+    full = collect(client(api), value, "event", 1)
+    assert full["completeness"] == {"open": True, "closed": True}
+
+    value["limits"]["max_input_chars"] = 10000
+    bounded = collect(client(api), value, "event", 1)
+    assert bounded["targets"] == full["targets"]
+    assert bounded["policy"] == value
+    assert bounded["policy_hash"] != full["policy_hash"]
+    assert bounded["completeness"] == {"open": False, "closed": True}
+    assert [candidate["number"] for candidate in bounded["candidates"]] == [1, 2]
+    assert "omitted" in bounded["comparison_window"]
+    assert len(json.dumps(bounded, ensure_ascii=True)) <= 10000
+
+
+def test_context_budget_still_refuses_oversized_target_after_trimming_comparisons() -> None:
+    api = API()
+    reports = [issue(1), issue(2)]
+    reports[0]["body"] = "Private target evidence. " * 500
+    reports[1]["body"] = "Optional comparison evidence. " * 500
+    for report in reports:
+        api.add_issue(report)
+    api.responses[
+        "/repos/example/project/issues?state=open&sort=created&direction=asc&per_page=100&page=1"
+    ] = (200, {}, reports)
+    value = policy()
+    value["limits"]["max_input_chars"] = 10000
+    with pytest.raises(CollectionError, match="input budget") as error:
+        collect(client(api), value, "event", 1)
+    assert "Private" not in str(error.value)
+
+
 def test_pagination_cycle_and_response_size_are_rejected() -> None:
     api = API()
     path = "/repos/example/project/issues/1/events?per_page=100&page=1"

@@ -2,7 +2,7 @@
 title: Issue queue runtime
 doc_type: reference
 status: approved
-last_updated: '2026-12-11'
+last_updated: '2026-12-12'
 ---
 
 # Issue queue runtime
@@ -53,6 +53,21 @@ Inference derives the eligible view; apply receives the
 original snapshot so pending writes can be reconciled. Completed unchanged work
 is filtered before inference. Pending-only recovery produces an empty inference
 bundle without provider authentication or paid requests.
+
+The #1221 follow-up bounds optional comparison reports at both collection and
+actual model-request preparation. Closed comparisons are trimmed first, then
+optional open comparisons; target evidence and policy are never truncated.
+Omitted comparisons make their coverage explicitly incomplete and cannot be
+cited by that model call. Required context that cannot fit still fails before
+credential acquisition or paid inference; incomplete grouping context remains
+ineligible for automatic group creation.
+
+Completed authenticated receipts from a different policy retain bounded
+historical taxonomy values for reading only. They cannot authorize new operations
+or priority ownership under the current policy. Pending and same-policy receipts
+still require the current allowed taxonomy. A validated classifier abstention
+whose target closes before apply produces `skipped_closed: 1`, without an issue
+write or comment. Changed-open evidence and stale mutation proposals still fail.
 
 The original handoff also freezes the prior bounded failure checkpoint. An
 exhausted classifier/organizer validation rejection is a separate validated

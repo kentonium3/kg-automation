@@ -282,7 +282,18 @@ def _operation(kind: str, value: str, stage: str) -> dict[str, Any]:
     return {"id": canonical_hash(result), **result}
 
 
-def _valid_operation(op: Any, policy: dict[str, Any]) -> bool:
+def _receipt_name(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and len(value) <= 100
+        and not any(ord(c) < 32 for c in value)
+    )
+
+
+def _valid_operation(
+    op: Any, policy: dict[str, Any], *, historical: bool = False
+) -> bool:
     if not isinstance(op, dict) or set(op) != {"id", "kind", "value", "stage"}:
         return False
     kind, value, stage = op["kind"], op["value"], op["stage"]
@@ -290,6 +301,18 @@ def _valid_operation(op: Any, policy: dict[str, Any]) -> bool:
         return False
     if op != _operation(kind, value, stage):
         return False
+    # Completed operations from another policy are audit history, never an
+    # executable intent. Their vocabulary may have been retired, but their
+    # bounded shape, hash, operation kinds and stage restrictions still apply.
+    if historical:
+        if not _receipt_name(value):
+            return False
+        if kind == "type":
+            return stage == "classify"
+        return kind in {"label_add", "label_remove"} and (
+            stage in {"classify", "organize"}
+            or stage == "triage" and kind == "label_remove"
+        )
     if kind == "type":
         return stage == "classify" and value in policy["types"]
     if kind not in {"label_add", "label_remove"}:
@@ -330,6 +353,10 @@ def _validate_receipt_fields(
         value["provenance"], policy["repository"]
     )
     if kind == "issue":
+        historical = (
+            value["status"] == "completed"
+            and value["policy_hash"] != canonical_hash(policy)
+        )
         if (
             not _hash(value["source_fingerprint"])
             or not _hash(value["evidence_hash"])
@@ -340,7 +367,11 @@ def _validate_receipt_fields(
             or type(value["priority_owned"]) is not bool
             or type(value["classified"]) is not bool
             or value["priority_value"] is not None
-            and value["priority_value"] not in policy["priority_labels"]
+            and (
+                not _receipt_name(value["priority_value"])
+                or not historical
+                and value["priority_value"] not in policy["priority_labels"]
+            )
             or not isinstance(value["before"], dict)
             or set(value["before"]) != {"type", "labels"}
             or value["before"]["type"] is not None
@@ -354,7 +385,10 @@ def _validate_receipt_fields(
             or len(value["before"]["labels"]) != len(set(value["before"]["labels"]))
             or not isinstance(value["operations"], list)
             or len(value["operations"]) > 222
-            or not all(_valid_operation(x, policy) for x in value["operations"])
+            or not all(
+                _valid_operation(x, policy, historical=historical)
+                for x in value["operations"]
+            )
             or not isinstance(value["completed"], list)
             or value["completed"]
             != [x["id"] for x in value["operations"][: len(value["completed"])]]
@@ -820,7 +854,8 @@ def _priority_owned(
     current = sorted(set(issue["labels"]) & set(policy["priority_labels"]))
     if previous:
         return bool(
-            previous["priority_owned"]
+            previous["policy_hash"] == canonical_hash(policy)
+            and previous["priority_owned"]
             and current
             == ([previous["priority_value"]] if previous["priority_value"] else [])
             and not _priority_events(issue, policy, previous["event_watermark"])
@@ -1475,6 +1510,7 @@ def apply(
         "processed": 0,
         "changed": 0,
         "abstained": 0,
+        "skipped_closed": 0,
         "failed": 0,
         "resumed": 0,
         "would_change": 0,
@@ -1541,6 +1577,15 @@ def apply(
             original = originals[number]
             fresh = read_issue(github, policy, number)
             if fresh["fingerprint"] != original["fingerprint"]:
+                if fresh["state"] == "closed" and decision["classifier"]["abstain"]:
+                    # A validated classifier abstention has no organizer or
+                    # metadata/link intent. Nothing can be applied or replayed.
+                    # Keep receipt validation strict even on this no-write path.
+                    _receipts(fresh, policy)
+                    result["processed"] += 1
+                    result["abstained"] += 1
+                    result["skipped_closed"] += 1
+                    continue
                 raise WriterError("Collected issue is stale")
             result["processed"] += 1
             if policy["hold_label"] in fresh["labels"]:

@@ -348,12 +348,14 @@ def collect(
                     }
                 }
             )
+    target_ids = {target["number"] for target in result["targets"]}
     while (
         len(json.dumps(result, ensure_ascii=True)) > policy["limits"]["max_input_chars"]
     ):
-        # Closed comparisons are newest-first. Preserve complete target evidence
-        # and open context; reduce only the oldest optional closed comparisons.
-        oldest_closed = next(
+        # Prefer dropping oldest closed comparisons, then optional open reports
+        # from the end of the bounded window. Targets and their evidence stay
+        # intact; omitted comparisons cannot be cited by later proposals.
+        optional = next(
             (
                 index
                 for index in range(len(result["candidates"]) - 1, -1, -1)
@@ -361,12 +363,21 @@ def collect(
             ),
             None,
         )
-        if oldest_closed is None:
+        if optional is None:
+            optional = next(
+                (
+                    index
+                    for index in range(len(result["candidates"]) - 1, -1, -1)
+                    if result["candidates"][index]["number"] not in target_ids
+                ),
+                None,
+            )
+        if optional is None:
             raise CollectionError("Issue context exceeds configured input budget")
-        result["candidates"].pop(oldest_closed)
-        result["completeness"]["closed"] = False
+        omitted = result["candidates"].pop(optional)
+        result["completeness"][omitted["state"]] = False
         result["comparison_window"] = (
             "bounded open reports and most recently updated closed reports "
-            "(oldest closed comparisons omitted to fit input budget)"
+            "(optional comparisons omitted to fit input budget)"
         )
     return result
