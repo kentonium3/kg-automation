@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-12-11",
-  "updated_by": "verified three-repository reliability rollout #1207",
+  "last_updated": "2026-12-14",
+  "updated_by": "three-repository bounded reliability follow-up #1221",
   "status": "active",
   "deployment_status": "agent-bus, kg-automation and rrule-go automatic intake enabled and verified. Grouping remains manual; other repositories are not automatically enrolled. Private repositories use an operator-invoked skill through the current agent session.",
   "reliability_rollout": {
@@ -21,13 +21,40 @@
     "estimated_usd": "0.0691052",
     "comment_observation": "Comments omit ticket summaries, priority recaps and run boilerplate; occasional retained-label/type wording remains a minor prompt refinement."
   },
+  "reliability_followup": {
+    "tracking_issue": "https://github.com/kentonium3/kg-automation/issues/1221",
+    "status": "verified",
+    "verified_at": "2026-12-14",
+    "runtime_revision": "5556f47c6f6dbf3e49c72c01c70f318f9fb59394",
+    "shared_pr": 1222,
+    "shared_merge": "dee3626cd340ae151e1bd6aa28f955bfd453ee23",
+    "ci_run": 49408337014,
+    "caller_prs": {
+      "agent_bus": 185,
+      "kg_automation": 1223,
+      "rrule_go": 37
+    },
+    "live_runs": {
+      "agent_bus": 49410508898,
+      "kg_automation": 49410494008,
+      "rrule_go": 49410513673
+    },
+    "replay_runs": {
+      "agent_bus": 49410936851,
+      "kg_automation": 49410948829,
+      "rrule_go": 49410959455
+    },
+    "verification": "All live runs authenticated and changed one issue. Historical kg-automation receipts on #1185 and #1186 accepted; existing labels and priorities preserved. Completed-work replays skipped inference/apply with zero model calls and unchanged metadata/comment readback. Temporary documentation canaries #190 and #39 closed afterward. Strict validation, manual grouping and 14-day retention preserved.",
+    "model_calls": 8,
+    "estimated_usd": "0.0184317"
+  },
   "enrollments": [
-    {"repository":"kentonium3/agent-bus","automatic_enabled":true,"runtime_revision":"29eff88db6c72e61f43218a175cfc88bb72e8335","intake_canary_run":46962876907,"reliability_preview_run":48829623328,"reliability_apply_run":48830186368,"reliability_replay_run":48830842857,"verified_issue":160},
-    {"repository":"kentonium3/rrule-go","automatic_enabled":true,"runtime_revision":"29eff88db6c72e61f43218a175cfc88bb72e8335","intake_canary_run":46962707473,"reliability_preview_run":48829652860,"reliability_apply_run":48830213943,"reliability_replay_run":48830869990,"verified_issue":33,"verification_issue_state":"closed"},
-    {"repository":"kentonium3/kg-automation","automatic_enabled":true,"runtime_revision":"29eff88db6c72e61f43218a175cfc88bb72e8335","max_open":10,"manual_write_canary_run":46972687321,"unchanged_replay_run":46973000394,"intake_canary_run":46973189154,"intake_canary_attempt":2,"reliability_preview_run":48829637938,"reliability_apply_run":48830199779,"reliability_replay_run":48830858396,"verified_issue":1194}
+    {"repository":"kentonium3/agent-bus","automatic_enabled":true,"runtime_revision":"5556f47c6f6dbf3e49c72c01c70f318f9fb59394","intake_canary_run":46962876907,"reliability_preview_run":48829623328,"reliability_apply_run":48830186368,"reliability_replay_run":48830842857,"verified_issue":160},
+    {"repository":"kentonium3/rrule-go","automatic_enabled":true,"runtime_revision":"5556f47c6f6dbf3e49c72c01c70f318f9fb59394","intake_canary_run":46962707473,"reliability_preview_run":48829652860,"reliability_apply_run":48830213943,"reliability_replay_run":48830869990,"verified_issue":33,"verification_issue_state":"closed"},
+    {"repository":"kentonium3/kg-automation","automatic_enabled":true,"runtime_revision":"5556f47c6f6dbf3e49c72c01c70f318f9fb59394","max_open":10,"manual_write_canary_run":46972687321,"unchanged_replay_run":46973000394,"intake_canary_run":46973189154,"intake_canary_attempt":2,"reliability_preview_run":48829637938,"reliability_apply_run":48830199779,"reliability_replay_run":48830858396,"verified_issue":1194}
   ],
   "manual_skill": {"source": "scripts/skills/issue-queue-maintenance/SKILL.md", "invocation": "issue-queue-maintenance", "execution": "Current interactive agent and authenticated GitHub connector or gh; no Actions job, federation or additional API key", "default": "Read-only check; explicit maintain/apply authorizes routine changes in the named repository and batch", "batch_size": 10, "grouping": "Explicit request only", "privacy": "Private plans and issue evidence remain private; no public artifacts or cross-repository disclosures"},
-  "verification_cost": {"as_of":"2026-12-11","reported_model_calls":64,"estimated_usd":"0.1835116","scope":"Recorded hosted canaries/replays: 40 prior plus 24 reliability-rollout calls; excludes ordinary production sweeps; count inference once, not repeated writer usage","billing_authority":"Anthropic console"},
+  "verification_cost": {"as_of":"2026-12-14","reported_model_calls":72,"estimated_usd":"0.2019433","scope":"Recorded hosted canaries/replays: 64 prior plus 8 bounded reliability follow-up calls; excludes ordinary production sweeps; count inference once, not repeated writer usage","billing_authority":"Anthropic console"},
   "runtime": {
     "type": "cli-integration",
     "host": "github-actions",

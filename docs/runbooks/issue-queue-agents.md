@@ -2,7 +2,7 @@
 title: Issue queue agents operations
 doc_type: runbook
 status: approved
-last_updated: '2026-12-11'
+last_updated: '2026-12-14'
 ---
 
 # Issue queue agents operations
@@ -26,10 +26,11 @@ December 3–10; recurring validation failures are tracked in
 The repository's label scheme is the [label taxonomy](label-taxonomy.md); the
 queue's triage label is `status/needs-triage` and its hold label `status/blocked`
 (#1201). Human priorities are preserved. All three repositories use runtime
-`29eff88db6c72e61f43218a175cfc88bb72e8335`, including numeric cursor pagination.
-kg-automation's `max_open: 10` comparison window fits the unchanged 150,000-character budget;
-comparison completeness is still reported explicitly. A failed oversized-context
-run needs per-repository tuning or a narrower selection, not a relaxed identity rule.
+`5556f47c6f6dbf3e49c72c01c70f318f9fb59394`, including numeric cursor pagination.
+The input budget remains 150,000 characters. Optional closed comparisons, then
+optional open comparisons, are trimmed at collection and actual request preparation;
+omitted coverage is explicit. Full target evidence and policy remain intact, and
+irreducibly oversized targets still fail before paid inference.
 
 Actual intake evidence: [agent-bus](https://github.com/kentonium3/agent-bus/actions/runs/46962876907),
 [rrule-go](https://github.com/kentonium3/rrule-go/actions/runs/46962707473), and
@@ -37,7 +38,39 @@ Actual intake evidence: [agent-bus](https://github.com/kentonium3/agent-bus/acti
 Synthetic fixtures were closed after verification. These runs verify administration,
 not a diagnosis of product defects or exhaustive duplicate coverage.
 
-## Verified reliability rollout
+## December 14 bounded reliability follow-up
+
+[#1221](https://github.com/kentonium3/kg-automation/issues/1221) was published in
+shared PR #1222 and caller PRs agent-bus #185, kg-automation #1223 and rrule-go #37.
+Independent review, all 518 queue/retired-label checks, and full Python 3.12/3.13 CI
+passed before activation. A test-only fixture correction left the reviewed runtime
+and operator-authorized federation revision unchanged.
+
+| Repository | Live application | Unchanged replay |
+|---|---|---|
+| agent-bus | [49410508898](https://github.com/kentonium3/agent-bus/actions/runs/49410508898) | [49410936851](https://github.com/kentonium3/agent-bus/actions/runs/49410936851) |
+| kg-automation | [49410494008](https://github.com/kentonium3/kg-automation/actions/runs/49410494008) | [49410948829](https://github.com/kentonium3/kg-automation/actions/runs/49410948829) |
+| rrule-go | [49410513673](https://github.com/kentonium3/rrule-go/actions/runs/49410513673) | [49410959455](https://github.com/kentonium3/rrule-go/actions/runs/49410959455) |
+
+Each live run changed one issue. kg-automation #1185 and #1186 both passed the
+historical-receipt check: #1185 needed no change and #1186's type changed to Task.
+Both existing label sets, including P2 priorities, were preserved. Temporary
+documentation canaries agent-bus #190 and rrule-go #39 retained P3 and had only
+their triage labels removed; their comments state that rationale briefly.
+
+Replays of completed work (#190, #1186 and #39) skipped inference/apply with zero
+model calls. Independent readback confirmed unchanged issue metadata and comment
+IDs, timestamps and contents across all four observed issues. Actual artifact
+timestamps confirm 14-day retention. The canaries were closed after verification.
+Eight model calls cost an estimated $0.0184317; provider billing is authoritative.
+
+Comparison pruning reports incomplete coverage and never truncates target evidence.
+Completed history from another policy cannot grant new priority authority; pending
+operations still validate against current policy. Closed abstentions skip without
+writes, while stale mutation proposals still fail. Budgets, label schemes and
+manual grouping are unchanged; no additional repositories were enrolled.
+
+## December 11 reliability rollout
 
 The [#1207](https://github.com/kentonium3/kg-automation/issues/1207) reliability
 rollout was verified on December 11 after independent review, full Python 3.12

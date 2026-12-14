@@ -2,7 +2,7 @@
 title: Hosted issue queue agents
 doc_type: reference
 status: approved
-last_updated: '2026-12-11'
+last_updated: '2026-12-14'
 ---
 
 # Hosted issue queue agents
@@ -14,13 +14,21 @@ its comparison window to fit the existing input budget.
 This is a GitHub-hosted CLI integration, independent of office2, OpenClaw and the
 agent bus. See the [operations guide](../../runbooks/issue-queue-agents.md).
 
-All callers now pin `29eff88db6c72e61f43218a175cfc88bb72e8335`. The December 11
+All callers now pin `5556f47c6f6dbf3e49c72c01c70f318f9fb59394`. The December 11
 reliability rollout passed real inference, preview, application and zero-work
 replay on all three repositories. Strict evidence/authority checks remain;
 exhausted per-issue rejections are isolated and receive a finite 72-hour checkpoint.
 Changed evidence/policy/runtime or manual dispatch permits reconsideration.
 The checkpoint holds only public-read-safe IDs, hashes, times and error enums;
 it grants no mutation authority and does not suppress pending recovery.
+
+The [#1221 follow-up](https://github.com/kentonium3/kg-automation/issues/1221)
+was verified December 14. Optional comparisons can be pruned without truncating
+target evidence; completed historical receipts remain readable across policy
+changes without granting current write authority; closed classifier abstentions
+are counted as skips. Pending intents and stale mutation proposals remain strict.
+All three repositories passed live application and unchanged replay; see the
+[operations evidence](../../runbooks/issue-queue-agents.md#december-14-bounded-reliability-follow-up).
 
 ```mermaid
 flowchart LR
