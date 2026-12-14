@@ -392,20 +392,20 @@ def test_historical_authenticated_receipt_keeps_writer_only_www_compatibility() 
     assert eligible_snapshot(fresh, api.policy)["targets"] == []
 
 
-def migrated_receipt_api(old_priority: str = "P2-infra") -> API:
+def migrated_receipt_api(old_priority: str = "legacy-priority-a") -> API:
     """Produce real completed bot history, then migrate its managed taxonomy."""
     api = API()
     api.policy["labels"][old_priority] = api.policy["labels"].pop("P2")
     api.policy["priority_labels"][old_priority] = api.policy["priority_labels"].pop("P2")
-    api.policy["labels"]["status:triage"] = api.policy["labels"].pop("needs-triage")
-    api.policy["triage_label"] = "status:triage"
+    api.policy["labels"]["legacy-triage"] = api.policy["labels"].pop("needs-triage")
+    api.policy["triage_label"] = "legacy-triage"
     api.label(1, "needs-triage", remove=True)
-    api.label(1, "status:triage")
+    api.label(1, "legacy-triage")
     s = api.snapshot()
     apply(api.github(), api.policy, s, bundle(s, priority=old_priority))
     api.policy["labels"]["P2"] = api.policy["labels"].pop(old_priority)
     api.policy["priority_labels"]["P2"] = api.policy["priority_labels"].pop(old_priority)
-    api.policy["labels"]["status/needs-triage"] = api.policy["labels"].pop("status:triage")
+    api.policy["labels"]["status/needs-triage"] = api.policy["labels"].pop("legacy-triage")
     api.policy["triage_label"] = "status/needs-triage"
     api.label(1, old_priority, actor="maintainer", remove=True)
     api.label(1, "P2", actor="maintainer")
@@ -413,14 +413,14 @@ def migrated_receipt_api(old_priority: str = "P2-infra") -> API:
     return api
 
 
-@pytest.mark.parametrize("old_priority", ["P2-infra", "P2-feature"])
+@pytest.mark.parametrize("old_priority", ["legacy-priority-a", "legacy-priority-b"])
 def test_completed_receipts_survive_priority_and_triage_migration_without_authority(
     old_priority: str,
 ) -> None:
     api = migrated_receipt_api(old_priority)
     old = receipt(api)
     assert old["priority_value"] == old_priority
-    assert old["operations"][-1]["value"] == "status:triage"
+    assert old["operations"][-1]["value"] == "legacy-triage"
     s = api.snapshot()
     eligible = eligible_snapshot(s, api.policy)
     assert len(eligible["targets"]) == 1 and needs_apply(s, api.policy)
