@@ -176,8 +176,14 @@ HOOKS_ROOT_ENV = "SPEC_KITTY_HOOKS_ROOT"
 
 RETENTION_DAYS = 14
 
-RUNBOOK = "docs/runbooks/autonomous-run-protocol.md"
-REGISTER = "docs/spec-kitty-issues.md"
+#: Printed paths are relative to the kg-automation checkout root, where the guard is staged
+#: under `.agents/autonomous-run-guard/` (received 2026-09-06). Before 2026-12-15 they were
+#: spec-kitty-qa paths and did not resolve here; `test_hook_lib.py` now asserts each exists.
+RUNBOOK = ".agents/autonomous-run-guard/docs/runbooks/autonomous-run-protocol.md"
+#: Relative to the kg-automation checkout root. The register moved here from spec-kitty-qa
+#: on 2026-12-11 (kg-automation#1216); the old `docs/spec-kitty-issues.md` path printed a
+#: remedy whose `cat`/`grep` could not run. Matching is by basename, so this is text only.
+REGISTER = "docs/diagnostics/spec-kitty-issues.md"
 
 #: Every repository WE own, as a full ``owner/name`` reference. This is the single
 #: place that answers "is this ours?", and classification is INVERTED around it:
@@ -192,10 +198,15 @@ REGISTER = "docs/spec-kitty-issues.md"
 #: running, reporting nothing, checking nothing — and four issues were filed through
 #: it. The list WE control is short and stable; the list someone else controls is not.
 #:
-#: ⚠ A bare organisation is NOT a discriminator, and this matters MORE now than when
-#: the warning was first written: `spec-kitty/EXPERIMENTAL-spec-kitty-saas` becomes
-#: `spec-kitty/spec-kitty-saas`, after which `spec-kitty/` matches upstream and us
-#: alike. Entries are full ``owner/name`` — never a bare org, never a trailing slash.
+#: ⚠ A bare organisation is NOT a discriminator. `spec-kitty/` once held upstream and us
+#: alike, and `kentonium3/` holds repositories that are not this guard's business.
+#: Entries are full ``owner/name`` — never a bare org, never a trailing slash.
+#:
+#: ⚠ Updated 2026-12-15 (lead ruling, option A). The `spec-kitty` org closes at the end
+#: of 2026 and `spec-kitty/spec-kitty-qa` stays in it, so it left this set: a filing into
+#: it is now upstream and gated, which is the fail-closed direction. The guard lives in
+#: `kentonium3/kg-automation` (received 2026-09-06), whose issues are our own work items,
+#: and `tests/hooks/test_ownership_set.py` asserts this checkout's origin is a member.
 #:
 #: ⚠ `spec-kitty/spec-kitty-analyzer` is UPSTREAM despite being operator-maintained.
 #: That case was contested and is recorded resolved here so it is not re-litigated:
@@ -206,7 +217,7 @@ REGISTER = "docs/spec-kitty-issues.md"
 #: is exactly what went stale identically and just as silently on the same day — six
 #: descriptors, all wrong, read by eight consumers. Relocation is not the mechanism;
 #: assertion is (`tests/hooks/test_ownership_set.py`).
-OURS: frozenset[str] = frozenset({"spec-kitty/spec-kitty-qa"})
+OURS: frozenset[str] = frozenset({"kentonium3/kg-automation"})
 
 #: The repositories we FILE INTO. Used ONLY to build remedy text (FR-013); it is
 #: never a classification input.
@@ -226,10 +237,15 @@ OURS: frozenset[str] = frozenset({"spec-kitty/spec-kitty-qa"})
 #: The -saas and -planning names DID redirect, which is why only one entry was broken
 #: and why nobody noticed: two thirds of the sweep kept working. Redirects are not a
 #: contract; these are now the resolved canonical names, verified with `gh repo view`.
+#: ⚠ Updated 2026-12-15 for the open-kitty move. The commercial `spec-kitty` org closes at
+#: the end of 2026. `spec-kitty/spec-kitty` now redirects to `open-kitty/spec-kitty`, and
+#: `gh search` against the old name fails. `spec-kitty-saas` and `spec-kitty-planning`
+#: did not move and stop existing at year end, so they came out: a remedy naming them
+#: would livelock exactly as above from 2027-01-01. Measured with `gh repo view` the same
+#: day. The award path never compares against this tuple (`names_a_repository` checks
+#: syntax), so a sweep spelled with an old, redirecting name still earns its marker.
 UPSTREAM_TARGETS: tuple[str, ...] = (
-    "spec-kitty/spec-kitty",  # the CLI under test (was EXPERIMENTAL-spec-kitty, archived)
-    "spec-kitty/spec-kitty-saas",  # the product under test
-    "spec-kitty/spec-kitty-planning",  # receives our docs and questions
+    "open-kitty/spec-kitty",  # the CLI under test (moved from spec-kitty/spec-kitty)
 )
 
 #: Compared case-folded, so `Spec-Kitty/Spec-Kitty-QA` is still ours. Matches the

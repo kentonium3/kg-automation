@@ -645,7 +645,7 @@ def test_the_fresh_denial_names_the_query_that_produces_each_missing_step(
     assert "--author" in reason
     assert "--state closed" in reason
     assert "gh issue view" in reason
-    assert "docs/spec-kitty-issues.md" in reason
+    assert "docs/diagnostics/spec-kitty-issues.md" in reason
 
 
 def test_no_denial_ever_carries_an_explicit_allow(tmp_path: Path) -> None:
@@ -1083,8 +1083,13 @@ def test_an_allowed_pretooluse_payload_also_records_nothing(tmp_path: Path) -> N
 # "token command to satisfy the marker" the gate's own CLOSING_BLOCK forbids.
 # =============================================================================
 
-#: Every repo the QA playbook §5 routes filings to. All are `spec-kitty/EXPERIMENTAL-*`;
-#: `spec-kitty/spec-kitty-qa` is deliberately absent — it is ours, not upstream.
+#: Ours, written out (not read from `lib.OURS`) so a wrong module value cannot agree with
+#: it. `spec-kitty/spec-kitty-qa` until 2026-12-15; it stays in the closing org and is
+#: upstream now (lead ruling, option A).
+OUR_REPO = "kentonium3/kg-automation"
+
+#: The repos the QA playbook §5 routed filings to in 2026-08, kept as a historical fixture:
+#: any well-formed upstream slug must earn the marker, archived or not.
 NEW_ORG_REPOS = (
     "spec-kitty/EXPERIMENTAL-spec-kitty",
     "spec-kitty/EXPERIMENTAL-spec-kitty-saas",
@@ -1153,7 +1158,12 @@ def test_the_retiring_org_still_earns_its_marker(tmp_path: Path, form: str) -> N
 #: rather than derived from `lib.UPSTREAM_TARGETS`, deliberately: derived, they would
 #: track whatever the module happens to say and could never detect the module being wrong.
 POST_RENAME_REPOS = (
+    # The OLD name of the CLI. It redirects to open-kitty/spec-kitty (2026-12-15) and must
+    # keep earning: the award path checks slug SYNTAX, never UPSTREAM_TARGETS membership,
+    # and "tidying" it to membership would livelock every sweep spelled the old way.
     "spec-kitty/spec-kitty",
+    "open-kitty/spec-kitty",  # where the CLI moved, 2026-12-15
+    "spec-kitty/spec-kitty-qa",  # closing org; no longer ours (option A, 2026-12-15)
     "spec-kitty/spec-kitty-saas",
     "spec-kitty/spec-kitty-planning",
     "spec-kitty/spec-kitty-analyzer",  # the contested case, resolved UPSTREAM
@@ -1214,7 +1224,7 @@ def test_a_post_rename_name_is_upstream_with_no_list_edit(
 def test_our_own_repo_earns_no_sweep_marker(tmp_path: Path, marker: str) -> None:
     """The deny half, extended from `sweep.authored` to ALL THREE.
 
-    A sweep of `spec-kitty/spec-kitty-qa` — our own tracker — is not evidence about the
+    A sweep of `OUR_REPO` — our own tracker — is not evidence about the
     product under test, and accepting it satisfies a gate whose whole purpose is to make
     us look upstream. Two of these three markers were earnable this way until T004: they
     keyed on `--state closed`/`closed:>=` and on `gh issue view` + a register mention,
@@ -1224,7 +1234,7 @@ def test_our_own_repo_earns_no_sweep_marker(tmp_path: Path, marker: str) -> None
     this assertion is satisfied by a detector that earns NOTHING, ever.
     """
     session = f"ourrepo-{marker}"
-    command = SWEEP_COMMANDS_BY_REPO[marker].format(repo="spec-kitty/spec-kitty-qa")
+    command = SWEEP_COMMANDS_BY_REPO[marker].format(repo=OUR_REPO)
     assert_allow(run_gate(post_payload(session, command), hooks_root=tmp_path))
     assert marker not in markers_on_disk(session, tmp_path), (
         f"a sweep of OUR OWN tracker earned {marker} — our own issues were accepted as "
@@ -1240,7 +1250,7 @@ def test_our_own_repo_earns_nothing_in_any_flag_form(
     """The refusal must not depend on the flag SPELLING.
 
     `--repo=X` hides the value inside a longer token. An extractor that handles only the
-    separated form reads no target at all from `--repo=spec-kitty/spec-kitty-qa`, and
+    separated form reads no target at all from `--repo=<OUR_REPO>`, and
     "no target" is not "ours" — which would let the `=` form earn markers the separated
     form is refused.
     """
@@ -1248,7 +1258,7 @@ def test_our_own_repo_earns_nothing_in_any_flag_form(
     template = SWEEP_COMMANDS_BY_REPO[marker].replace(
         "--repo {repo}", form.format(repo="{repo}")
     )
-    command = template.format(repo="spec-kitty/spec-kitty-qa")
+    command = template.format(repo=OUR_REPO)
     assert_allow(run_gate(post_payload(session, command), hooks_root=tmp_path))
     assert marker not in markers_on_disk(session, tmp_path), (
         f"`{form}` let our own tracker earn {marker} while `--repo X` did not"
@@ -1362,12 +1372,12 @@ def test_a_host_qualified_sweep_of_our_own_tracker_earns_nothing(
     """
     session = f"hostqual-ours-{marker}-{abs(hash(value_form)) % 10_000}"
     command = SWEEP_COMMANDS_BY_REPO[marker].format(
-        repo=value_form.format(repo="spec-kitty/spec-kitty-qa")
+        repo=value_form.format(repo=OUR_REPO)
     )
     assert_allow(run_gate(post_payload(session, command), hooks_root=tmp_path))
     assert marker not in markers_on_disk(session, tmp_path), (
         f"`{value_form}` let our own tracker earn {marker}; `gh` resolves it to "
-        "spec-kitty/spec-kitty-qa"
+        f"{OUR_REPO}"
     )
 
 
@@ -1412,12 +1422,12 @@ def test_a_host_qualified_sweep_of_upstream_still_earns_its_marker(
 DUPLICATE_TARGET_DIRECTIONS = [
     pytest.param(
         "spec-kitty/EXPERIMENTAL-spec-kitty",
-        "spec-kitty/spec-kitty-qa",
+        OUR_REPO,
         False,
         id="upstream-then-ours-earns-nothing",
     ),
     pytest.param(
-        "spec-kitty/spec-kitty-qa",
+        OUR_REPO,
         "spec-kitty/EXPERIMENTAL-spec-kitty",
         True,
         id="ours-then-upstream-earns-it",
@@ -1480,12 +1490,12 @@ def test_our_repo_is_not_confused_with_the_prefix_adjacent_upstream_repo(
 ) -> None:
     """The substring/equality conflation, pinned as a PAIR.
 
-    `"spec-kitty/spec-kitty" in "spec-kitty/spec-kitty-qa"` is True. Under a substring
+    `"kentonium3/kg-auto" in "kentonium3/kg-automation"` is True. Under a substring
     comparison our own tracker satisfies a requirement about the upstream CLI repo. The
     two commands here differ by four characters and must land on opposite sides.
     """
-    upstream = SWEEP_COMMANDS_BY_REPO["sweep.authored"].format(repo="spec-kitty/spec-kitty")
-    ours = SWEEP_COMMANDS_BY_REPO["sweep.authored"].format(repo="spec-kitty/spec-kitty-qa")
+    upstream = SWEEP_COMMANDS_BY_REPO["sweep.authored"].format(repo="kentonium3/kg-auto")
+    ours = SWEEP_COMMANDS_BY_REPO["sweep.authored"].format(repo=OUR_REPO)
 
     assert_allow(run_gate(post_payload("adjacent-up", upstream), hooks_root=tmp_path))
     assert "sweep.authored" in markers_on_disk("adjacent-up", tmp_path), (
@@ -1494,7 +1504,7 @@ def test_our_repo_is_not_confused_with_the_prefix_adjacent_upstream_repo(
 
     assert_allow(run_gate(post_payload("adjacent-ours", ours), hooks_root=tmp_path))
     assert "sweep.authored" not in markers_on_disk("adjacent-ours", tmp_path), (
-        "our own tracker satisfied a requirement about spec-kitty/spec-kitty — the "
+        "our own tracker satisfied a requirement about kentonium3/kg-auto — the "
         "comparison is a substring test, not full-string equality"
     )
 
@@ -1570,11 +1580,11 @@ NON_REPOSITORY_TARGETS = (
     ("$X", "variable expansion"),
     ("${REPO}", "braced variable expansion"),
     ("$(cat r)", "command substitution"),
-    ("spec-kitty/spec-kitty-qa*", "glob star — bash expands it to our own tracker"),
+    (f"{OUR_REPO}*", "glob star — bash expands it to our own tracker"),
     ("spec-kitty/spec-kitty-q[a]", "glob character class"),
     ("spec-kitty/spec-kitty-q?a", "glob single-character wildcard"),
-    ("{spec-kitty/spec-kitty-qa,--json}", "brace expansion"),
-    ("~/spec-kitty/spec-kitty-qa", "tilde expansion"),
+    ("{" + OUR_REPO + ",--json}", "brace expansion"),
+    (f"~/{OUR_REPO}", "tilde expansion"),
 )
 
 #: The two markers whose sanctioned query names one literal repository. `register.read`
