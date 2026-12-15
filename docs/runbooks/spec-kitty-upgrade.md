@@ -224,6 +224,10 @@ repeat failure, not a hypothetical.
 `%APPDATA%\uv\tools`, and the venv uses `Lib\site-packages`, with no `python3.*` level. Measured on
 Office3, 2026-12-04. Every later `~/.local/share/uv/tools/...` path in this runbook maps the same way.
 
+⚠ **On Windows, `readlink -f` on `spec-kitty.exe` names no venv.** The uv entry point there is a copy,
+not a symlink, so the realpath is the `.exe` itself and does not settle which install runs. Read the
+`install-path` of the entry point in `uv-receipt.toml` instead. Measured on Office3, 2026-12-15.
+
 The uv receipt is the more useful of the two because it records the *requested* form verbatim:
 
 ```bash
@@ -383,6 +387,11 @@ colon (`"commit_id":"1ee5f2d3…"`), so a pattern spelling it `": "` matches not
 result. Empty output here does not read as a broken grep — it reads as *"no `commit_id`, therefore
 installed from the package index"*, which is §1b's third case and the wrong answer for a git install.
 Measured 2026-09-23 upgrading this Mac to `1ee5f2d32`.
+
+⚠ **A pipx reinstall onto a newer Python leaves the old `python3.X` dist-info behind,** so the pipx
+grep above matches two `direct_url.json` files and prints two `commit_id` values. The live one is under
+the venv's own interpreter: `readlink ~/.local/pipx/venvs/spec-kitty-cli/bin/python` names the
+`python3.X`, and only that `lib/python3.X/site-packages` counts. Measured on the Mac, 2026-12-15.
 
 ⚠ **A source `.venv` shadows the tool install on `PATH`** when activated — in `~/repos/spec-kitty` and
 `~/repos/EXPERIMENTAL-spec-kitty` alike, so a bare `spec-kitty` there may be a dev build off the
