@@ -36,7 +36,7 @@ a heading, so it never becomes a historical artifact the way a per-version plan 
 
 ## Choose the implementation first
 
-Retain both Python (`spec-kitty/spec-kitty`) and Go (`spec-kitty/spec-kitty-redesign`). Follow
+Retain both Python (`open-kitty/spec-kitty`) and Go (`spec-kitty/spec-kitty-redesign`). Follow
 [Select and test Python or Go](spec-kitty-implementations.md) for executable selection, Go source
 builds/releases, separate provenance and safe comparison/rollback. No machine default has been
 chosen by this procedure. The uv/pipx, wheel and Python-source repair instructions below remain
@@ -264,7 +264,7 @@ The original two-case tree misclassified the case we actually use most. Read `di
 ### 1c. State it in the form that survives review
 
 Never "we are on 3.2.6". Always the tuple — **line, SHA, how it got here**. Name the parts the way
-upstream's Build Identity contract does — `spec-kitty/spec-kitty#2771` proposes `version`,
+upstream's Build Identity contract does — `open-kitty/spec-kitty#2771` proposes `version`,
 `commit_sha` and `build_date` as its three MUST fields — so our citations and theirs stay comparable
 rather than drifting into two vocabularies for one fact.
 
@@ -281,7 +281,7 @@ An index install, which is what Office4 has carried since 2026-09-06:
 ⚠ **Write "unresolved" — never omit the field, and never substitute a guess.** An index artifact
 carries no commit id (§1b), so the SHA is genuinely unrecoverable from the install; that is a fact
 about the artifact, not a gap in your work. Upstream calls this sentinel honesty. `--version` will
-carry the revision itself once `spec-kitty/spec-kitty#3907` merges, at which point §1 gets much
+carry the revision itself once `open-kitty/spec-kitty#3907` merges, at which point §1 gets much
 shorter — it is open and unmerged as of 2026-09-07, so it does not help yet.
 
 When an unreleased build's number collides with a pending release, stamp the tuple somewhere durable
@@ -290,7 +290,7 @@ so the next session is not left guessing — on Office4 that is
 
 ## 2a. Resolve Python and Go separately
 
-Use `spec-kitty/spec-kitty` for Python and `spec-kitty/spec-kitty-redesign` for Go. The older
+Use `open-kitty/spec-kitty` for Python and `spec-kitty/spec-kitty-redesign` for Go. The older
 Python `Priivacy-ai`/`EXPERIMENTAL` names redirect; that historical convergence does not make
 Go the same repository. Confirm the source SHA in the selected repository and distinguish a
 missing commit from authentication/network errors. Compare commits only within that repository.
@@ -299,7 +299,7 @@ SaaS and planning retain their own trackers. See [the selection guide](spec-kitt
 ## 2. Establish the target, and whether an upgrade is due
 
 ```bash
-LINE=spec-kitty/spec-kitty                  # Python; use spec-kitty/spec-kitty-redesign for Go
+LINE=open-kitty/spec-kitty                  # Python; use spec-kitty/spec-kitty-redesign for Go
 SK_TARGET_REF=main                        # use the upstream-designated Python maintenance ref after freeze
 
 gh api "repos/$LINE/commits/$SK_TARGET_REF" \
@@ -452,9 +452,9 @@ that framing** — acting on it broke those surfaces twice. Re-confirmed on buil
 audit reported `missing: 3` naming exactly those three paths, and `--fix` restored `missing: 0`.
 
 ⚠ **`--fix` does not always restore them.** With Claude and Codex both configured, it can exit 0
-without recreating them (spec-kitty/spec-kitty#6273). The fix holds on Linux and macOS, but not on
+without recreating them (open-kitty/spec-kitty#6273). The fix holds on Linux and macOS, but not on
 Windows as of 2026-11-17. The current symptom and workaround are in the
-[register's defect row for spec-kitty/spec-kitty#6273](../diagnostics/spec-kitty-issues.md#defects). Do not read
+[register's defect row for open-kitty/spec-kitty#6273](../diagnostics/spec-kitty-issues.md#defects). Do not read
 "`--fix` brings them back" as a guarantee.
 
 ⚠ **The audit's own count is only visible under `--json`.** The human output prints
@@ -962,7 +962,7 @@ not shipped**: the repos are on the Mac, so an office2 cron cannot see them. Can
 a session-start hook, a launchd job, per-repo scheduled CI (would touch carve-out and source
 repos), or a Felix automation with Mac reach. **Until decided, this sweep is operator-run.**
 
-**Upstream fixes to watch:** `Priivacy-ai/spec-kitty#2617` (build/SHA-aware version reporting) and
+**Upstream fixes to watch:** `open-kitty/spec-kitty#2617` (build/SHA-aware version reporting) and
 `#2771` (Build Identity contract). Until one lands, **there is nothing here to automate** — any
 automation would have to compare the identifier §1 says is meaningless.
 
@@ -1282,7 +1282,7 @@ had edited, under `.claude/agents/`, `.claude/skills/` or `.agents/skills/`. Eac
 to a hash an **earlier** commit of its tracked manifest had recorded
 (`agent_profiles_manifest.json`, `skills-manifest.json`, `command-skills-manifest.json`). Another
 checkout's upgrade had moved the hash, and the ignored files never travelled with it. Filed as
-`spec-kitty/spec-kitty#5574` and `#5575`; same class as `#702`.
+`open-kitty/spec-kitty#5574` and `#5575`; same class as `#702`.
 
 **Why `--yes` cannot clear it.** `upgrade` grants no overwrite consent
 (`specify_cli/cli/commands/upgrade.py:1063` at `cc58393e0`), and keeping a drifted managed file until
@@ -1312,7 +1312,7 @@ programme, "delete the generated files", is right only after step 3's proof. For
 was not needed in either measured repo.
 
 ⚠ **A no-op re-run can exit 1 while printing only `Project is already up to date!`**: the drift
-error is printed on the first run and not on later ones (`spec-kitty/spec-kitty#4925`). Read
+error is printed on the first run and not on later ones (`open-kitty/spec-kitty#4925`). Read
 `doctor tool-surfaces --json`, not the exit code, to see why.
 
 ⚠ **Read the dry-run's "Would preserve N paths requiring separate consent" as the forecast.** Under

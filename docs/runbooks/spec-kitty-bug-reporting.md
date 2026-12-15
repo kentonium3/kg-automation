@@ -25,8 +25,16 @@ version: 3.0.0
 > `None known` and other-implementation rows are not workarounds by themselves, but all sources are checked (post-merge review, with the
 > fault-protocol fix). The source runbook carried this defect.
 
+> **Repointed 2026-12-15.** The Python CLI and the other open-source repositories moved to the
+> `open-kitty` org; the `spec-kitty` org closes at the end of 2026. Three trackers named here did not
+> move and close with it: `spec-kitty/spec-kitty-redesign` (Go CLI), `spec-kitty/spec-kitty-saas` and
+> `spec-kitty/spec-kitty-planning`. Where Go, SaaS and planning defects are filed after that is not
+> yet decided. `spec-kitty/spec-kitty-qa` did not move either. `gh search` does not resolve the old
+> org names, so search under `open-kitty`. Dated notes and measurements keep the names they were
+> written with.
+
 How to report defects in **spec-kitty** to the upstream trackers as an **outside user** of the
-open-source project: `spec-kitty/spec-kitty` (Python CLI), `spec-kitty/spec-kitty-redesign`
+open-source project: `open-kitty/spec-kitty` (Python CLI), `spec-kitty/spec-kitty-redesign`
 (Go CLI), `spec-kitty/spec-kitty-saas` (the product) and `spec-kitty/spec-kitty-planning`
 (planning).
 
@@ -47,7 +55,7 @@ build, disclose AI authorship.
 ## Scope
 
 **In scope:** defects in the spec-kitty CLI, its skills, its templates and its generated artifacts,
-reported to `spec-kitty/spec-kitty` for Python or `spec-kitty/spec-kitty-redesign` for Go.
+reported to `open-kitty/spec-kitty` for Python or `spec-kitty/spec-kitty-redesign` for Go.
 Identify the actual executable and repository before deduplication or drafting, using
 [Select and test Python or Go](spec-kitty-implementations.md). Search both trackers for shared
 symptoms, but file against the implementation reproduced. If both are affected, carry evidence
@@ -61,7 +69,7 @@ for each; cross-link separate implementation fixes rather than automatically dup
 
 | Surface | Purpose |
 |---|---|
-| `spec-kitty/spec-kitty` / `spec-kitty/spec-kitty-redesign` issues | **Python / Go CLI trackers.** Each CLI issue lives its lifecycle in the repository that owns its fix. Their siblings `spec-kitty/spec-kitty-saas` and `spec-kitty/spec-kitty-planning` do the same for the product and the planning surface. |
+| `open-kitty/spec-kitty` / `spec-kitty/spec-kitty-redesign` issues | **Python / Go CLI trackers.** Each CLI issue lives its lifecycle in the repository that owns its fix. Their siblings `spec-kitty/spec-kitty-saas` and `spec-kitty/spec-kitty-planning` do the same for the product and the planning surface. |
 | [`docs/diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md) | **The workaround register.** What we do differently while an issue is open. Never duplicates upstream status. Canonical here; agents add and retire rows in this file. |
 | [Bug report template](../diagnostics/spec-kitty-bug-report-external-template.md) and [comment template](../diagnostics/spec-kitty-upstream-comment-template.md) | The report and comment shapes. |
 
@@ -92,7 +100,7 @@ workaround outlives the fix, surviving until you run a release that consumes it.
                        --state open "<symptom keywords>"
                      gh search issues --repo <implementation-owner/repo> \
                        --state closed "<symptom keywords>"
-                   Use `spec-kitty/spec-kitty` for Python or
+                   Use `open-kitty/spec-kitty` for Python or
                    `spec-kitty/spec-kitty-redesign` for Go. Search both for
                    shared CLI symptoms, and the relevant product/planning
                    tracker when ownership is unclear. Old links to transferred
@@ -153,7 +161,7 @@ workaround outlives the fix, surviving until you run a release that consumes it.
                 disclosures, allegations.
                   gh issue create --repo <implementation-owner/repo> \
                     --title "[bug] <title>" --body-file <path>
-                (Python: spec-kitty/spec-kitty; Go: spec-kitty/spec-kitty-redesign;
+                (Python: open-kitty/spec-kitty; Go: spec-kitty/spec-kitty-redesign;
                 SaaS/planning keep their own repos; or `gh issue comment` for
                 an existing one.) Set NO type, labels, priority, milestone or
                 status — see Filing as a user, below.
@@ -250,7 +258,7 @@ record the Go compiler and upstream parity pin separately. See
 Never read the Python receipt to identify the active Go binary.
 
 For example: `Spec Kitty Go <displayed version> (spec-kitty/spec-kitty-redesign, SHA <9char>,
-binary SHA256 <hash>)`; for Python retain `spec-kitty-cli <version> (spec-kitty/spec-kitty,
+binary SHA256 <hash>)`; for Python retain `spec-kitty-cli <version> (open-kitty/spec-kitty,
 <development/maintenance ref or tag>, SHA <9char>)`.
 
 Always identify the build by a **9-character short SHA**, not the version string alone — a version

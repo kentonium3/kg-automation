@@ -40,8 +40,7 @@ command that fails/blocks/produces unexpected output; a gate that won't pass.
 *how* you respond to it in the named repo set.)
 
 **Where it applies.** The named repo set, exactly as in `.agents/rules/cross-repo-standing-rules.md`:
-`kg-automation`, `spec-kitty`, `spec-kitty-analyzer`, `spec-kitty-saas`, `spec-kitty-telescope`
-and `vikunja-harness`. Outside that set the general **stop-and-surface** rule applies — stop,
+`kg-automation`, `open-kitty/spec-kitty`, `open-kitty/spec-kitty-analyzer` and `vikunja-harness`. Outside that set the general **stop-and-surface** rule applies — stop,
 capture, escalate. If the two lists ever disagree, the standing rule wins; correct this copy.
 
 ## Autonomy contract
@@ -99,7 +98,7 @@ needed. **No band-aid before the cause is understood.** Note the spec-kitty buil
 as **line + SHA** — never a version string, which identifies neither the build nor
 the line. Resolve it per [`spec-kitty-upgrade.md`](spec-kitty-upgrade.md) §1a/§1b
 (installer paths, the three provenance cases) and cite it per §1c, so recurrence can
-be pinned to a build. Use `spec-kitty/spec-kitty` for Python or
+be pinned to a build. Use `open-kitty/spec-kitty` for Python or
 `spec-kitty/spec-kitty-redesign` for Go. Product/planning defects keep their own trackers.
 For Go, use the Go build record rather than the Python installer receipt.
 
@@ -121,7 +120,7 @@ The register is checked *first* because it is the only surface that says a sympt
 Then search the upstream queue, open **and** closed:
 
 ```bash
-SK_ISSUE_REPO=spec-kitty/spec-kitty-redesign  # Go; use spec-kitty/spec-kitty for Python
+SK_ISSUE_REPO=spec-kitty/spec-kitty-redesign  # Go; use open-kitty/spec-kitty for Python
 gh search issues --repo "$SK_ISSUE_REPO" --state open "<symptom keywords>"
 gh search issues --repo "$SK_ISSUE_REPO" --state closed "<symptom keywords>"
 ```
