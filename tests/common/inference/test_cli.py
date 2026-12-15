@@ -184,3 +184,22 @@ def test_every_command_prunes_first(env, monkeypatch):
     assert seen == ["prune"] * 3
     key_path = env["tmp"] / "key-email"
     assert KEY_EMAIL not in "".join(seen) and key_path.exists()
+
+
+def test_spend_shows_refusals_per_function_without_charging(env, capsys):
+    seed_spend(env["state"], "email", 3.0)
+    ad = FakeAdapter()
+    for _ in range(2):
+        assert isinstance(infer("email.classify", "p", SCHEMA, REF, config=env["cfg"],
+                                adapter_factory=ad.factory, emit=Emitter(), state_dir=env["state"]),
+                          __import__("scripts.common.inference.outcomes", fromlist=["Refused"]).Refused)
+    capsys.readouterr()
+    assert cli(env, "spend") == 0
+    out = capsys.readouterr().out
+    assert "REFUSED function=email.classify n=2" in out
+    assert "GROUP email spent_usd=3.000000" in out  # refusals add no spend
+    assert cli(env, "spend", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["refusals"] == {"email.classify": 2}
+    assert cli(env, "spend", "--group", "smoke", "--json") == 0  # positive control: group filter
+    assert json.loads(capsys.readouterr().out)["refusals"] == {}

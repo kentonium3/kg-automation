@@ -156,6 +156,14 @@ _SETTLE_FIELDS = {
     "truncated": lambda v: isinstance(v, bool),
     "escalate_to": _opt(lambda v: _str_ok(v, _FN_RE)),
 }
+# A refused entry may also name where the call was routed (closed identifiers,
+# no free text). Entries written before this field set existed lack all four.
+_REFUSED_ATTRIBUTION_FIELDS = {
+    "function": lambda v: _str_ok(v, _FN_RE),
+    "provider": lambda v: _str_ok(v, _ID_RE),
+    "model": lambda v: _str_ok(v, _ID_RE),
+    "budget_group": lambda v: _str_ok(v, _ID_RE),
+}
 
 
 def validate_entry(entry: Any) -> str:
@@ -165,12 +173,16 @@ def validate_entry(entry: Any) -> str:
     if isinstance(entry, dict):
         kind = entry.get("kind") if isinstance(entry.get("kind"), str) else ""
         spec = {"reserve": _RESERVE_FIELDS, "settle": _SETTLE_FIELDS}.get(kind)
+        if kind == "settle" and "function" in entry:
+            spec = {**_SETTLE_FIELDS, **_REFUSED_ATTRIBUTION_FIELDS}
         if spec is not None and set(entry) == set(spec):
             try:
                 ok = all(spec[name](entry[name]) for name in spec)
                 if ok and kind == "settle":
                     # attempt 0 is the refused shape and only that shape.
                     refused = entry["outcome"] == "refused"
+                    if "function" in entry and not refused:
+                        raise ValueError("attribution is only for refused entries")
                     ok = refused == (entry["attempt"] == 0)
                     if refused:
                         ok = ok and entry["cause"] == "budget_exhausted" and entry["cost_usd"] == 0
@@ -243,11 +255,24 @@ def settle_entry(
     return entry
 
 
-def refused_entry(call_id: str, *, now: datetime | None = None) -> dict[str, Any]:
-    """Settle-shaped: attempt 0, outcome refused, budget_exhausted, cost 0."""
+def refused_entry(
+    call_id: str,
+    function: str,
+    provider: str,
+    model: str,
+    budget_group: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Settle-shaped: attempt 0, outcome refused, budget_exhausted, cost 0.
+
+    Carries the routing identifiers so a refusal is attributable (FR-016).
+    """
     entry = settle_entry(
         call_id, 0, None, 0.0, "refused", "budget_exhausted", None, False, None, now=now
     )
+    entry.update(function=function, provider=provider, model=model, budget_group=budget_group)
+    validate_entry(entry)
     return entry
 
 
@@ -450,6 +475,21 @@ class Journal:
         rows, corrupt = self._joined(day)
         out = ViewResult(r for r in rows if group is None or r["budget_group"] == group)
         out.corrupt_lines = corrupt
+        return out
+
+    def refusals(self, day: str, group: str | None = None) -> ViewResult:
+        """Budget refusals for `day` (cost 0, never spend). Pre-attribution entries are skipped."""
+        read = self.read_day(day)
+        out = ViewResult(
+            {
+                "ts": e["ts"], "call_id": e["call_id"], "function": e["function"],
+                "provider": e["provider"], "model": e["model"], "budget_group": e["budget_group"],
+            }
+            for e in read.entries
+            if e["kind"] == "settle" and e["outcome"] == "refused" and "function" in e
+            and (group is None or e["budget_group"] == group)
+        )
+        out.corrupt_lines = read.corrupt_lines
         return out
 
     def undecided(

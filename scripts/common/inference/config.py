@@ -82,10 +82,11 @@ class InferenceConfig:
     functions: dict[str, FunctionConfig]
 
     def get_function(self, name: str) -> FunctionConfig:
-        try:
-            return self.functions[name]
-        except KeyError:
-            raise UnknownFunctionError(f"unknown function: {name}") from None
+        # Raised outside any handler so no KeyError(<name>) lands in __context__.
+        fn = self.functions.get(name) if isinstance(name, str) else None
+        if fn is None:
+            raise UnknownFunctionError("unknown function")
+        return fn
 
 
 def _path(error: Any) -> str:

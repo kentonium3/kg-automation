@@ -83,13 +83,15 @@ def _cmd_spend(args: argparse.Namespace, journal: Journal, **_: Any) -> int:
         f["input_tokens"] += row["input_tokens"] or 0
         f["output_tokens"] += row["output_tokens"] or 0
         f["cost_usd"] += float(row["cost_usd"])
+    refusals = Counter(r["function"] for r in journal.refusals(day, args.group))
     totals = {}
     for g in groups:
         spent = journal.spent(g, day)  # settled cost plus open reservations
         cap = cfg.budgets[g].daily_cap_usd
         totals[g] = {"spent_usd": spent, "cap_usd": cap, "remaining_usd": max(cap - spent, 0.0)}
     if args.json:
-        print(json.dumps({"day": day, "functions": functions, "groups": totals}, sort_keys=True))
+        print(json.dumps({"day": day, "functions": functions, "groups": totals,
+                          "refusals": dict(sorted(refusals.items()))}, sort_keys=True))
         return 0
     for name in sorted(functions):
         f = functions[name]
@@ -97,6 +99,8 @@ def _cmd_spend(args: argparse.Namespace, journal: Journal, **_: Any) -> int:
             f"FUNCTION {name} calls={f['calls']} input_tokens={f['input_tokens']} "
             f"output_tokens={f['output_tokens']} cost_usd={f['cost_usd']:.6f}"
         )
+    for name in sorted(refusals):
+        print(f"REFUSED function={name} n={refusals[name]}")
     for g in groups:
         t = totals[g]
         print(

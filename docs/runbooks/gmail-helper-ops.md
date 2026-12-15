@@ -42,6 +42,20 @@ cd /home/claude/kg-automation
 V=/data/services/openclaw/felix-email/venv/bin/python
 ```
 
+### Alert configuration for manual runs
+
+Budget and failure alerts go through the alert bus, which needs `FELIX_ALERT_NTFY_TOPIC`. A shell started over SSH does not have it. Without it the bus returns `NTFY_MISSING_TOPIC`, no alert is delivered, and the marker files record a spent delivery attempt (up to three) for an alert nobody received. Load the canonical env-file (path from `docs/runbooks/alerting.md`) before any manual run that can call the seam (`smoke`, or any helper-driven classification):
+
+```bash
+set -a && . /home/claude/.config/felix/alert-bus/env && set +a
+```
+
+Never `cat`, `echo` or `env | grep` the file or the variable: the topic is the secret that identifies the alert thread. Check only that it loaded: `[ -n "$FELIX_ALERT_NTFY_TOPIC" ] && echo topic-loaded`.
+
+Every future launcher of the seam (systemd unit, cron wrapper, agent runner) must load the same file, with `EnvironmentFile=-/home/claude/.config/felix/alert-bus/env` in a unit or the `scripts/common/alert_bus.sh` shim, which sources it. A launcher that does not will silently lose budget and failure alerts.
+
+Verify delivery from the same shell: `python3 -m scripts.common.alert_bus self-test` exits 0 and the alert arrives on the canonical ntfy thread (see `docs/runbooks/alerting.md`, "Durable ledger"). A non-zero exit or a `NTFY_MISSING_TOPIC` reason means the env-file did not load.
+
 ### Helper commands
 
 `$V -m scripts.google.gmail_helper [--account personal] [--json] [--dry-run] <command>`, or `--self-check`.
@@ -165,7 +179,7 @@ python3 -m scripts.security.credential_health_check --manifest docs/design/archi
 
 ## Operations
 
-- **Spend and cap.** `spend` shows today; `--date` and `--group` narrow it. The `email` cap is `budgets.email.daily_cap_usd` in `scripts/common/inference/functions.yaml`; change it in a reviewed commit, not in place on office2. Cost uses the per-model price table there, which needs a refresh when Anthropic prices change.
+- **Spend and cap.** `spend` shows today; `--date` and `--group` narrow it. The `email` cap is `budgets.email.daily_cap_usd` in `scripts/common/inference/functions.yaml`; change it in a reviewed commit, not in place on office2. Cost uses the per-model price table there, which needs a refresh when Anthropic prices change. Each attempt reserves against the whole request (prompt, schema and adapter text, one token per byte as a ceiling), so a large schema reserves more; schemas over 32 KiB are rejected (`schema_too_large`). Budget refusals cost nothing and show as `REFUSED function=... n=...` lines (`refusals` in `--json`).
 - **Undecided records.** `undecided --from 2026-12-01 --to 2026-12-15` lists reason codes by function and model.
 - **Alerts.** Budget and failure alerts arrive through the alert bus. Marker files in `.../inference/alerts/` show attempts and delivery; they hold no content.
 - **Auth dead (exit 3).** `refresh_failed_auth`, `token_revoked`, `scope_mismatch` and `unauthorized` mean re-run provisioning step 2 and 3 on the Mac. office2 never runs a consent flow. `refresh_failed_transient` or `refresh_failed_unknown` exit 1 and usually clear on retry.

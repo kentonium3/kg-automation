@@ -84,6 +84,21 @@ def _unsupported_reference(node: Any, defs: Any) -> bool:
     return False
 
 
+MAX_SCHEMA_BYTES = 32 * 1024
+
+
+def schema_json_bytes(schema: Any) -> int:
+    """Serialized size of a schema as sent on the wire; ConfigError when it cannot be measured."""
+    size = -1
+    try:
+        size = len(json.dumps(schema, allow_nan=False).encode("utf-8"))
+    except (TypeError, ValueError, RecursionError):
+        size = -1
+    if size < 0:
+        raise ConfigError("caller schema is not a valid JSON Schema")
+    return size
+
+
 def check_caller_schema(caller_schema: Any) -> None:
     """Raise ConfigError when the caller's schema is unusable. Fixed messages only.
 
@@ -100,6 +115,8 @@ def check_caller_schema(caller_schema: Any) -> None:
         invalid = True
     if invalid or not isinstance(caller_schema, dict):
         raise ConfigError("caller schema is not a valid JSON Schema")
+    if schema_json_bytes(caller_schema) > MAX_SCHEMA_BYTES:
+        raise ConfigError("schema_too_large")
     if _unsupported_reference(caller_schema, caller_schema.get("$defs")):
         raise ConfigError("unsupported_schema_reference")
 

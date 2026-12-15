@@ -33,7 +33,7 @@ from scripts.common.inference.alerts import (
 )
 from scripts.common.inference.budget import RefusedInfo, admit, max_cost_usd, settle
 from scripts.common.inference.config import FunctionConfig, InferenceConfig, load_config
-from scripts.common.inference.envelope import ReplyInvalid, check_caller_schema, provider_schema, validate_reply
+from scripts.common.inference.envelope import ReplyInvalid, check_caller_schema, provider_schema, schema_json_bytes, validate_reply
 from scripts.common.inference.journal import LOCK_TIMEOUT_SECONDS, Journal, JournalError, new_call_id, utc_now
 from scripts.common.inference.keys import KeyError_, load_key
 from scripts.common.inference.outcomes import (
@@ -122,7 +122,7 @@ def _preflight(
     schema: dict[str, Any],
     subject_ref: str | None,
     cfg: InferenceConfig,
-) -> tuple[FunctionConfig, float]:
+) -> tuple[FunctionConfig, float, dict[str, Any]]:
     """Pre-admission checks. Raises; nothing has been journaled or sent."""
     # Membership test, not get_function(): its `from None` inside an except
     # block still leaves __context__ = KeyError(<caller-supplied name>).
@@ -140,9 +140,15 @@ def _preflight(
         raise ConfigError("prompt must be text")
     prompt_bytes = len(prompt.encode("utf-8", errors="replace"))
     provider = cfg.providers[fn.provider]
+    # The reservation covers the COMPLETE provider request: prompt plus the
+    # schema the adapters send, not the prompt alone.
+    wire_schema = provider_schema(fn.kind, schema)
     # Raises PromptTooLargeError / ConfigError before any spend.
-    max_cost = max_cost_usd(fn, cfg.prices.get(fn.model), prompt_bytes, provider.local)
-    return fn, max_cost
+    max_cost = max_cost_usd(
+        fn, cfg.prices.get(fn.model), prompt_bytes, provider.local,
+        schema_json_bytes=schema_json_bytes(wire_schema),
+    )
+    return fn, max_cost, wire_schema
 
 
 def _load_key(cfg: InferenceConfig, fn: FunctionConfig) -> str | None:
@@ -180,10 +186,9 @@ def infer(
     clock: Clock | None = None,
 ) -> Outcome:
     cfg = config if config is not None else load_config()
-    fn, max_cost = _preflight(function, prompt, schema, subject_ref, cfg)
+    fn, max_cost, wire_schema = _preflight(function, prompt, schema, subject_ref, cfg)
     api_key = _load_key(cfg, fn)
     adapter = _build_adapter(cfg, fn, adapter_factory or get_adapter)
-    wire_schema = provider_schema(fn.kind, schema)
 
     now_fn = clock or utc_now
     journal = Journal(state_dir)

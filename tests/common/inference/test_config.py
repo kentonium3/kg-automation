@@ -221,3 +221,14 @@ def test_noncanonical_key_paths_rejected_for_any_group(tmp_path, path):
 
 def test_canonical_nonshared_key_path_loads(tmp_path):
     load_config(tmp_config(tmp_path, budgets={"email": {"key_source": {"path": "/data/x/anthropic-email"}}}))
+
+
+def test_get_function_unknown_has_no_exception_chain(tmp_path):
+    cfg = load_config(tmp_config(tmp_path))
+    marker = "caller-supplied-name-MARKER"
+    with pytest.raises(UnknownFunctionError) as info:
+        cfg.get_function(marker)
+    err = info.value
+    assert err.__cause__ is None and err.__context__ is None and err.__suppress_context__ is False
+    assert marker not in str(err)
+    assert cfg.get_function("email.classify").name == "email.classify"  # positive control

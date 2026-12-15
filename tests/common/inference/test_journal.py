@@ -14,6 +14,7 @@ from scripts.common.inference.journal import (
     new_call_id,
     refused_entry,
     reserve_entry,
+    validate_entry,
     settle_entry,
 )
 
@@ -47,7 +48,7 @@ def test_entry_shapes_exact():
     assert set(s) == {"kind", "ts", "call_id", "attempt", "input_tokens", "output_tokens",
                       "cache_read_tokens", "cache_write_tokens", "cost_usd", "outcome", "cause",
                       "reason", "truncated", "escalate_to"}
-    f = refused_entry("0" * 26, now=NOW)
+    f = refused_entry("0" * 26, "email.classify", "anthropic", "test-haiku", "email", now=NOW)
     assert (f["attempt"], f["outcome"], f["cause"], f["cost_usd"]) == (0, "refused", "budget_exhausted", 0.0)
 
 
@@ -256,7 +257,7 @@ def test_spent_orphan_counts_max_and_group_scoped(tmp_path):
     j.append(reserve(b, cost=0.5), accounting_day=DAY)
     j.append(settle(b, cost=0.2), accounting_day=DAY)           # settled -> 0.2
     j.append(reserve(c, group="smoke", cost=0.04), accounting_day=DAY)
-    j.append(refused_entry(new_call_id(NOW), now=NOW), accounting_day=DAY)
+    j.append(refused_entry(new_call_id(NOW), "email.classify", "anthropic", "test-haiku", "email", now=NOW), accounting_day=DAY)
     assert j.spent("email", DAY) == pytest.approx(0.7)
     assert j.spent("smoke", DAY) == pytest.approx(0.04)
     assert j.spent("email", "2026-12-14") == 0.0
@@ -316,3 +317,46 @@ def test_orphan_settle_counts_as_corrupt(tmp_path):
     j = Journal(tmp_path)
     j.append(settle(new_call_id(NOW)), accounting_day=DAY)
     assert j.read_day(DAY).corrupt_lines == 1
+
+
+def test_refused_entry_carries_closed_attribution_and_costs_nothing(tmp_path):
+    f = refused_entry("0" * 26, "email.classify", "anthropic", "test-haiku", "email", now=NOW)
+    assert (f["function"], f["provider"], f["model"], f["budget_group"]) == (
+        "email.classify", "anthropic", "test-haiku", "email")
+    assert validate_entry(f) == "settle" and f["cost_usd"] == 0.0
+    j = Journal(tmp_path)
+    j.append(f, accounting_day=DAY)
+    assert j.spent("email", DAY) == 0.0  # refusal is never spend
+    assert [r["function"] for r in j.refusals(DAY)] == ["email.classify"]
+    assert len(j.refusals(DAY, group="smoke")) == 0  # positive control: group filter works
+    assert len(j.usage(DAY)) == 0
+
+
+@pytest.mark.parametrize("field", ["function", "provider", "model", "budget_group"])
+def test_refused_attribution_rejects_free_text(field):
+    f = refused_entry("0" * 26, "email.classify", "anthropic", "test-haiku", "email", now=NOW)
+    f[field] = "has space " + MARK
+    with pytest.raises(JournalError):
+        validate_entry(f)
+
+
+def test_attribution_only_on_refused_and_all_four_or_none():
+    f = refused_entry("0" * 26, "email.classify", "anthropic", "test-haiku", "email", now=NOW)
+    partial = {k: v for k, v in f.items() if k != "model"}
+    with pytest.raises(JournalError):
+        validate_entry(partial)
+    s = settle("0" * 26)
+    s.update(function="email.classify", provider="p", model="m", budget_group="email")
+    with pytest.raises(JournalError):
+        validate_entry(s)
+
+
+def test_old_shape_refused_entry_still_parses_and_is_unattributed(tmp_path):
+    from scripts.common.inference.journal import settle_entry
+    old = settle_entry("0" * 26, 0, None, 0.0, "refused", "budget_exhausted", None, False, None, now=NOW)
+    assert validate_entry(old) == "settle"
+    j = Journal(tmp_path)
+    j.append(old, accounting_day=DAY)
+    read = j.read_day(DAY)
+    assert read.corrupt_lines == 0 and len(read.entries) == 1
+    assert len(j.refusals(DAY)) == 0

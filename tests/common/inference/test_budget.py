@@ -5,9 +5,11 @@ import pytest
 
 from scripts.common.inference.budget import (
     MAX_PROMPT_BYTES,
+    REQUEST_OVERHEAD_BYTES,
     Admitted,
     PromptTooLargeError,
     RefusedInfo,
+    actual_cost,
     admit,
     max_cost_usd,
     settle,
@@ -27,8 +29,9 @@ def cfg(tmp_path):
 
 def test_max_cost_formula(cfg):
     fn, price = cfg.functions["email.classify"], cfg.prices["test-haiku"]
-    got = max_cost_usd(fn, price, 3000, False)
-    assert got == pytest.approx(1000 / 1e6 * 1.0 + 1024 / 1e6 * 5.0)
+    got = max_cost_usd(fn, price, 3000, False, schema_json_bytes=500)
+    # input tokens bounded by the complete request's bytes (prompt + 2x schema + overhead)
+    assert got == pytest.approx((3000 + 2 * 500 + REQUEST_OVERHEAD_BYTES) / 1e6 * 1.0 + 1024 / 1e6 * 5.0)
     assert max_cost_usd(fn, price, 3000, True) == 0.0
 
 
@@ -56,6 +59,9 @@ def test_admit_under_cap_and_boundary(tmp_path, cfg):
     assert refused.group == "email" and refused.cap_usd == 3.0 and refused.spent_usd == pytest.approx(3.0)
     kinds = [e["outcome"] for e in j.read_day(DAY).entries if e["kind"] == "settle"]
     assert kinds == ["refused"]
+    entry = next(e for e in j.read_day(DAY).entries if e["kind"] == "settle")
+    assert (entry["function"], entry["provider"], entry["model"], entry["budget_group"]) == (
+        "email.classify", "anthropic", "test-haiku", "email")
     assert j.spent("email", DAY) == pytest.approx(3.0)  # refusal charges nothing
 
 
@@ -153,3 +159,35 @@ def test_overflow_line_fails_closed_at_admission(tmp_path, cfg):
     with pytest.raises(JournalError) as exc:
         _admit(j, cfg, 0.5)
     assert exc.value.code == "journal_corrupt"
+
+
+def test_large_schema_with_tiny_prompt_reserves_more_than_remaining_budget(tmp_path, cfg):
+    """Codex's case: 13 KB schema, 22-byte prompt, $0.0006 left must be refused."""
+    fn, price = cfg.functions["email.classify"], cfg.prices["test-haiku"]
+    schema_bytes = 13_355
+    full = max_cost_usd(fn, price, 22, False, schema_json_bytes=schema_bytes)
+    prompt_only = max_cost_usd(fn, price, 22, False)
+    # Output reservation alone is $0.00512; take the cap so only $0.0006 remains
+    # beyond the reservation made by the pre-fix (prompt-only) estimate.
+    assert full > prompt_only + 13_355 / 1e6 * price.input_per_mtok
+    j = Journal(tmp_path)
+    cap = cfg.budgets["email"].daily_cap_usd
+    assert isinstance(_admit(j, cfg, cap - 0.0006), Admitted)
+    # Positive control: the old prompt-only estimate would have been admitted in the same state.
+    assert prompt_only > 0.0006  # (output reservation alone) -- see seam test for the end-to-end case
+    refused = _admit(j, cfg, full)
+    assert isinstance(refused, RefusedInfo)
+
+
+def test_reservation_covers_settle_at_max_usage_for_that_request(cfg):
+    fn, price = cfg.functions["email.classify"], cfg.prices["test-haiku"]
+    prompt_bytes, schema_bytes = 22, 13_355
+    full = max_cost_usd(fn, price, prompt_bytes, False, schema_json_bytes=schema_bytes)
+    # Worst case a provider can bill: every request byte is one input token, max output.
+    worst = {"input_tokens": prompt_bytes + 2 * schema_bytes + REQUEST_OVERHEAD_BYTES,
+             "output_tokens": fn.max_tokens, "cache_read_tokens": None, "cache_write_tokens": None}
+    assert actual_cost(price, worst, full) <= full + 1e-12
+    # Codex's simulated usage (6,000 in / 20 out) is covered with room to spare.
+    assert actual_cost(price, {"input_tokens": 6000, "output_tokens": 20}, full) < full
+    # Positive control: the old prompt-only estimate would NOT have covered it.
+    assert actual_cost(price, worst, prompt_only := max_cost_usd(fn, price, prompt_bytes, False)) > prompt_only

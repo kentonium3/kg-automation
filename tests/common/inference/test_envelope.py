@@ -306,3 +306,17 @@ def test_deeply_nested_reply_is_sanitized_not_crashing():
     with pytest.raises(ReplyInvalid) as exc:
         validate_reply("decision", SCHEMA, text)
     assert exc.value.code == "not_json"
+
+
+def test_caller_schema_size_limit():
+    from scripts.common.inference.envelope import MAX_SCHEMA_BYTES
+    from scripts.common.inference.outcomes import ConfigError
+
+    def sized(n):
+        return {"type": "object", "properties": {f"f{i:05d}": {"type": "string"} for i in range(n)}}
+
+    ok = sized(1000)
+    assert len(json.dumps(ok)) < MAX_SCHEMA_BYTES
+    check_caller_schema(ok)  # positive control
+    with pytest.raises(ConfigError, match="schema_too_large"):
+        check_caller_schema(sized(2000))

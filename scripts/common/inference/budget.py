@@ -24,7 +24,15 @@ from scripts.common.inference.journal import (
 from scripts.common.inference.outcomes import ConfigError, InferenceError
 
 MAX_PROMPT_BYTES = 96 * 1024
-BYTES_PER_TOKEN = 3
+# Byte-level BPE never yields more tokens than UTF-8 bytes, so the byte count of
+# the whole request is a hard ceiling on its input tokens (finite because the
+# prompt and the caller schema are both size-limited before admission).
+# Fixed allowance for the adapters' own text: system/tool instruction, tool
+# name and description, message framing.
+REQUEST_OVERHEAD_BYTES = 4096
+# The Anthropic tool path carries the schema as tool input_schema and the
+# OpenAI-compatible path repeats it in the instruction text: count it twice.
+SCHEMA_COPIES = 2
 # Float-sum tolerance: one nano-dollar. "Exactly at the cap" is admitted.
 _EPS = 1e-9
 
@@ -46,16 +54,31 @@ class RefusedInfo:
     cap_usd: float
 
 
-def max_cost_usd(fn: FunctionConfig, price: Price | None, prompt_bytes: int, local: bool) -> float:
-    if isinstance(prompt_bytes, bool) or not isinstance(prompt_bytes, int) or prompt_bytes < 0:
-        raise ValueError("prompt_bytes must be a non-negative int")
+def request_bytes_bound(prompt_bytes: int, schema_json_bytes: int) -> int:
+    """Upper bound on the bytes (hence input tokens) of the complete provider request."""
+    return prompt_bytes + SCHEMA_COPIES * schema_json_bytes + REQUEST_OVERHEAD_BYTES
+
+
+def max_cost_usd(
+    fn: FunctionConfig,
+    price: Price | None,
+    prompt_bytes: int,
+    local: bool,
+    *,
+    schema_json_bytes: int = 0,
+) -> float:
+    """Worst-case cost of one attempt: every request byte billed as an input token."""
+    for value in (prompt_bytes, schema_json_bytes):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError("byte counts must be non-negative ints")
     if prompt_bytes > MAX_PROMPT_BYTES:
         raise PromptTooLargeError("prompt_too_large")
     if local:
         return 0.0
     if price is None:
         raise ConfigError("missing_price")
-    cost = (prompt_bytes / BYTES_PER_TOKEN) / 1e6 * price.input_per_mtok + (
+    input_tokens = request_bytes_bound(prompt_bytes, schema_json_bytes)
+    cost = input_tokens / 1e6 * price.input_per_mtok + (
         fn.max_tokens / 1e6 * price.output_per_mtok
     )
     if not math.isfinite(cost) or cost < 0:
@@ -89,7 +112,10 @@ def admit(
             if spent + cost > group.daily_cap_usd + _EPS:
                 refused = RefusedInfo(group.name, spent, group.daily_cap_usd)
         if refused is not None:
-            journal.append(refused_entry(call_id, now=now), accounting_day=day)
+            journal.append(
+                refused_entry(call_id, fn.name, fn.provider, fn.model, fn.budget_group, now=now),
+                accounting_day=day,
+            )
             return refused
         entry = reserve_entry(
             call_id, attempt, day, fn.name, fn.provider, fn.model, fn.budget_group,

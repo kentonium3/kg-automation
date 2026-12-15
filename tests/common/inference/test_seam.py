@@ -161,13 +161,13 @@ def test_two_invalid_replies_fail_schema_invalid_with_one_alert(env):
 
 
 def test_retry_refused_when_second_reservation_exceeds_cap(env):
-    # Tokens unknown -> settle charges the max (~0.00513). Cap fits one attempt, not two.
-    cfg = make_cfg(env["tmp"], budgets={"email": {"daily_cap_usd": 0.0075, "key_source": {
+    # Tokens unknown -> settle charges the max (~0.00513). Cap fits one attempt, not two (reservation covers the whole request).
+    cfg = make_cfg(env["tmp"], budgets={"email": {"daily_cap_usd": 0.015, "key_source": {
         "type": "file", "path": str(env["tmp"] / "key-email")}}})
     env["cfg"] = cfg
     ad = FakeAdapter(result({"junk": 1}, None, None))
     out = run(env, ad)
-    assert isinstance(out, Refused) and out.group == "email" and out.cap_usd == 0.0075
+    assert isinstance(out, Refused) and out.group == "email" and out.cap_usd == 0.015
     assert len(ad.calls) == 1
     assert len(reserves(env)) == 1  # the refused retry wrote a refused entry, not a reserve
     assert [s["outcome"] for s in settles(env)] == ["failed", "refused"]
@@ -473,3 +473,43 @@ def test_default_emitter_blocked_on_alert_ledger_lock_cannot_exceed_deadline(pro
     time.sleep(0.3)  # let the abandoned thread finish now the lock is free
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err == ""
+
+
+# ------------------------------------------------- full-request reservation
+
+
+def _big_schema(target_bytes: int):
+    props = {f"field_{i:04d}": {"type": "string", "enum": ["a", "b"]} for i in range(target_bytes // 50)}
+    return {"type": "object", "properties": props, "additionalProperties": False}
+
+
+def test_large_schema_tiny_prompt_with_little_budget_left_is_refused_not_admitted(env):
+    schema = _big_schema(13_000)
+    assert 12_000 < len(json.dumps(schema)) < 16_000
+    seed_spend(env["state"], "email", 3.0 - 0.0006)
+    ad = FakeAdapter()
+    out = run(env, ad, prompt="x" * 22, schema=schema)
+    assert isinstance(out, Refused) and ad.calls == []
+    assert len(reserves(env)) == 1  # only the seed reserve; the refused request reserved nothing
+    # Attribution survives the refusal.
+    refused = [s for s in settles(env) if s["outcome"] == "refused"]
+    assert refused[0]["function"] == "email.classify" and refused[0]["budget_group"] == "email"
+
+
+def test_large_schema_is_admitted_with_room_and_reserve_covers_max_usage(env):
+    schema = _big_schema(13_000)  # positive control for the refusal above: same request, enough cap
+    ad = FakeAdapter(result({"outcome": "decided", "decision": {}, "reason": None}, 6000, 20))
+    out = run(env, ad, prompt="x" * 22, schema=schema)
+    assert isinstance(out, Decided) and len(ad.calls) == 1
+    reserved = reserves(env)[0]["max_cost_usd"]
+    schema_bytes = len(json.dumps(ad.calls[0]["json_schema"]).encode())
+    assert reserved >= (22 + 2 * schema_bytes) / 1e6 * 1.0  # >= tokens-as-bytes ceiling for input
+    assert settles(env)[0]["cost_usd"] <= reserved
+
+
+def test_schema_over_32kib_is_refused_before_admission(env):
+    ad = FakeAdapter()
+    with pytest.raises(ConfigError, match="schema_too_large"):
+        run(env, ad, schema=_big_schema(40_000))
+    assert ad.calls == [] and not (env["state"] / "journal").exists()
+    run(env, FakeAdapter(), schema=_big_schema(30_000))  # positive control: under the limit
