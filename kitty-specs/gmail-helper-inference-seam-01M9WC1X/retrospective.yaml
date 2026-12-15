@@ -1,0 +1,184 @@
+schema_version: 1
+mission_id: 01M9WC1XMC876ZX4EAYTF878KB
+mission_slug: gmail-helper-inference-seam-01M9WC1X
+mission_number: 140
+friendly_name: Gmail helper, inference seam and email spend cap
+mission_type: software-dev
+target_branch: feat/gmail-helper-inference-seam
+created_at: '2026-12-15T19:56:37.912685+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-15T19:56:37.912685+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped: []
+not_helpful:
+- id: n-009
+  category: doc
+  summary: analysis-report.md records 7 finding(s)
+  evidence_refs:
+  - e-022
+  details: The analysis-report.md artifact for this mission records 7 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP03 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-016
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP04 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-017
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-005
+  category: review_loop
+  summary: WP05 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-018
+  details: WP WP05 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-006
+  category: review_loop
+  summary: WP06 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-019
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-007
+  category: review_loop
+  summary: WP07 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-020
+  details: WP WP07 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-008
+  category: review_loop
+  summary: WP08 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-021
+  details: WP WP08 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP01-gmail-auth.md
+- id: e-006
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP02-gmail-transport-and-body.md
+- id: e-007
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP03-gmail-helper-cli.md
+- id: e-008
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP04-seam-config-outcomes-envelope.md
+- id: e-009
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP05-provider-adapters.md
+- id: e-010
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP06-journal-budget-keys-alerts.md
+- id: e-011
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP07-infer-orchestration-and-cli.md
+- id: e-012
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/tasks/WP08-deploy-runbook-architecture.md
+- id: e-013
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+- id: e-014
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XEX47CSBX3DQW1XVKES7CB..01M9XFREHJVCCRZCMY0G564FSX
+- id: e-015
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XEYVDMEH5FQNKX8KC09BG6..01M9XFB13CC2ZVJ2PT6GN6S1G9
+- id: e-016
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XGG0SRR65TRVA4QCR5VE1B..01M9XGT26K9SSGAWJMQTP22MZ3
+- id: e-017
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XEZ3VVVHR653PQYHPQJQJZ..01M9XFBH5FT0CWDNQHQHF1HR44
+- id: e-018
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XEWBNS53TQERTNZK9G25AA..01M9XF7CP1HTFNJD3AECY562P7
+- id: e-019
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XG826XMMW1ABAVDTGFJJGT..01M9XGEW1S02G4KR7MMEW7QBT0
+- id: e-020
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XH8Z6NKF2KQKRFC4FJYTZZ..01M9XHNJ9D4G958JHCX5V41NHY
+- id: e-021
+  kind: event_range
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/status.events.jsonl
+  range: 01M9XKZ8A6JCMNSSHNSSCVDKKF
+- id: e-022
+  kind: file
+  path: kitty-specs/gmail-helper-inference-seam-01M9WC1X/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
