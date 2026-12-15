@@ -60,3 +60,6 @@ notes: 'Runtime for the Gmail helper and inference seam (#1225, mission 1; capab
   '
 apply_mode: manifest
 applied_at: '2026-12-15T21:36:44Z'
+rebaseline:
+  outcome: cleared_clean
+  at_utc: '2026-12-15T21:42:43Z'
