@@ -563,7 +563,23 @@ def test_context_budget_is_enforced_without_partial_success() -> None:
     assert "private" not in str(error.value)
 
 
-def test_context_budget_trims_optional_open_reports_without_losing_target_evidence() -> None:
+def test_context_budget_trims_optional_open_reports_without_losing_target_evidence(
+    monkeypatch: Any,
+) -> None:
+    from datetime import datetime, timezone
+
+    import scripts.issue_queue.snapshot as snapshots
+
+    # The open window rotates by calendar day (#1229). On 2026-01-02 it starts at
+    # report 1, which the candidate order below asserts; the next day starts at 3.
+    class Clock(datetime):
+        current = datetime(2026, 1, 2, tzinfo=timezone.utc)
+
+        @classmethod
+        def now(cls, tz: Any = None) -> Clock:
+            return cls.fromtimestamp(cls.current.timestamp(), tz=tz)
+
+    monkeypatch.setattr(snapshots, "datetime", Clock)
     api = API()
     reports = [issue(number) for number in range(1, 5)]
     for report in reports[1:]:
