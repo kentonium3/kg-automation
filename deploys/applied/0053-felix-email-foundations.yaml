@@ -17,26 +17,46 @@ verification:
   - test -d /data/services/openclaw/state/inference/journal && test -d /data/services/openclaw/state/inference/alerts
 created_at: '2026-12-15T00:00:00Z'
 created_by: gmail-helper-inference-seam-01M9WC1X
-notes: |
-  Runtime for the Gmail helper and inference seam (#1225, mission 1; capability
+notes: 'Runtime for the Gmail helper and inference seam (#1225, mission 1; capability
+
   only, no schedule). Tier 2: creates state (venv, journal dir) under /data.
+
   Gates, halt-on-error, no auto-rollback: Restic <=24h; idempotent uv venv at
+
   /data/services/openclaw/felix-email/venv with exact pins (script + runbook; a
+
   wrong-version venv halts, never deleted); import/version check; state dirs
+
   /data/services/openclaw/state/inference/{journal,alerts} 0750; seam
+
   validate-config.
 
+
   Credentials are not part of this deploy and are never opened. Kent provisions
+
   them afterwards (docs/runbooks/gmail-helper-ops.md), then enables the Gmail
+
   liveness probe, which ships enabled: false in credential-manifest.json.
 
+
   Rebaseline: audited_surface true only because deploys/queued/*.yaml matches the
+
   deploy-pipeline surface, which has no affected_baselines. No hashed file
+
   changes (venv is not requirements.txt; scripts/deploy/*.py is not in the
+
   surface), so no expected_baselines. Merge commit: Rebaseline: not required.
 
+
   Security property: no send, draft, reply or permanent-delete path; the Gmail
+
   token is used only by the helper; no email content is logged or persisted.
 
+
   Rollback: git revert; rm -rf /data/services/openclaw/felix-email and
+
   /data/services/openclaw/state/inference; credentials per the runbook.
+
+  '
+apply_mode: manifest
+applied_at: '2026-12-15T21:36:44Z'
