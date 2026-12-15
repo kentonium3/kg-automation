@@ -2,8 +2,8 @@
 title: Identity Model
 doc_type: reference
 status: approved
-last_updated: '2026-11-30'
-updated_by: 'vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — Vikunja felix-bot retired to dormant; kent is the sole runtime Vikunja identity) + #715-vikunja-api-kent-config-token-audit-exception + #523-kg-felix-bot-project-sync-pat-added + #341-felix-bot-expiry-context + #304-felix-bot-rotation + #100-google-workspace-foundation + #227'
+last_updated: '2026-12-15'
+updated_by: 'gmail-helper-inference-seam-01M9WC1X (#1225 — Gmail helper identity: personal mailbox only, own gmail.modify token; email Anthropic key identity) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — Vikunja felix-bot retired to dormant; kent is the sole runtime Vikunja identity) + #715-vikunja-api-kent-config-token-audit-exception + #523-kg-felix-bot-project-sync-pat-added + #341-felix-bot-expiry-context + #304-felix-bot-rotation + #100-google-workspace-foundation + #227'
 ---
 
 # Identity Model
@@ -121,6 +121,21 @@ Felix integrates with Google Workspace via the `gog` CLI (see [ADR-0001](<./adr/
 - **Google Cloud project**: `felix-openclaw-gog` (project ID 44082398134)
 - **OAuth Client ID**: Desktop application type, named `felix-openclaw-gog` in Cloud Console
 - **Authorized via**: `gog auth add kentgale@gmail.com --services gmail,calendar,drive,contacts,docs,sheets --remote` (see runbook for full procedure)
+
+### Felix Gmail helper identity (planned, #1225)
+
+Separate from `gog`, the Felix Gmail helper acts on the **personal** mailbox
+only. Its identity is the OAuth grant in `gmail-token.json` (scope
+`gmail.modify` only, in the per-account directory `~/.config/felix/google/personal/`),
+and the helper verifies on every command that the token's mailbox equals the
+address in `gmail-address.txt`. The account allowlist is the single value
+`personal`; any other account is a usage error before any file is touched. The
+grant cannot send mail through the helper because the helper has no send,
+draft, reply or permanent-delete path. Only the helper uses this token. The
+inference seam's own identity toward Anthropic is the `felix-email` workspace
+key `anthropic-api-key-email`, kept apart from the main `anthropic` key.
+Credentials: [`credentials-and-secrets.md`](<./credentials-and-secrets.md>).
+Runbook: [`gmail-helper-ops.md`](<../../runbooks/gmail-helper-ops.md>).
 
 ### Intentional business account — TBD (stub)
 

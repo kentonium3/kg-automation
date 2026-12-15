@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Felix inference functions config",
+  "type": "object",
+  "required": ["version", "providers", "budgets", "prices", "functions"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "providers": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["type", "local"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {"enum": ["anthropic", "openai_compatible"]},
+          "base_url": {"type": "string", "pattern": "^https?://"},
+          "local": {"type": "boolean"}
+        },
+        "if": {"properties": {"type": {"const": "openai_compatible"}}},
+        "then": {"required": ["base_url"]}
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["daily_cap_usd", "key_source"],
+        "additionalProperties": false,
+        "properties": {
+          "daily_cap_usd": {"type": "number", "exclusiveMinimum": 0},
+          "key_source": {
+            "type": "object",
+            "required": ["type", "path"],
+            "additionalProperties": false,
+            "properties": {"type": {"const": "file"}, "path": {"type": "string", "pattern": "^/"}}
+          }
+        }
+      }
+    },
+    "prices": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["input_per_mtok", "output_per_mtok", "effective_date"],
+        "additionalProperties": false,
+        "properties": {
+          "input_per_mtok": {"type": "number", "minimum": 0},
+          "output_per_mtok": {"type": "number", "minimum": 0},
+          "cache_read_per_mtok": {"type": "number", "minimum": 0},
+          "cache_write_per_mtok": {"type": "number", "minimum": 0},
+          "effective_date": {"type": "string", "format": "date"}
+        }
+      }
+    },
+    "functions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind", "provider", "model", "max_tokens", "temperature", "budget_group"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"enum": ["decision", "extraction"]},
+          "provider": {"type": "string"},
+          "model": {"type": "string", "minLength": 1},
+          "max_tokens": {"type": "integer", "minimum": 1, "maximum": 8192},
+          "temperature": {"type": "number", "minimum": 0, "maximum": 1},
+          "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 300, "default": 60},
+          "budget_group": {"type": "string"},
+          "escalate_to": {"type": "string"}
+        }
+      }
+    }
+  },
+  "$comment": "Cross-reference rules enforced in code after schema validation: provider, budget_group and escalate_to must name existing entries; escalate_to must not be self or cyclic; an anthropic-served model must have a prices entry."
+}

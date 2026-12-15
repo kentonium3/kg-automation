@@ -2,9 +2,9 @@
 title: Data Flows
 doc_type: reference
 status: approved
-last_updated: '2026-12-11'
-updated_by: 'repo-label-scheme-01M9K4R4 (#1201 — hard-fail filing labels P2 + issue type Bug, area/task-intel; cutover_362 query on status/needs-triage) + crash-loop-unit-alerting-01M858E8 (#1133 — +felix-canary-crash-loop flow: the canary reads systemd NRestarts and docker RestartCount unprivileged, keeps each unit''s previous-tick count in crash-loop.json and pages crash loops through the #701 bus under Kent''s 2026-11-24 tick-counting rule; planned until manifest crash-loop-unit-alerting.yaml is applied) + felix-rrule-adaptation-01M7TKNX (#1111 — Felix task writes on PATCH /api/v2/tasks/{id} so RRULE recurrence survives; +v2 write/read flows, sync seed ledger, rule inventory/repair; escalation agent no longer writes Vikunja; morning list and escalation reconcile legs corrected to the sync cache) + canary-deadman-backup-coverage-01M4XVY3 (#1063 — +felix-health-check-coverage flow: twice-daily dead-man''s switch on the canary tick and independent backup check through the canary''s evaluator) + qa-pipeline-decommission-01M219TT (#970 — qa-linear-dispatch-ingress registered-at-retirement: the Linear→office2 QA dispatch flow, the host''s only public-internet data flow, retired; never recorded here while live, an out-of-band gap from #886) + crontab-backup-coverage-01M12V87 (#895 — +crontab-capture flow: hourly claude-crontab capture into /data/services/, already a Restic source path, so the crontab becomes recoverable from a snapshot without depending on a security-monitor drift baseline) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — intake scan flow flips from a felix-bot read token to the kent token, collapsing the #715 two-token model onto the single runtime vikunja-api-kent credential) + openclaw-skills-sync-01KXW1DQ (#775 — +openclaw-skill-sync flow: pull-based SKILL.md deploy/sync repo -> office2 via agent-skill-sync, sibling to agent-prompt-sync #567; closes the #563 skills silent-drift class) + task-intake-validation-loop-01KXS06W (#749 — +intake-validation-loop flow: scan -> WhatsApp digest -> compact-shorthand reply -> kent-token apply; closes #750) + felix-canary-registry-01KX8T7B (#327 — +felix-canary, +felix-trust-scan, +unified-alert-bus-emit observability flows) + felix-calendar-helper-01KX4H3C (#699 — calendar surface now Felix helper -> Google direct, not gog; closes #679) + felix-admin-cron-path-fix-01KWQTY3 (#656) + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588) + inbox-calendar-and-aspiration-routing-01KTHHXS + #520-felix-vikunja-sync-project-layer-and-url-config'
-tags: [1133, 1111, 860, 775, 567, 563, 327, 683, 701, 706, 516, 656, 588, 520, 507, 519, 518, 309, 343, 362, 391, 400, 310, 374]
+last_updated: '2026-12-15'
+updated_by: 'gmail-helper-inference-seam-01M9WC1X (#1225 — +gmail-helper-mailbox-access, +inference-seam-anthropic-call, +inference-seam-journal-write, planned) + repo-label-scheme-01M9K4R4 (#1201 — hard-fail filing labels P2 + issue type Bug, area/task-intel; cutover_362 query on status/needs-triage) + crash-loop-unit-alerting-01M858E8 (#1133 — +felix-canary-crash-loop flow: the canary reads systemd NRestarts and docker RestartCount unprivileged, keeps each unit''s previous-tick count in crash-loop.json and pages crash loops through the #701 bus under Kent''s 2026-11-24 tick-counting rule; planned until manifest crash-loop-unit-alerting.yaml is applied) + felix-rrule-adaptation-01M7TKNX (#1111 — Felix task writes on PATCH /api/v2/tasks/{id} so RRULE recurrence survives; +v2 write/read flows, sync seed ledger, rule inventory/repair; escalation agent no longer writes Vikunja; morning list and escalation reconcile legs corrected to the sync cache) + canary-deadman-backup-coverage-01M4XVY3 (#1063 — +felix-health-check-coverage flow: twice-daily dead-man''s switch on the canary tick and independent backup check through the canary''s evaluator) + qa-pipeline-decommission-01M219TT (#970 — qa-linear-dispatch-ingress registered-at-retirement: the Linear→office2 QA dispatch flow, the host''s only public-internet data flow, retired; never recorded here while live, an out-of-band gap from #886) + crontab-backup-coverage-01M12V87 (#895 — +crontab-capture flow: hourly claude-crontab capture into /data/services/, already a Restic source path, so the crontab becomes recoverable from a snapshot without depending on a security-monitor drift baseline) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — intake scan flow flips from a felix-bot read token to the kent token, collapsing the #715 two-token model onto the single runtime vikunja-api-kent credential) + openclaw-skills-sync-01KXW1DQ (#775 — +openclaw-skill-sync flow: pull-based SKILL.md deploy/sync repo -> office2 via agent-skill-sync, sibling to agent-prompt-sync #567; closes the #563 skills silent-drift class) + task-intake-validation-loop-01KXS06W (#749 — +intake-validation-loop flow: scan -> WhatsApp digest -> compact-shorthand reply -> kent-token apply; closes #750) + felix-canary-registry-01KX8T7B (#327 — +felix-canary, +felix-trust-scan, +unified-alert-bus-emit observability flows) + felix-calendar-helper-01KX4H3C (#699 — calendar surface now Felix helper -> Google direct, not gog; closes #679) + felix-admin-cron-path-fix-01KWQTY3 (#656) + restore-whatsapp-dm-reply-delivery-01KTVVHH (#588) + inbox-calendar-and-aspiration-routing-01KTHHXS + #520-felix-vikunja-sync-project-layer-and-url-config'
+tags: [1225, 1133, 1111, 860, 775, 567, 563, 327, 683, 701, 706, 516, 656, 588, 520, 507, 519, 518, 309, 343, 362, 391, 400, 310, 374]
 ---
 
 # Data Flows
@@ -1132,6 +1132,38 @@ Restic source set). See the
 [`qa-pipeline-decommission` runbook](<../../runbooks/qa-pipeline-decommission.md>).
 Authoritative record: `flows[?name=qa-linear-dispatch-ingress]` in
 `data/data-flows.json`.
+
+### Gmail helper mailbox access (#1225, planned)
+
+On-demand only; `status: planned` until `deploys/queued/0053-felix-email-foundations.yaml`
+is applied and Kent has staged the token.
+
+```
+caller -> gmail_helper (venv, cwd checkout) -> gmail_auth (token 0600, scope == gmail.modify,
+profile == gmail-address.txt) -> Gmail API (HTTPS, gmail.googleapis.com) -> stdout (SUMMARY / JSON)
+```
+
+The single transport boundary allowlists list, get, label list/create, modify
+and trash. There is no send, draft, reply or permanent-delete call. Mutations
+take message ids only. The token is used only by the helper. Output is caller
+data and is never written to a file or log by the helper. Authoritative record:
+`flows[?name=gmail-helper-mailbox-access]` in `data/data-flows.json`.
+
+### Inference seam call and journal (#1225, planned)
+
+```
+caller -> seam.infer(function) -> key load (secrets/anthropic-email, 0600)
+       -> journal reserve (flock, fail-closed cap) -> Anthropic API (HTTPS, api.anthropic.com)
+       -> schema validate (one retry) -> journal settle -> Decided | Undecided | Failed | Refused
+```
+
+The call may carry email content to the Anthropic API for classification of the
+personal mailbox (permitted by #1225). The seam, the journal and the alert
+markers keep none of it: journal entries pass a closed field allowlist. State
+lives at `/data/services/openclaw/state/inference/{journal,alerts}`; budget and
+failure alerts go through the alert bus (WARN). Authoritative records:
+`flows[?name=inference-seam-anthropic-call]` and
+`flows[?name=inference-seam-journal-write]` in `data/data-flows.json`.
 
 ## Planned Flows (Not Yet Implemented)
 

@@ -1,0 +1,70 @@
+# Felix inference functions: callers name a function, never a provider or model.
+# Validated by functions-config.schema.json plus cross-field policy in config.py.
+version: 1
+
+providers:
+  anthropic:
+    type: anthropic
+    local: false
+  # Present for #1224; no function uses it by default.
+  local_openai:
+    type: openai_compatible
+    base_url: http://127.0.0.1:8080
+    local: true
+
+budgets:
+  # Daily cap per decision 01M9WDDKGBQ8C562JKZ9Q37D3Y.
+  email:
+    daily_cap_usd: 3.00
+    key_source: {type: file, path: /data/services/openclaw/secrets/anthropic-email}
+  smoke:
+    daily_cap_usd: 0.05
+    key_source: {type: file, path: /data/services/openclaw/secrets/anthropic-email}
+
+# Prices in USD per million tokens (first-party Claude API, standard, non-batch).
+# Source: https://platform.claude.com/docs/en/about-claude/pricing
+# Retrieved 2026-12-15 (effective_date). Model IDs match that page's model table
+# and the claude-api skill model list.
+# cache_write_per_mtok is the 5-minute cache write rate.
+# Haiku 5.5 prices apply to prompts up to 100,000 tokens; prompts over 100,000
+# tokens cost more ($0.50 in / $2.50 out). email.* prompts stay far below that.
+prices:
+  claude-haiku-5-5:
+    input_per_mtok: 0.10
+    output_per_mtok: 0.50
+    cache_read_per_mtok: 0.01
+    cache_write_per_mtok: 0.125
+    effective_date: "2026-12-15"
+  claude-sonnet-5-5:
+    input_per_mtok: 2.00
+    output_per_mtok: 10.00
+    cache_read_per_mtok: 0.10
+    cache_write_per_mtok: 2.50
+    effective_date: "2026-12-15"
+
+functions:
+  email.classify:
+    kind: decision
+    provider: anthropic
+    model: claude-haiku-5-5
+    max_tokens: 1024
+    temperature: 0
+    timeout_seconds: 60
+    budget_group: email
+    escalate_to: email.classify_strong
+  email.classify_strong:
+    kind: decision
+    provider: anthropic
+    model: claude-sonnet-5-5
+    max_tokens: 2048
+    temperature: 0
+    timeout_seconds: 60
+    budget_group: email
+  smoke.echo:
+    kind: decision
+    provider: anthropic
+    model: claude-haiku-5-5
+    max_tokens: 64
+    temperature: 0
+    timeout_seconds: 60
+    budget_group: smoke

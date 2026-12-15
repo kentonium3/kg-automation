@@ -190,6 +190,7 @@ local validation and CI.
 - [Felix-Vikunja sync driver operations](<./runbooks/sync-driver-ops.md>)
 - [GitHub Issues Workflow](<./runbooks/github-issues-workflow.md>)
 - [GitHub Label Taxonomy (reference)](<./runbooks/label-taxonomy.md>)
+- [Gmail Helper and Inference Seam Operations](<./runbooks/gmail-helper-ops.md>)
 - [Google Workspace Operations](<./runbooks/google-workspace-ops.md>)
 - [Habit Check-in Operations](<./runbooks/habits-ops.md>)
 - [Incident Postmortem Template](<./runbooks/governance/incident-postmortem-template.md>)

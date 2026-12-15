@@ -1,0 +1,74 @@
+{
+  "id": "m_alt",
+  "threadId": "tm_alt",
+  "labelIds": [
+    "INBOX",
+    "CATEGORY_PROMOTIONS"
+  ],
+  "snippet": "synthetic",
+  "sizeEstimate": 1234,
+  "historyId": "9001",
+  "internalDate": "1765800000000",
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/alternative",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Example Sender <sender@example.invalid>"
+      },
+      {
+        "name": "To",
+        "value": "felix@example.invalid"
+      },
+      {
+        "name": "Subject",
+        "value": "Synthetic subject"
+      },
+      {
+        "name": "Date",
+        "value": "Mon, 15 Dec 2026 10:00:00 +0000"
+      },
+      {
+        "name": "List-Unsubscribe",
+        "value": "<mailto:unsub@example.invalid>"
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "partId": "0",
+        "mimeType": "text/plain",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/plain; charset=\"UTF-8\""
+          }
+        ],
+        "body": {
+          "size": 10,
+          "data": "UExBSU4gVkVSU0lPTg"
+        }
+      },
+      {
+        "partId": "1",
+        "mimeType": "text/html",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/html; charset=\"UTF-8\""
+          }
+        ],
+        "body": {
+          "size": 30,
+          "data": "PHA-SFRNTCBWRVJTSU9OPC9wPg"
+        }
+      }
+    ]
+  }
+}
