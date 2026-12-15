@@ -2,10 +2,10 @@
 title: Credentials and Secrets
 doc_type: reference
 status: approved
-last_updated: '2026-11-30'
-last_validated: '2026-11-30'
-updated_by: '#1120 (ubuntu-pro-machine-token added: office2 attached to Ubuntu Pro for esm-apps, esm-infra and livepatch) + felix-rrule-adaptation-01M7TKNX (#1111 — vikunja-api-kent required permissions incl. tasks.occurrences + tasks.occurrences_preview; re-issue pending Kent) + qa-pipeline-decommission-01M219TT (#970 — qa-webhook-env registered-at-retirement in the Deprecated Credentials table: /etc/qa-webhook.env archived into the decommission bundle by the operator script, then removed) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — vikunja-api/felix-bot retired to dormant/non-runtime; vikunja-api-kent is the sole runtime Vikunja credential) + #715-vikunja-api-kent-config-token + #699-felix-calendar-helper-personal-google-oauth (RFC #681 calendar phase) + #520-felix-vikunja-sync-project-layer-and-url-config + #523-kg-felix-bot-project-sync-pat-added + #345-audit-confirms-sync (silent-removal policy per change-control.md) + #304-felix-bot-rotation + #267-openclaw-gateway-env-narrative + #100-google-workspace-foundation + #227 + #115 + #115-narrative-sync + rename-kentonium3-pat-to-gh-oauth'
-tags: [304, 343, 490, 115, 520, 860, 1111, 1120]
+last_updated: '2026-12-15'
+last_validated: '2026-12-15'
+updated_by: 'gmail-helper-inference-seam-01M9WC1X (#1225 — +felix-google-personal-gmail and +anthropic-api-key-email, both planned until Kent provisions them; gog liveness note reconciled) + #1120 (ubuntu-pro-machine-token added: office2 attached to Ubuntu Pro for esm-apps, esm-infra and livepatch) + felix-rrule-adaptation-01M7TKNX (#1111 — vikunja-api-kent required permissions incl. tasks.occurrences + tasks.occurrences_preview; re-issue pending Kent) + qa-pipeline-decommission-01M219TT (#970 — qa-webhook-env registered-at-retirement in the Deprecated Credentials table: /etc/qa-webhook.env archived into the decommission bundle by the operator script, then removed) + vikunja-token-seam-kent-cutover-01KY8XQ0 (#860 phase 2, ADR-0007 — vikunja-api/felix-bot retired to dormant/non-runtime; vikunja-api-kent is the sole runtime Vikunja credential) + #715-vikunja-api-kent-config-token + #699-felix-calendar-helper-personal-google-oauth (RFC #681 calendar phase) + #520-felix-vikunja-sync-project-layer-and-url-config + #523-kg-felix-bot-project-sync-pat-added + #345-audit-confirms-sync (silent-removal policy per change-control.md) + #304-felix-bot-rotation + #267-openclaw-gateway-env-narrative + #100-google-workspace-foundation + #227 + #115 + #115-narrative-sync + rename-kentonium3-pat-to-gh-oauth'
+tags: [304, 343, 490, 115, 520, 860, 1111, 1120, 1225]
 ---
 
 # Credentials and Secrets
@@ -269,6 +269,39 @@ performs no calendar mutation; office2 never runs interactive consent. See
 [`docs/runbooks/calendar-helper-ops.md`](<../../runbooks/calendar-helper-ops.md>)
 for invocation, per-account creds, re-mint, and troubleshooting.
 
+#### Gmail token (email helper, #1225)
+
+Used by: `felix-google-personal-gmail` (status **planned** until Kent stages it)
+
+The Gmail helper (`scripts/google/gmail_helper.py`, via `scripts/google/gmail_auth.py`)
+uses its own token in the same per-account directory: `gmail-token.json` with the
+**`gmail.modify` scope only**, plus `gmail-address.txt` (the expected mailbox,
+compared with the token's profile on every command). It shares the
+`client_secret.json` of the calendar credential; the calendar `token.json` is
+untouched. The token is used **only by the Gmail helper**. The helper exposes
+no send, draft, reply or permanent-delete path, and rejects any token whose
+scopes are not exactly `gmail.modify`. Kent mints it on the Mac and stages it;
+agents never read, print or move it. Its liveness probe
+(`gmail_helper --self-check`, dead on exit 3) is registered with
+`enabled: false` and is turned on after provisioning. `gog` keeps its own
+separate Gmail access until it is replaced after the email mission 2 (#680);
+the `gog-credentials-keyring` probe stays removed. See
+[`docs/runbooks/gmail-helper-ops.md`](<../../runbooks/gmail-helper-ops.md>).
+
+#### Email Anthropic key (inference seam, #1225)
+
+Used by: `anthropic-api-key-email` (status **planned**)
+
+A scoped plaintext file, `/data/services/openclaw/secrets/anthropic-email`
+(0600, `claude:claude`), for a separate Anthropic console workspace
+`felix-email` with its own console spend limit, so email spend has its own cap
+and revocation. Only the inference seam's `email` and `smoke` budget groups
+read it, and the seam refuses the shared `anthropic` key path for those groups.
+Kent creates and stages it with a silent prompt; agents never create or read
+it. It sits on office2 only, in line with the no-Anthropic-key-on-development-
+machines rule. Email content sent for classification is not logged or
+persisted by the seam or its journal.
+
 ### Non-secret config files (not credentials)
 
 Not every runtime-configuration file is a secret. The following file lives
@@ -411,6 +444,8 @@ graph TD
 | Name | Type | Planned By | Purpose |
 |------|------|------------|---------|
 | `intentional-google` | OAuth2 (gog client alias `intentional`) | F012 (phase 3) | Intentional LLC Google Workspace — separate OAuth client + refresh-token bucket from `google-workspace-client`. Setup procedure documented in [`google-workspace-ops.md` §5](<../../runbooks/google-workspace-ops.md>). |
+| `felix-google-personal-gmail` | OAuth2 authorized-user (`gmail.modify` only) | gmail-helper-inference-seam-01M9WC1X (#1225) | Gmail helper only (`scripts/google/gmail_helper.py`). Stored in the per-account Felix Google OAuth store (§8) as `~/.config/felix/google/personal/gmail-token.json` + `gmail-address.txt` (0600). Kent mints and stages it; the liveness probe is registered disabled until then. |
+| `anthropic-api-key-email` | API key (workspace `felix-email`, console spend limit) | gmail-helper-inference-seam-01M9WC1X (#1225) | Inference seam `email` and `smoke` budget groups. Scoped plaintext `/data/services/openclaw/secrets/anthropic-email` (0600, claude:claude), created by Kent. |
 
 ---
 

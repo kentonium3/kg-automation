@@ -2,7 +2,7 @@
 title: Service Inventory
 doc_type: reference
 status: approved
-tags: [1201, 1205, 1196, 913, 1164, 1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 579, 572, 520, 519, 518, 137, 189, 80, 202, 149, 190, 374, 100, 253, 185, 254, 371, 309, 343, 306, 308, 310, 362, 391, 400, 105, 115, 562, 490, 408, 567, 563, 558, 561, 540, 542, 306/, 152, 376, 368-, 112]
+tags: [1225, 1201, 1205, 1196, 913, 1164, 1146, 1135, 1133, 1122, 1120, 1111, 1087, 860, 775, 749, 750, 656, 588, 579, 572, 520, 519, 518, 137, 189, 80, 202, 149, 190, 374, 100, 253, 185, 254, 371, 309, 343, 306, 308, 310, 362, 391, 400, 105, 115, 562, 490, 408, 567, 563, 558, 561, 540, 542, 306/, 152, 376, 368-, 112]
 ---
 
 # Service Inventory
@@ -698,6 +698,26 @@ Per-helper metadata mirrors `docs/design/architecture/data/service-inventory.jso
 - **Deploy**: `deploys/queued/timelog.yaml` (Tier 2+3) — venv/deps gate (shared venv) → verify staged combined-scope creds + workbook-config presence → no-emit dry-run self-test (gated, #711) → prompt-sync trigger + verify main's recognizer. Credential re-consent and the one-time workbook bootstrap are **manual operator steps** (Kent-in-the-loop); the manifest only verifies presence.
 - **Runbook**: [`docs/runbooks/timelog.md`](<../../runbooks/timelog.md>)
 - **Authoritative JSON**: see `services[felix-timelog-helper]` in `data/service-inventory.json`
+
+### Felix Gmail Helper (#1225, mission `gmail-helper-inference-seam-01M9WC1X`, planned)
+- **Deployed by**: [#1225](https://github.com/kentonium3/kg-automation/issues/1225) / mission `gmail-helper-inference-seam-01M9WC1X`. **Status `planned`** until `deploys/queued/0053-felix-email-foundations.yaml` is applied and Kent has provisioned the token.
+- **Type**: `library` — Python CLI. **On-demand only** (no systemd unit, no cron, no agent wiring until the email triage mission).
+- **Purpose**: deterministic Gmail CLI for Kent's personal mailbox: `list`, `read` (bounded to 64 KB), `label`, `archive`, `trash` (recoverable), `--dry-run`, `--self-check`. It exposes no send, draft, reply or permanent-delete path, and no email content is logged or persisted.
+- **Source in repo**: `scripts/google/gmail_helper.py`, `gmail_auth.py`, `gmail_transport.py`, `gmail_body.py`.
+- **Runtime**: dedicated uv venv `/data/services/openclaw/felix-email/venv` (exact pins in `scripts/deploy/deploy-felix-email-foundations.py`; not in `requirements.txt`, so the python-dependencies baseline is untouched).
+- **Credential**: `felix-google-personal-gmail` (`gmail.modify` only; used only by this helper). Liveness probe registered with `enabled: false`.
+- **Exit codes**: `0` ok · `1` operational · `2` usage · `3` auth dead (`gmail_helper.EXIT_CODE_MAP`).
+- **Runbook**: [`docs/runbooks/gmail-helper-ops.md`](<../../runbooks/gmail-helper-ops.md>)
+- **Authoritative JSON**: `services[felix-gmail-helper]` in `data/service-inventory.json`
+
+### Felix Inference Seam (#1225, mission `gmail-helper-inference-seam-01M9WC1X`, planned)
+- **Type**: `library` + CLI (`python -m scripts.common.inference validate-config|spend|undecided|smoke`). **On-demand only**; no production caller until the email triage mission.
+- **Purpose**: callers name a function; `scripts/common/inference/functions.yaml` selects provider, model, timeout and budget group. Decision functions return a decided/undecided envelope. A fail-closed daily cap per budget group (`email` $3.00, `smoke` $0.05) is enforced by reservation.
+- **State**: `/data/services/openclaw/state/inference/{journal,alerts}` (0750). Journal one file per UTC day, kept 365 days; alert markers kept 30 days. Content-free by construction (closed field allowlist).
+- **Key**: `anthropic-api-key-email` at `/data/services/openclaw/secrets/anthropic-email` (workspace `felix-email`, Kent-created, console spend limit). The shared `anthropic` key is refused for these groups.
+- **Alerts**: budget (once per group per UTC day) and failure (once per function per day) through the alert bus at WARN.
+- **Runtime/Deploy**: same venv as the Gmail helper; `deploys/queued/0053-felix-email-foundations.yaml` (Tier 2: Restic gate, venv, import check, state dirs, `validate-config`). No rebaseline expected.
+- **Authoritative JSON**: `services[felix-inference-seam]` in `data/service-inventory.json`
 
 ### Felix Doc Auditor (#105 deployed 2026-05-10; refactored to scripts-first driver in #343, 2026-05-21; Moment 0 drift interpretation added in #362, 2026-05-22)
 - **Operational status**: ⏸ **Suspended indefinitely 2026-05-26**. Implementation complete (post-#343 / #362 / #391 / #400). Two-layer suspension in place: `felix-doc-auditor.timer` `disabled` + `[drift_interpretation].enabled = false` + `[audit_interpretation].enabled = false` in `scripts/doc_audit/config.toml` (commit `d46a9ead`). GH Actions workflows `Doc Audit Trigger` + `Doc Audit Weekly` also `disabled_manually`. Reactivation gated on [#137](https://github.com/kentonium3/kg-automation/issues/137) cost-control epic landing plus explicit operator decision. The entries below describe the design and intended runtime behavior, unchanged by suspension.

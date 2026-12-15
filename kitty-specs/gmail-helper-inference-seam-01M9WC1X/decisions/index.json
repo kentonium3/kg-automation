@@ -1,0 +1,78 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-15T08:11:02.972253Z",
+      "decision_id": "01M9WC2JDW041BPGPMEJXKAKSY",
+      "final_answer": "Yes: Trash only, no permanent-delete path",
+      "input_key": "prune_semantics",
+      "mission_id": "01M9WC1XMC876ZX4EAYTF878KB",
+      "mission_slug": "gmail-helper-inference-seam-01M9WC1X",
+      "opened_by": "cli",
+      "options": [
+        "Yes: Trash only, no permanent-delete path",
+        "No: permanent delete is allowed",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does 'prune promotional mail older than 30 days' mean move it to Gmail Trash (recoverable for 30 days), never permanent delete, so the helper must expose no permanent-delete path at all?",
+      "rationale": null,
+      "resolved_at": "2026-12-15T08:11:36.134076Z",
+      "resolved_by": null,
+      "slot_key": "specify.mail-actions.prune-semantics",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-15T08:34:33.099740Z",
+      "decision_id": "01M9WDDKGBQ8C562JKZ9Q37D3Y",
+      "final_answer": "$3/day for now; engineering alignment points 1-9 confirmed",
+      "input_key": "email_daily_cap_usd",
+      "mission_id": "01M9WC1XMC876ZX4EAYTF878KB",
+      "mission_slug": "gmail-helper-inference-seam-01M9WC1X",
+      "opened_by": "cli",
+      "options": [
+        "$1/day",
+        "$3/day",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Daily spend cap for the email inference budget group (USD/day), plus confirmation of engineering alignment points 1-9?",
+      "rationale": null,
+      "resolved_at": "2026-12-15T08:54:42.946094Z",
+      "resolved_by": null,
+      "slot_key": "plan.budget.daily-cap",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-15T09:02:39.576371Z",
+      "decision_id": "01M9WF12ERP8DN46WT86E0H882",
+      "final_answer": "Narrow the invariant now; retire gog Gmail after mission 2",
+      "input_key": "no_send_guarantee_scope",
+      "mission_id": "01M9WC1XMC876ZX4EAYTF878KB",
+      "mission_slug": "gmail-helper-inference-seam-01M9WC1X",
+      "opened_by": "cli",
+      "options": [
+        "Narrow the invariant now; retire gog Gmail after mission 2",
+        "Expand this mission to retire gog Gmail",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Narrow the no-send invariant to the Gmail helper, seam and dedicated Gmail token (gog Gmail in main remains until retired after mission 2), or expand scope to retire gog Gmail in this mission?",
+      "rationale": "Kent 2026-12-15: narrow the promise now; once this all works, schedule retirement of the gog Gmail function.",
+      "resolved_at": "2026-12-15T18:03:14.844822Z",
+      "resolved_by": "kent",
+      "slot_key": "plan.security.no-send-scope",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M9WC1XMC876ZX4EAYTF878KB",
+  "version": 1
+}

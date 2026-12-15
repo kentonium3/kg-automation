@@ -1,0 +1,47 @@
+{
+  "accept_commit": "5da1fa5dba8bbc66e5da2250f8468e6ffb241bfe",
+  "acceptance_history": [
+    {
+      "accept_commit": "5da1fa5dba8bbc66e5da2250f8468e6ffb241bfe",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-15T19:55:30.252661+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "4fae48c6008a62070d9d9be436e1519c768e8716"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-15T19:55:30.252661+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "4fae48c6008a62070d9d9be436e1519c768e8716",
+  "baseline_merge_commit": "58ebd1787103f712a759fdd103678a400afa62bd",
+  "create_return_branch": "feat/gmail-helper-inference-seam",
+  "created_at": "2026-12-15T08:10:41.730403+00:00",
+  "flattened": true,
+  "friendly_name": "Gmail helper, inference seam and email spend cap",
+  "merged_at": "2026-12-15T19:56:27.255753+00:00",
+  "merged_commit": "539964a91a25a76365457f7096e1e015bdce316a",
+  "mid8": "01M9WC1X",
+  "mission_base_sha": "58ebd1787103f712a759fdd103678a400afa62bd",
+  "mission_branch": "kitty/mission-gmail-helper-inference-seam-01M9WC1X",
+  "mission_id": "01M9WC1XMC876ZX4EAYTF878KB",
+  "mission_number": 140,
+  "mission_slug": "gmail-helper-inference-seam-01M9WC1X",
+  "mission_type": "software-dev",
+  "purpose_context": "Email mission 1 of 3 under epic #165. Felix can reach mail today only through main's raw gog command line, and every LLM call hardcodes its provider and model. This mission builds the foundations that email triage (mission 2) and calendar awareness (mission 3) will use: a Gmail helper that can list, read, label, archive and trash but never send; a per-function inference seam that moves a step between Claude and a local model by configuration; and a fail-closed daily budget guard with its own Anthropic key. It ships capability only, with no schedule.",
+  "purpose_tldr": "Give Felix a safe, send-proof way to read and sort Kent's personal Gmail, a provider-neutral way to call an LLM, and a hard daily spend cap for email inference.",
+  "slug": "gmail-helper-inference-seam-01M9WC1X",
+  "status_phase": "1",
+  "target_branch": "feat/gmail-helper-inference-seam",
+  "topology_decision": {
+    "code_lane_count": 8,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 8
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-15T18:12:03.149944+00:00"
+}

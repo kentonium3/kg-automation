@@ -1,0 +1,219 @@
+{
+  "mission_slug": "gmail-helper-inference-seam-01M9WC1X",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_helper.py (list paging, threads), WP03 c3 approve",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:17.710969+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; list via gmail_helper list."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_body.py, tests/google/test_gmail_helper.py (read truncation)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:21.006119+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; ceiling, truncated flag, full size."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_helper.py (label idempotence, create-missing, system labels refused)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:24.288366+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; messages only (R12 #12)."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_helper.py (archive, trash unchanged detection)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:27.666192+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; Trash only, no untrash."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_helper.py (dry-run zero modify calls, paired control)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:30.951654+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_no_send.py (AST guard + plants) + gmail_transport runtime allowlist",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:34.287062+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; WP03 three cycles."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_auth.py + test_gmail_helper.py (refused account: no fs/network, subprocess)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:37.509497+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/google/test_gmail_auth.py (refresh classification, exit 3, lock, profile-address check)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:40.799157+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "docs/design/architecture/data/credential-manifest.json felix-google-personal-gmail liveness_probe",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:44.067214+00:00",
+      "notes": "Registered through the generic runner; ships enabled:false and is enabled by Kent after provisioning per docs/runbooks/gmail-helper-ops.md."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_seam.py (unknown function, no fallback), test_caller_contract.py",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:47.336754+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_config.py",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:50.604434+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; WP04 three cycles."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_envelope.py, test_seam.py (one retry, typed failure)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:53.966752+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_envelope.py, test_seam.py (undecided reasons)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:54:57.271299+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_caller_contract.py, test_adapters.py",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:00.610421+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; same caller code, only provider line differs."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_config.py, test_seam.py (escalate_to exposed, not followed)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:03.889070+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_journal.py, test_no_content.py",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:07.098589+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; closed field specs, no content."
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_journal.py, test_seam.py (undecided view)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:10.358796+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Verify FR-018 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_cli.py (undecided command filters)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:13.674589+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "Verify FR-019 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_budget.py, test_seam.py (SC-003 refusal, one alert), test_alerts.py",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:16.946002+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Verify FR-020 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_cli.py (spend)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:20.202597+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15."
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "Verify FR-021 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/common/inference/test_keys.py (per-group key, shared OpenClaw key refused incl symlink)",
+      "pass_fail": "pass",
+      "verified_by": "claude-felix-lead",
+      "verified_at": "2026-12-15T19:55:23.495083+00:00",
+      "notes": "WP reviews by Codex GPT-6 read-only 2026-12-15; console spend limit is set by Kent at provisioning (runbook)."
+    }
+  ],
+  "negative_invariants": []
+}

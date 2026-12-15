@@ -1,0 +1,39 @@
+{
+  "id": "m_meta",
+  "threadId": "tm_meta",
+  "labelIds": [
+    "INBOX",
+    "CATEGORY_UPDATES"
+  ],
+  "snippet": "synthetic",
+  "sizeEstimate": 999,
+  "historyId": "9002",
+  "internalDate": "1765800000000",
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/alternative",
+    "filename": "",
+    "headers": [
+      {
+        "name": "FROM",
+        "value": "updates@example.invalid"
+      },
+      {
+        "name": "to",
+        "value": "felix@example.invalid"
+      },
+      {
+        "name": "subject",
+        "value": "Metadata only"
+      },
+      {
+        "name": "DATE",
+        "value": "Mon, 15 Dec 2026 11:00:00 +0000"
+      },
+      {
+        "name": "list-unsubscribe",
+        "value": "<https://example.invalid/u>"
+      }
+    ]
+  }
+}

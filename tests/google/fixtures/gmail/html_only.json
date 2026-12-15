@@ -1,0 +1,43 @@
+{
+  "id": "m_html",
+  "threadId": "tm_html",
+  "labelIds": [
+    "INBOX",
+    "CATEGORY_SOCIAL"
+  ],
+  "snippet": "synthetic",
+  "sizeEstimate": 1234,
+  "historyId": "9001",
+  "internalDate": "1765800000000",
+  "payload": {
+    "partId": "",
+    "mimeType": "text/html",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Example Sender <sender@example.invalid>"
+      },
+      {
+        "name": "To",
+        "value": "felix@example.invalid"
+      },
+      {
+        "name": "Subject",
+        "value": "Synthetic subject"
+      },
+      {
+        "name": "Date",
+        "value": "Mon, 15 Dec 2026 10:00:00 +0000"
+      },
+      {
+        "name": "Content-Type",
+        "value": "text/html; charset=UTF-8"
+      }
+    ],
+    "body": {
+      "size": 200,
+      "data": "PGh0bWw-PGhlYWQ-PHN0eWxlPnB7Y29sb3I6cmVkfTwvc3R5bGU-PC9oZWFkPjxib2R5PjxzY3JpcHQ-dmFyIHNlY3JldD0nU0NSSVBULU1BUktFUic7PC9zY3JpcHQ-PHA-RmlzaCAmYW1wOyBjaGlwczwvcD48ZGl2PlNlY29uZDxicj5saW5lPC9kaXY-PHVsPjxsaT5vbmU8L2xpPjxsaT50d288L2xpPjwvdWw-PC9ib2R5PjwvaHRtbD4"
+    }
+  }
+}

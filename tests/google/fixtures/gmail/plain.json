@@ -1,0 +1,43 @@
+{
+  "id": "m_plain",
+  "threadId": "tm_plain",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "snippet": "synthetic",
+  "sizeEstimate": 1234,
+  "historyId": "9001",
+  "internalDate": "1765800000000",
+  "payload": {
+    "partId": "",
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Example Sender <sender@example.invalid>"
+      },
+      {
+        "name": "To",
+        "value": "felix@example.invalid"
+      },
+      {
+        "name": "Subject",
+        "value": "Synthetic subject"
+      },
+      {
+        "name": "Date",
+        "value": "Mon, 15 Dec 2026 10:00:00 +0000"
+      },
+      {
+        "name": "Content-Type",
+        "value": "text/plain; charset=\"UTF-8\""
+      }
+    ],
+    "body": {
+      "size": 20,
+      "data": "SGVsbG8gc3ludGhldGljIGJvZHkuCg"
+    }
+  }
+}

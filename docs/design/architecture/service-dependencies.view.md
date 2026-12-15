@@ -4,10 +4,10 @@ doc_type: guide
 level: reference
 status: approved
 owners: [kgale]
-last_validated: 2026-11-23
+last_validated: 2026-12-15
 revision: v1.8
 audience: agents_and_humans
-updated_by: '#1196 (2026-12-08: docker /data drop-in installed) + #1196 (+data_disk /data node: docker requires it through a Tier-0 drop-in, planned until Kent runs setup-data-mount-guard.sh; openclaw-gateway and the held claude services require it; +felix-data-mount-check, the once-per-boot /data alert) + #1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
+updated_by: 'gmail-helper-inference-seam-01M9WC1X (#1225: +felix-gmail-helper and +felix-inference-seam, both planned; +felix_gmail_creds and +email_key config nodes; Gmail API external node) + #1196 (2026-12-08: docker /data drop-in installed) + #1196 (+data_disk /data node: docker requires it through a Tier-0 drop-in, planned until Kent runs setup-data-mount-guard.sh; openclaw-gateway and the held claude services require it; +felix-data-mount-check, the once-per-boot /data alert) + #1181 (+backup-drive-recover: restic-backup requires the drive it recovers; planned until Kent runs the setup script) + crash-loop-unit-alerting-01M858E8 (#1133: +Observability subgraph — felix-canary reads systemd NRestarts and docker RestartCount for crash-loop detection, unprivileged; planned until manifest crash-loop-unit-alerting.yaml is applied) + #1120 (+canonical-livepatch, independent host hardening; no Felix service depends on it) + backup-integrity-observability-01M1414D (#903: +backup-script-drift, observe-only) + crontab-backup-coverage-01M12V87 (#895: +Host-State Capture subgraph — crontab-capture produces into an existing Restic source path; agent-drift-check registered for health) + #699'
 tags: [309, 408, 518, 519, 520, 579, 679, 699, 1120, 1133, 1196]
 ---
 
@@ -84,6 +84,8 @@ graph LR
         escalation["escalation-daily<br/>Tier 3<br/>(JSONL state #309)"]
         calendar["felix-admin-calendar<br/>Tier 3<br/>(judgment-only #699)"]
         calendar_helper["felix-calendar-helper<br/>Tier 3<br/>(on-demand helper, venv #699)"]
+        gmail_helper["felix-gmail-helper<br/>Tier 2, planned<br/>(on-demand helper, venv #1225)"]
+        inference_seam["felix-inference-seam<br/>Tier 2, planned<br/>(on-demand library + CLI #1225)"]
         digest["felix-core-digest<br/>Tier 3"]
     end
 
@@ -109,6 +111,8 @@ graph LR
         url_config["vikunja-base-url.txt<br/>/data/services/openclaw/config/<br/>mode 0644 — #520"]
         gateway_env["openclaw-gateway-env<br/>/data/services/openclaw/secrets/<br/>GOG_KEYRING_PASSWORD"]
         felix_google_creds["felix-google-personal-creds<br/>~/.config/felix/google/personal/<br/>calendar.events token (0600) — #699"]
+        felix_gmail_creds["felix-google-personal-gmail<br/>~/.config/felix/google/personal/<br/>gmail.modify token (0600), planned — #1225"]
+        email_key["anthropic-api-key-email<br/>/data/services/openclaw/secrets/anthropic-email<br/>workspace felix-email (0600), planned — #1225"]
     end
 
     subgraph External["External Dependencies"]
@@ -119,6 +123,7 @@ graph LR
         systemd_user["systemd --user<br/>(claude manager)"]
         gog["gog CLI<br/>(Workspace: mail/drive —<br/>Calendar migrated off #699)"]
         google_cal_api["Google Calendar API v3"]
+        gmail_api["Gmail API<br/>gmail.googleapis.com"]
         livepatch_cloud["livepatch.canonical.com"]
         data_disk["/data<br/>(data.mount, data disk)"]
     end
@@ -147,6 +152,10 @@ graph LR
     calendar -->|"requires<br/>(calendar_helper create, #699)"| calendar_helper
     calendar_helper -->|"requires<br/>(Calendar API v3, direct)"| google_cal_api
     calendar_helper -->|"reads credentials<br/>(personal OAuth token)"| felix_google_creds
+    gmail_helper -->|"requires<br/>(Gmail API; no send path, #1225)"| gmail_api
+    gmail_helper -->|"reads credentials<br/>(gmail.modify token; only consumer)"| felix_gmail_creds
+    inference_seam -->|"requires<br/>(messages API, email workspace key)"| anthropic
+    inference_seam -->|"reads key<br/>(email and smoke budget groups)"| email_key
 
     vikunja_sync -->|"GET /tasks/all<br/>GET /projects<br/>(full-poll, #518)"| vikunja
     vikunja_sync -->|"reads base URL<br/>(#520)"| url_config
@@ -220,3 +229,10 @@ graph LR
   instead of `gog`. The `gog` CLI is retained for its other Workspace surfaces
   (mail/drive) and its `GOG_KEYRING_PASSWORD` credential; only the Calendar
   surface migrated off it (#572 gog residual stays open).
+- **Email foundations are on-demand and planned (#1225)**: `felix-gmail-helper`
+  and `felix-inference-seam` run only when invoked, under the dedicated venv
+  `/data/services/openclaw/felix-email/venv`; nothing depends on them yet (the
+  email triage mission is the first caller). The helper has no send, draft,
+  reply or permanent-delete path, and its token is used only by it. The seam
+  reaches the Anthropic API with a separate workspace key and keeps no email
+  content.

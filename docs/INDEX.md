@@ -4,7 +4,7 @@ doc_type: reference
 status: approved
 owners: [kgale]
 version: "2.1"
-last_validated: 2026-11-30
+last_validated: 2026-12-15
 tags: [1133, 1111, 152, 126, 119, 103, 114, 115, 116, 490, 518/, 507, 572]
 ---
 
@@ -151,6 +151,7 @@ All three runbooks are also listed under *Agent-executable* below.
 - [OpenClaw Agent Setup](<./runbooks/openclaw-agent-setup.md>) — agent deployment + verification; now includes DM-reply lifecycle troubleshooting (#588)
 - [Google Workspace Operations](<./runbooks/google-workspace-ops.md>) — `gog` CLI setup, OAuth flow, pitfalls, common commands, second-account expansion, credential liveness probe auto-detection (#100, ADR-0001, #572). *(Calendar surface migrated off gog to the Felix calendar helper by #699 — see below.)*
 - [Calendar Helper Operations](<./runbooks/calendar-helper-ops.md>) — Felix-owned Google Calendar helper (RFC #681 calendar phase, #699): how to invoke (`python -m scripts.google.calendar_helper`), per-account OAuth creds at `~/.config/felix/google/<account>/`, `--self-check`, re-mint on scope/auth failure, dedicated venv location, exit-code (0/1/2/3) troubleshooting. Replaces `gog calendar create`; closes #679.
+- [Gmail Helper and Inference Seam Operations](<./runbooks/gmail-helper-ops.md>) — Felix Gmail helper (`python -m scripts.google.gmail_helper`; list/read/label/archive/trash, no send path) and the provider-neutral inference seam (`python -m scripts.common.inference`; spend cap, journal, smoke): Kent-only provisioning (gmail.modify re-consent, `gmail-address.txt`, `felix-email` Anthropic key and limit), verification, enabling the liveness probe, rotation, rollback (#1225).
 - [Phone Termius Setup & Recovery](<./runbooks/phone-termius-setup.md>) — iPhone Termius SSH setup (kgale + claude hosts), new-phone enrollment, post-key-rotation recovery, Tailscale SSH ACL gotchas (#575, ADR-0004)
 - [Local Test Gate (pre-push hook)](<./runbooks/local-test-gate.md>) — `.githooks/pre-push` runs `make test` before `git push`; one-time `git config core.hooksPath .githooks` setup; bypass policy (#571)
 - [Smoke checklist — felix-admin-calendar extraction (#579)](<./runbooks/felix-calendar-subagent-extraction-01KTTA33-smoke.md>) — operator-driven post-deploy verification for the felix-calendar-subagent-extraction mission: DM round-trips per subagent, doc-auditor `last-tick.json` freshness, 24h observation window for scheduled outbound flows, decision criteria
