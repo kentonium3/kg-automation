@@ -55,7 +55,16 @@ class RefusedInfo:
 
 
 def request_bytes_bound(prompt_bytes: int, schema_json_bytes: int) -> int:
-    """Upper bound on the bytes (hence input tokens) of the complete provider request."""
+    """Model-input allowance in bytes, used as the input-token ceiling for reservations.
+
+    Counts the UTF-8 bytes of the text the model reads (prompt, caller schema
+    twice because the OpenAI-compatible adapter repeats it in its instruction,
+    plus a fixed allowance for adapter system/tool text). Byte-level BPE never
+    yields more tokens than bytes, so this bounds input tokens. It is NOT a
+    ceiling on serialized HTTP body size: JSON transport escaping (backslashes,
+    control characters) can make the wire body larger, but escaping is removed
+    before tokenization and does not add billed tokens.
+    """
     return prompt_bytes + SCHEMA_COPIES * schema_json_bytes + REQUEST_OVERHEAD_BYTES
 
 
