@@ -187,7 +187,7 @@ TOKENISE_HEADLINE = "BLOCKED — this Bash command could not be tokenised"
 # WP02's discriminators, restated here so a collapse of the four causes into one text is
 # caught from this side too.
 DEDUP_HEADER = "DEDUP (step 2) — no trace of it in this session:"
-REGISTER_CAUSE = "docs/spec-kitty-issues.md was not read"
+REGISTER_CAUSE = "docs/diagnostics/spec-kitty-issues.md was not read"
 QUEUE_CAUSE = "the upstream queue was not searched"
 FOOTER_HEADER = "FOOTER (step 4) — missing from the body:"
 CLOSING_BLOCK = "never by adding a token command"

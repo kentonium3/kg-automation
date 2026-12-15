@@ -62,8 +62,8 @@ publish evidence-backed technical communication within the authorized work.
   Silently working around a resolvable anomaly is prohibited: it destroys the evidence that is
   the only way spec-kitty gets better. This is NOT narrowed by auto-drive — auto-drive removes
   per-step approval, never the duty to surface unexpected conditions.
-- **Exception — the named spec-kitty mission-running repo set** (`kg-automation`, `spec-kitty`,
-  `spec-kitty-analyzer`, `spec-kitty-saas`, `spec-kitty-telescope`, `vikunja-harness`): the
+- **Exception — the named spec-kitty mission-running repo set** (`kg-automation`,
+  `open-kitty/spec-kitty`, `open-kitty/spec-kitty-analyzer`, `vikunja-harness`): the
   **Spec-Kitty workflow-fault detour protocol** (below) supersedes the *stop-and-ask-how-to-proceed*
   step. There you still fully **capture** the evidence (diagnose + file or update the upstream
   issue). Publish trusted technical reports under the scoped-autonomy rule above; run the
@@ -116,8 +116,8 @@ publish evidence-backed technical communication within the authorized work.
   feature / infra / docs-debt / research / rfc).
 
 ## Spec-kitty workflow-fault detour protocol (named repo set)
-- **Applies in:** `kg-automation`, `spec-kitty`, `spec-kitty-analyzer`, `spec-kitty-saas`,
-  `spec-kitty-telescope`, `vikunja-harness`. On ANY unexpected spec-kitty (or sibling-tooling)
+- **Applies in:** `kg-automation`, `open-kitty/spec-kitty`, `open-kitty/spec-kitty-analyzer`,
+  `vikunja-harness`. On ANY unexpected spec-kitty (or sibling-tooling)
   workflow fault in these repos, run the protocol
   `~/repos/kg-automation/docs/runbooks/spec-kitty-workflow-fault-protocol.md` **autonomously** —
   do NOT stop to ask how to proceed when a workaround is pre-known. Evidence-preservation is

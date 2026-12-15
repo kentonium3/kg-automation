@@ -19,7 +19,7 @@ handful of things that genuinely vary by repo are isolated in **§8 Per-repo par
 the only section a new repo needs to fill in. Nothing else should be re-derived per repo.
 
 > **Authoring convention.** This file is authored in `spec-kitty-qa` and is **read-only from any
-> other context** — same convention as `docs/spec-kitty-issues.md`. If you are working from another
+> other context** — same convention as `docs/diagnostics/spec-kitty-issues.md`. If you are working from another
 > repo, read it and do not edit it; report corrections rather than making them here.
 
 > **Promoted from project memory 2026-08-24, and generalised from one repo to all.** These rules
@@ -50,34 +50,31 @@ instead of re-diagnosed**, and the register and memory stop drifting from realit
 
 ### The three queries
 
-> ⚠ **Which repositories.** We file into `spec-kitty/spec-kitty`,
-> `spec-kitty/spec-kitty-saas` and `spec-kitty/spec-kitty-planning`. (Updated 2026-09-27: the
-> former `EXPERIMENTAL-*` names are retired; `EXPERIMENTAL-spec-kitty` is ARCHIVED and does not
-> redirect, so sweeping it returned silence rather than an error.)
+> ⚠ **Which repositories.** We file into `open-kitty/spec-kitty`. (Updated 2026-12-15: the
+> open-source project moved to the `open-kitty` org, and the commercial `spec-kitty` org closes at
+> the end of 2026. `spec-kitty-saas` and `spec-kitty-planning` did not move and are no longer swept.
+> Updated 2026-09-27: the former `EXPERIMENTAL-*` names are retired; `EXPERIMENTAL-spec-kitty` is
+> ARCHIVED and does not redirect, so sweeping it returned silence rather than an error.)
 > **These names are expected to change again at the rename**, and this file is not the authority
-> for them — `UPSTREAM_TARGETS` in `scripts/hooks/_hook_lib.py` is. If the two disagree, the code
+> for them — `UPSTREAM_TARGETS` in `.agents/autonomous-run-guard/scripts/hooks/_hook_lib.py` is. If the two disagree, the code
 > is right and this section is stale; fix it here rather than working around it.
 >
 > ⚠ **Query 3 does not name a repository at all, and that is the point.** Each reference in the
-> register carries its own (`Priivacy-ai/spec-kitty#3594`), because most of our history lives
+> register carries its own (`spec-kitty/spec-kitty#7988`), because most of our history lives
 > under the retiring organisation while new filings do not. Sweeping bare numbers against one
 > hard-coded repository is what produced the failure below.
 
 ```bash
 # 1. What WE reported, and where it now stands (filings are authored by the operator account)
-gh issue list --repo spec-kitty/spec-kitty --author @me --state all \
-  --json number,title,state
-gh issue list --repo spec-kitty/spec-kitty-saas --author @me --state all \
-  --json number,title,state
-gh issue list --repo spec-kitty/spec-kitty-planning --author @me --state all \
+gh issue list --repo open-kitty/spec-kitty --author @me --state all \
   --json number,title,state
 
 # 2. What closed upstream recently — the fixes we may now be entitled to
-gh issue list --repo spec-kitty/spec-kitty --state closed --limit 100 \
+gh issue list --repo open-kitty/spec-kitty --state closed --limit 100 \
   --search "closed:>=<date-of-last-sweep>" --json number,title,closedAt
 
 # 3. Cross-check every upstream ref the register cites, each against its OWN repository
-for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" docs/spec-kitty-issues.md | sort -u); do
+for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" docs/diagnostics/spec-kitty-issues.md | sort -u); do
   gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title
 done
 ```
@@ -127,13 +124,13 @@ Both are avoidable. Neither is exotic.
 
 ### 1a. A tooling fault with no documented workaround
 
-Governed by [`spec-kitty-workflow-fault-protocol.md`](spec-kitty-workflow-fault-protocol.md),
+Governed by [`spec-kitty-workflow-fault-protocol.md`](../../../../docs/runbooks/spec-kitty-workflow-fault-protocol.md),
 which **narrows** the always-on "stop on any unexpected spec-kitty behaviour" rule for this repo set
 (`spec-kitty-qa` included). Its autonomy contract: diagnose + track satisfies the evidence duty;
 **halting is not required.** Only two stops — `[STOP-A]` before posting upstream copy, `[STOP-B]`
 when no *documented* workaround exists.
 
-⚠ **"Pre-known" means documented** — in `docs/spec-kitty-issues.md`, an upstream issue, or project
+⚠ **"Pre-known" means documented** — in `docs/diagnostics/spec-kitty-issues.md`, an upstream issue, or project
 memory. An improvised workaround is a *silent* workaround and is prohibited.
 
 ### 1b. ⚑ A mission input question — the usual culprit
@@ -370,10 +367,10 @@ Fill this in per repo; do not re-derive §1–§7.
 |---|---|
 | **Detour latitude granted?** | Yes — and the repo is named in the fault protocol's scope line. |
 | **Product-under-test (never edit)** | `spec-kitty-saas`. Bugs there are **findings**. |
-| **Copy-gate exception** | Issues/PRs/comments that stay inside a repository we own need no pre-review. Anything to an **upstream** repository does — and upstream now means *anything not in `OURS`*, so `Priivacy-ai/*`, `spec-kitty/EXPERIMENTAL-*` and any name they are renamed to are all covered without editing a list. The ownership set is `OURS` in `scripts/hooks/_hook_lib.py`. |
+| **Copy-gate exception** | Issues/PRs/comments that stay inside a repository we own need no pre-review. Anything to an **upstream** repository does — and upstream now means *anything not in `OURS`*, so `Priivacy-ai/*`, `spec-kitty/EXPERIMENTAL-*` and any name they are renamed to are all covered without editing a list. The ownership set is `OURS` in `.agents/autonomous-run-guard/scripts/hooks/_hook_lib.py`. |
 | **Suite command + floor** | `.venv/bin/python -m pytest` (the bare console script fails at plugin import). Floor = last known-green count, currently **2230 passed, 6 skipped**. |
 | **Gate** | GitHub Actions `pytest` on every PR. |
-| **Workaround register** | `docs/spec-kitty-issues.md` — **read at mission start.** |
+| **Workaround register** | `docs/diagnostics/spec-kitty-issues.md` — **read at mission start.** |
 | **Drafts staging** | `docs/drafts/` — delete on posting. |
 | **Auto-merge to main** | Authorised when green **and** both Codex checkpoints clean. |
 | **Vehicle default** | **Full spec-kitty mission** for code where scope justifies it (**D-2**). |
@@ -493,9 +490,9 @@ rather than sleeping, and note that launching a peer with `SendMessage` in `--al
 
 ## Cross-references
 
-- Tooling faults: [`spec-kitty-workflow-fault-protocol.md`](spec-kitty-workflow-fault-protocol.md)
-- Workaround register — **read at mission start**: [`../spec-kitty-issues.md`](../spec-kitty-issues.md)
-- Filing mechanics: [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md)
+- Tooling faults: [`spec-kitty-workflow-fault-protocol.md`](../../../../docs/runbooks/spec-kitty-workflow-fault-protocol.md)
+- Workaround register — **read at mission start**: [`docs/diagnostics/spec-kitty-issues.md`](../../../../docs/diagnostics/spec-kitty-issues.md)
+- Filing mechanics: [`spec-kitty-bug-reporting.md`](../../../../docs/runbooks/spec-kitty-bug-reporting.md)
 - Upstream source of the autonomy contract: `kg-automation`, `.agents/autopilot/` — the
   repo-agnostic operating contract these rules were adapted from. **This runbook is the operative
   source for spec-kitty repos**; consult that one only when changing the doctrine itself.

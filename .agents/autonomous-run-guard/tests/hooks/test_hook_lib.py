@@ -57,6 +57,13 @@ import pytest
 from hooks import _hook_lib as lib
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+#: The kg-automation checkout the guard lives in (the guard is staged under `.agents/`).
+KG_ROOT = Path(__file__).resolve().parents[4]
+
+#: Ours, written out so a wrong `lib.OURS` cannot agree with it. Was
+#: `spec-kitty/spec-kitty-qa` until 2026-12-15 (lead ruling, option A).
+OUR_REPO = "kentonium3/kg-automation"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 GATE = SCRIPTS_DIR / "hooks" / "mission_lifecycle_gate.py"
 HOOKS_DIR = SCRIPTS_DIR / "hooks"
@@ -1110,8 +1117,8 @@ def test_the_last_target_flag_wins_and_a_repo_inside_a_value_is_not_a_target() -
     """
     argv = ["gh", "issue", "create", "--repo", "Priivacy-ai/spec-kitty",
             "--body", "see Priivacy-ai/spec-kitty#3728",
-            "--repo", "spec-kitty/spec-kitty-qa"]
-    assert lib.target_repo(argv) == "spec-kitty/spec-kitty-qa"
+            "--repo", OUR_REPO]
+    assert lib.target_repo(argv) == OUR_REPO
     assert lib.is_ours(lib.target_repo(argv))
     assert not lib.names_upstream(argv)
 
@@ -1143,12 +1150,12 @@ _FORM_IDS = ("sep", "eq", "short", "short-attached", "short-eq")
     [
         pytest.param(
             "Priivacy-ai/spec-kitty",
-            "spec-kitty/spec-kitty-qa",
+            OUR_REPO,
             False,
             id="upstream-then-ours",
         ),
         pytest.param(
-            "spec-kitty/spec-kitty-qa",
+            OUR_REPO,
             "Priivacy-ai/spec-kitty",
             True,
             id="ours-then-upstream",
@@ -1252,9 +1259,9 @@ def test_a_host_qualified_spelling_of_our_own_tracker_is_still_ours(value_form: 
     awards a sweep marker for a sweep of our own issues — T004's gaming path, reopened
     by a prefix the tool documents in its own `--help`.
     """
-    argv = ["gh", "issue", "list", "--repo", value_form.format(repo="spec-kitty/spec-kitty-qa")]
+    argv = ["gh", "issue", "list", "--repo", value_form.format(repo=OUR_REPO)]
     assert lib.is_ours(lib.target_repo(argv)), (
-        f"`--repo {value_form.format(repo='spec-kitty/spec-kitty-qa')}` reaches our own "
+        f"`--repo {value_form.format(repo=OUR_REPO)}` reaches our own "
         "tracker in `gh` but did not classify as ours"
     )
     assert not lib.names_upstream(argv)
@@ -1293,9 +1300,9 @@ def test_a_value_gh_refuses_is_not_repaired(value: str) -> None:
 @pytest.mark.parametrize(
     "value",
     [
-        "evil.example/spec-kitty/spec-kitty-qa",
-        "https://evil.example/spec-kitty/spec-kitty-qa",
-        "git@evil.example:spec-kitty/spec-kitty-qa",
+        f"evil.example/{OUR_REPO}",
+        f"https://evil.example/{OUR_REPO}",
+        f"git@evil.example:{OUR_REPO}",
     ],
 )
 def test_the_same_name_on_another_host_is_not_ours(value: str) -> None:
@@ -1428,7 +1435,7 @@ def test_a_filing_is_classified_by_the_winning_flag_in_every_spelling(form: str)
     """
     argv = [
         "gh", "issue", "create",
-        "--repo", "spec-kitty/spec-kitty-qa",
+        "--repo", OUR_REPO,
         *form.format(repo="Priivacy-ai/spec-kitty").split(),
         "--title", "x",
     ]
@@ -1440,7 +1447,7 @@ def test_a_filing_is_classified_by_the_winning_flag_in_every_spelling(form: str)
     reversed_argv = [
         "gh", "issue", "create",
         *form.format(repo="Priivacy-ai/spec-kitty").split(),
-        "--repo", "spec-kitty/spec-kitty-qa",
+        "--repo", OUR_REPO,
         "--title", "x",
     ]
     assert lib.is_ours(lib.target_repo(reversed_argv))
@@ -1450,9 +1457,9 @@ def test_a_filing_is_classified_by_the_winning_flag_in_every_spelling(form: str)
 @pytest.mark.parametrize(
     "reference",
     [
-        "spec-kitty/spec-kitty-qa",
-        "spec-kitty/SPEC-KITTY-QA",
-        "Spec-Kitty/Spec-Kitty-QA",
+        "kentonium3/kg-automation",
+        "kentonium3/KG-AUTOMATION",
+        "Kentonium3/Kg-Automation",
     ],
 )
 def test_ours_is_matched_case_insensitively(reference: str) -> None:
@@ -1465,15 +1472,21 @@ def test_ours_is_matched_case_insensitively(reference: str) -> None:
     "reference,why",
     [
         pytest.param(
-            "spec-kitty/spec-kitty",
-            "the prefix-adjacent pair: `'spec-kitty/spec-kitty' in "
-            "'spec-kitty/spec-kitty-qa'` is True, so a substring comparison inverts this",
+            "kentonium3/kg-auto",
+            "the prefix-adjacent pair: `'kentonium3/kg-auto' in "
+            "'kentonium3/kg-automation'` is True, so a substring comparison inverts this",
             id="prefix-adjacent",
         ),
         pytest.param(
-            "spec-kitty/spec-kitty-qa-fork",
+            "kentonium3/kg-automation-fork",
             "our name is a PREFIX of this one; equality, not startswith",
             id="our-name-is-a-prefix",
+        ),
+        pytest.param(
+            "spec-kitty/spec-kitty-qa",
+            "stays in the closing spec-kitty org; left OURS 2026-12-15 (option A), so a "
+            "filing into it fails closed",
+            id="closing-org-qa",
         ),
         pytest.param("spec-kitty/", "a bare org is not a repository", id="bare-org"),
         pytest.param("spec-kitty", "an org alone is not a reference", id="org-only"),
@@ -1513,7 +1526,7 @@ def test_names_upstream_is_true_for_everything_that_is_not_ours(repo: str) -> No
 def test_names_upstream_is_false_for_our_own_tracker_and_for_no_target() -> None:
     """PAIRED POSITIVE-SIDE: without this, `def names_upstream(...): return True` passes
     every assertion above."""
-    assert not lib.names_upstream(["gh", "issue", "list", "--repo", "spec-kitty/spec-kitty-qa"])
+    assert not lib.names_upstream(["gh", "issue", "list", "--repo", OUR_REPO])
     assert not lib.names_upstream(["gh", "issue", "list", "--state", "all"])
 
 
@@ -1533,6 +1546,47 @@ def _all_printed_remedies(ledger: Path) -> str:
         "\n".join(line for lines in lib.MARKER_COMMANDS.values() for line in lines)
         + "\n"
         + lib.corrupt_ledger_denial(ledger, "JSONDecodeError")
+    )
+
+
+#: The one queue we still file into after the 2026-12-15 open-kitty move, written out.
+#: ⚠ A DATED DECISION PIN, not a liveness check: it goes red when the target set changes,
+#: and updating it together with `UPSTREAM_TARGETS` is the intended edit. What it guards
+#: is the year-end closure of the `spec-kitty` org — a remedy naming a repo in that org
+#: stops being runnable on 2027-01-01, which is the livelock the constant's note records.
+EXPECTED_SWEEP_QUEUES = {"open-kitty/spec-kitty"}
+
+
+def test_every_printed_remedy_names_only_the_queues_that_survive_the_closure(
+    tmp_path: Path,
+) -> None:
+    """Risk: a remedy keeps naming a repo in the closing `spec-kitty` org and livelocks
+    mission start after year end. Covers every printed site (`MARKER_COMMANDS` and the
+    corrupt-ledger denial)."""
+    printed = _all_printed_remedies(tmp_path / "ledger.json")
+    referenced = {
+        ref for ref in re.findall(r"--repo[= ](\S+)", printed) if "$" not in ref
+    }
+    assert referenced == EXPECTED_SWEEP_QUEUES, (
+        f"remedies name {sorted(referenced)}; expected exactly {sorted(EXPECTED_SWEEP_QUEUES)}"
+    )
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        pytest.param(lib.REGISTER, id="register"),
+        pytest.param(lib.RUNBOOK, id="lifecycle-runbook"),
+    ],
+)
+def test_every_path_a_denial_prints_exists_in_this_checkout(printed: str) -> None:
+    """Risk: a denial prints a path that does not exist, so `cat`, `grep` or a reader
+    following it fails on the step the gate demands. The paths were spec-kitty-qa ones until
+    2026-12-15; the register moved to `docs/diagnostics/` on 2026-12-11 (kg-automation#1216)
+    and the guard is staged under `.agents/autonomous-run-guard/`. The filing guard's own
+    printed paths are checked in `test_upstream_filing_guard.py`."""
+    assert (KG_ROOT / printed).is_file(), (
+        f"{printed} does not exist under {KG_ROOT}; the printed remedy cannot be followed"
     )
 
 

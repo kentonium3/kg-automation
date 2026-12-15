@@ -25,7 +25,7 @@ when both are installed. A default is a convenience; every test or report names 
 
 | Implementation | Source and defect tracker | Normal update target |
 | --- | --- | --- |
-| Python | `spec-kitty/spec-kitty` | Current development `main`; after the planned 4.0.0 release and feature freeze, the upstream-designated bug-fix branch or release |
+| Python | `open-kitty/spec-kitty` | Current development `main`; after the planned 4.0.0 release and feature freeze, the upstream-designated bug-fix branch or release |
 | Go | `spec-kitty/spec-kitty-redesign` | Current `main`, pinned to an exact commit |
 
 The Python 4.0.0 release/freeze is a planned transition, not a claim that it has happened. Confirm
