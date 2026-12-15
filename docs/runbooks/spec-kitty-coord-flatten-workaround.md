@@ -29,8 +29,8 @@ checkout**, so all artifacts + status route to the feature branch and the fricti
 
 | Upstream | What | Our tracker |
 |----------|------|-------------|
-| [Priivacy-ai/spec-kitty#2533](https://github.com/Priivacy-ai/spec-kitty/issues/2533) | PR-bound `--start-branch` mission gets redundant coord topology; coord worktree stranded → `spec-commit` split-brain fallback | kentonium3/kg-automation#709 |
-| [Priivacy-ai/spec-kitty#2549](https://github.com/Priivacy-ai/spec-kitty/issues/2549) | `move-task --force` from a lane commits `status.*` to the lane branch (self-rejected); `finalize-tasks --json` reports one `commit_hash` across a two-branch commit set | kentonium3/kg-automation#710 |
+| [open-kitty/spec-kitty#2533](https://github.com/open-kitty/spec-kitty/issues/2533) | PR-bound `--start-branch` mission gets redundant coord topology; coord worktree stranded → `spec-commit` split-brain fallback | kentonium3/kg-automation#709 |
+| [open-kitty/spec-kitty#2549](https://github.com/open-kitty/spec-kitty/issues/2549) | `move-task --force` from a lane commits `status.*` to the lane branch (self-rejected); `finalize-tasks --json` reports one `commit_hash` across a two-branch commit set | kentonium3/kg-automation#710 |
 
 When both are released **and** we've upgraded to consume them, retest the solo PR-bound flow and
 retire this runbook (advance the trackers to `upstream-released`).
