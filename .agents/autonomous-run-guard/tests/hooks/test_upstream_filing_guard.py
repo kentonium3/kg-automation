@@ -1009,6 +1009,9 @@ def test_the_rule_and_the_remedy_follow_a_change_to_the_canonical_sets(
     assert OUR_REPO not in rule, "a hand-copied literal survived the swap"
     assert OUR_REPO not in remedy, "a hand-copied literal survived the swap"
     assert "open-kitty/spec-kitty" not in remedy, "a hand-copied literal survived the swap"
+    assert "spec-kitty/spec-kitty-qa" not in rule, "a retired literal survived the swap"
+    assert "spec-kitty/spec-kitty-qa" not in remedy, "a retired literal survived the swap"
+    assert "EXPERIMENTAL" not in remedy, "a retired literal survived the swap"
 
 
 # =============================================================================

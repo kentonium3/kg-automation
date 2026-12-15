@@ -176,7 +176,10 @@ HOOKS_ROOT_ENV = "SPEC_KITTY_HOOKS_ROOT"
 
 RETENTION_DAYS = 14
 
-RUNBOOK = "docs/runbooks/autonomous-run-protocol.md"
+#: Printed paths are relative to the kg-automation checkout root, where the guard is staged
+#: under `.agents/autonomous-run-guard/` (received 2026-09-06). Before 2026-12-15 they were
+#: spec-kitty-qa paths and did not resolve here; `test_hook_lib.py` now asserts each exists.
+RUNBOOK = ".agents/autonomous-run-guard/docs/runbooks/autonomous-run-protocol.md"
 #: Relative to the kg-automation checkout root. The register moved here from spec-kitty-qa
 #: on 2026-12-11 (kg-automation#1216); the old `docs/spec-kitty-issues.md` path printed a
 #: remedy whose `cat`/`grep` could not run. Matching is by basename, so this is text only.
@@ -649,7 +652,8 @@ def _marker_commands() -> dict[str, tuple[str, ...]]:
     # against a register whose refs are qualified.
     refs: list[str] = [
         f'for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" {REGISTER} | sort -u); do',
-        '  gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title',
+        '  gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title \\',
+        '    || echo "UNRESOLVED $ref (repository gone or renamed: check it by hand)"',
         "done",
     ]
     for target in UPSTREAM_TARGETS:

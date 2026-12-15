@@ -101,7 +101,7 @@ FOOTER_MARKER = "Authored by"
 #: words `gh` and `issue` both appear at all.
 _FILING_SHAPE_RE = re.compile(r"\bgh\b[\s\S]*\bissue\b|\bissue\b[\s\S]*\bgh\b")
 RUNBOOK = "docs/runbooks/spec-kitty-bug-reporting.md"
-TEMPLATE = "docs/templates/spec-kitty-bug-report-external-template.md"
+TEMPLATE = "docs/diagnostics/spec-kitty-bug-report-external-template.md"
 REGISTER = "spec-kitty-issues.md"
 
 #: `gh issue <verb>` values this guard gates. Compared by token POSITION.
