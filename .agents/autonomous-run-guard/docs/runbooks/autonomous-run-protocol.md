@@ -50,34 +50,31 @@ instead of re-diagnosed**, and the register and memory stop drifting from realit
 
 ### The three queries
 
-> ⚠ **Which repositories.** We file into `spec-kitty/spec-kitty`,
-> `spec-kitty/spec-kitty-saas` and `spec-kitty/spec-kitty-planning`. (Updated 2026-09-27: the
-> former `EXPERIMENTAL-*` names are retired; `EXPERIMENTAL-spec-kitty` is ARCHIVED and does not
-> redirect, so sweeping it returned silence rather than an error.)
+> ⚠ **Which repositories.** We file into `open-kitty/spec-kitty`. (Updated 2026-12-15: the
+> open-source project moved to the `open-kitty` org, and the commercial `spec-kitty` org closes at
+> the end of 2026. `spec-kitty-saas` and `spec-kitty-planning` did not move and are no longer swept.
+> Updated 2026-09-27: the former `EXPERIMENTAL-*` names are retired; `EXPERIMENTAL-spec-kitty` is
+> ARCHIVED and does not redirect, so sweeping it returned silence rather than an error.)
 > **These names are expected to change again at the rename**, and this file is not the authority
 > for them — `UPSTREAM_TARGETS` in `scripts/hooks/_hook_lib.py` is. If the two disagree, the code
 > is right and this section is stale; fix it here rather than working around it.
 >
 > ⚠ **Query 3 does not name a repository at all, and that is the point.** Each reference in the
-> register carries its own (`Priivacy-ai/spec-kitty#3594`), because most of our history lives
+> register carries its own (`spec-kitty/spec-kitty#7988`), because most of our history lives
 > under the retiring organisation while new filings do not. Sweeping bare numbers against one
 > hard-coded repository is what produced the failure below.
 
 ```bash
 # 1. What WE reported, and where it now stands (filings are authored by the operator account)
-gh issue list --repo spec-kitty/spec-kitty --author @me --state all \
-  --json number,title,state
-gh issue list --repo spec-kitty/spec-kitty-saas --author @me --state all \
-  --json number,title,state
-gh issue list --repo spec-kitty/spec-kitty-planning --author @me --state all \
+gh issue list --repo open-kitty/spec-kitty --author @me --state all \
   --json number,title,state
 
 # 2. What closed upstream recently — the fixes we may now be entitled to
-gh issue list --repo spec-kitty/spec-kitty --state closed --limit 100 \
+gh issue list --repo open-kitty/spec-kitty --state closed --limit 100 \
   --search "closed:>=<date-of-last-sweep>" --json number,title,closedAt
 
 # 3. Cross-check every upstream ref the register cites, each against its OWN repository
-for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" docs/spec-kitty-issues.md | sort -u); do
+for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" docs/diagnostics/spec-kitty-issues.md | sort -u); do
   gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title
 done
 ```

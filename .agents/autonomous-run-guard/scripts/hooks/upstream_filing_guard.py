@@ -213,7 +213,7 @@ def context(text: str) -> None:
 DRAFT_CONTEXT = f"""You are writing to docs/drafts/, which stages copy destined to leave this repo.
 {RUNBOOK} governs it. Required BEFORE drafting, not after:
 
-  2a. Read docs/{REGISTER} FIRST. If the symptom is already there, apply the workaround
+  2a. Read docs/diagnostics/{REGISTER} FIRST. If the symptom is already there, apply the workaround
       and stop — and check whether an existing row attributes it to a cause that no
       longer holds.
   2b. Search the upstream queue, open AND closed:
@@ -289,7 +289,7 @@ def build_denial(missing_register: bool, missing_queue: bool, missing_footer: bo
     if missing_register or missing_queue:
         lines.append("DEDUP (step 2) — no trace of it in this session:")
         if missing_register:
-            lines.append(f"  ✗ docs/{REGISTER} was not read. Read it FIRST: it answers a")
+            lines.append(f"  ✗ docs/diagnostics/{REGISTER} was not read. Read it FIRST: it answers a")
             lines.append("    question the queue cannot — whether the symptom is expected, and")
             lines.append("    whether an existing row blames a cause that no longer holds.")
         if missing_queue:

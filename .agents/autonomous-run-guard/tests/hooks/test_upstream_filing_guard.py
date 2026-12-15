@@ -69,7 +69,7 @@ GUARD = REPO_ROOT / "scripts" / "hooks" / "upstream_filing_guard.py"
 # Asserted as literals against the rendered string, never imported from the guard: a test
 # that finds the guard's own constant in the guard's own output has checked nothing.
 DEDUP_HEADER = "DEDUP (step 2) — no trace of it in this session:"
-REGISTER_CAUSE = "docs/spec-kitty-issues.md was not read"
+REGISTER_CAUSE = "docs/diagnostics/spec-kitty-issues.md was not read"
 QUEUE_CAUSE = "the upstream queue was not searched"
 FOOTER_HEADER = "FOOTER (step 4) — missing from the body:"
 FOOTER_TEMPLATE_AUTHOR = "**Authored by**: Kent Gale & <agent, model>, <date>"
@@ -573,8 +573,11 @@ def test_the_denial_names_the_register_when_only_the_bash_read_is_missing(
 # what stops an allow-assertion passing vacuously, and it is not relaxed here.
 # =============================================================================
 
-#: Ours. Full ``owner/name``, matching ``_hook_lib.OURS``.
-OUR_REPO = "spec-kitty/spec-kitty-qa"
+#: Ours. Full ``owner/name``, matching ``_hook_lib.OURS``. Written out rather than read
+#: from ``OURS`` so a wrong module value cannot make these cases agree with it. Was
+#: ``spec-kitty/spec-kitty-qa`` until 2026-12-15: that tracker stays in the closing
+#: ``spec-kitty`` org and is no longer ours (lead ruling, option A).
+OUR_REPO = "kentonium3/kg-automation"
 
 #: ⚠ POST-RENAME, and deliberately not yet in ``UPSTREAM_TARGETS``. The property the
 #: mission delivers is that a repository the guard has never been told about is gated
@@ -583,10 +586,11 @@ OUR_REPO = "spec-kitty/spec-kitty-qa"
 POST_RENAME_SAAS = "spec-kitty/spec-kitty-saas"
 
 #: ⚠ A PREFIX OF ``OUR_REPO``, and that is the whole reason it is here:
-#: ``"spec-kitty/spec-kitty" in "spec-kitty/spec-kitty-qa"`` is True. Under a substring
+#: ``"kentonium3/kg-auto" in "kentonium3/kg-automation"`` is True. Under a substring
 #: comparison our own tracker would satisfy a filing into a DIFFERENT repository. This
-#: is upstream and must be gated.
-ADJACENT_TO_OURS = "spec-kitty/spec-kitty"
+#: is upstream and must be gated. (Was ``spec-kitty/spec-kitty`` against the old
+#: ``spec-kitty/spec-kitty-qa``; re-pointed 2026-12-15 so the mutant is still killed.)
+ADJACENT_TO_OURS = "kentonium3/kg-auto"
 
 #: A body that cites the other side of the ownership line. Quoted into ``--body`` by
 #: ``filing_command``, so it carries no double quote of its own.
@@ -616,7 +620,7 @@ def test_filing_into_a_repository_that_merely_shares_our_prefix_is_denied(
 ) -> None:
     """The deny half, and the one that pins FULL-STRING comparison rather than substring.
 
-    ``spec-kitty/spec-kitty`` is a proper prefix of ``spec-kitty/spec-kitty-qa``, so a
+    ``kentonium3/kg-auto`` is a proper prefix of ``kentonium3/kg-automation``, so a
     membership test written with ``in`` — in either direction — classifies it as ours and
     allows it. It is not ours, and with no evidence in the session it must deny.
 
@@ -688,6 +692,32 @@ def test_a_post_rename_repository_is_gated_without_any_edit_to_the_ownership_set
 
     assert OWNERSHIP_CAUSE in reason
     assert POST_RENAME_SAAS in reason
+
+
+@pytest.mark.parametrize(
+    "repo",
+    [
+        pytest.param("open-kitty/spec-kitty", id="open-kitty-cli"),
+        pytest.param("spec-kitty/spec-kitty-qa", id="closing-org-qa"),
+    ],
+)
+def test_the_open_kitty_move_leaves_every_non_ours_filing_gated(
+    tmp_path: Path, repo: str
+) -> None:
+    """The 2026-12-15 move, at the filing gate. Risk: the guard goes inert on a repo we
+    now file into, or keeps waving through the tracker that stopped being ours.
+
+    ``open-kitty/spec-kitty`` is where the CLI moved. ``spec-kitty/spec-kitty-qa`` stays in
+    the closing ``spec-kitty`` org and left ``OURS`` (lead ruling, option A), so a filing
+    into it is now upstream and must be gated: the fail-closed direction. Paired with
+    ``test_filing_into_our_own_repository_is_allowed_with_no_evidence_at_all``.
+    """
+    command = filing_command(UNFOOTERED_BODY, repo=repo)
+
+    reason = assert_deny(run_bash(f"okmove-{repo.replace('/', '-')}", command, tmpdir=tmp_path))
+
+    assert OWNERSHIP_CAUSE in reason
+    assert repo in reason
 
 
 def test_a_post_rename_repository_allows_once_the_runbook_evidence_exists(
@@ -976,9 +1006,9 @@ def test_the_rule_and_the_remedy_follow_a_change_to_the_canonical_sets(
     assert "acme/renamed-tracker" in rule, "the rule text does not derive from OURS"
     assert "acme/renamed-tracker" in remedy, "the remedy does not derive from OURS"
     assert "acme/renamed-upstream" in remedy, "the example does not derive from UPSTREAM_TARGETS"
-    assert "spec-kitty/spec-kitty-qa" not in rule, "a hand-copied literal survived the swap"
-    assert "spec-kitty/spec-kitty-qa" not in remedy, "a hand-copied literal survived the swap"
-    assert "EXPERIMENTAL" not in remedy, "a hand-copied literal survived the swap"
+    assert OUR_REPO not in rule, "a hand-copied literal survived the swap"
+    assert OUR_REPO not in remedy, "a hand-copied literal survived the swap"
+    assert "open-kitty/spec-kitty" not in remedy, "a hand-copied literal survived the swap"
 
 
 # =============================================================================
@@ -994,7 +1024,7 @@ def test_the_rule_and_the_remedy_follow_a_change_to_the_canonical_sets(
 # runbook actually tells people to use, so it would be exercised by default.
 # =============================================================================
 
-OUR_TRACKER = "spec-kitty/spec-kitty-qa"
+OUR_TRACKER = OUR_REPO
 OURS_QUEUE_SEARCH = f'gh issue list --repo {OUR_TRACKER} --search "symptom" --state all'
 DEDUP_OURS = f"python3 scripts/upstream_dedup.py --repo {OUR_TRACKER} --query symptom"
 DEDUP_UPSTREAM = (
