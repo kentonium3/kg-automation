@@ -973,6 +973,19 @@ def test_the_denial_text_derives_from_the_canonical_sets(tmp_path: Path) -> None
     assert "Priivacy-ai" not in reason, "the retired organisation prefix must not reappear"
 
 
+def test_every_path_the_filing_denial_prints_exists_in_this_checkout() -> None:
+    """Risk: the filing denial sends a human to a runbook or template that does not exist.
+    Until 2026-12-15 `TEMPLATE` named `docs/templates/`, a spec-kitty-qa path; in
+    kg-automation the template lives in `docs/diagnostics/`. Reads the guard's own
+    constants, so a regression in the printed text is what goes red."""
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    from hooks import upstream_filing_guard as guard
+
+    kg_root = REPO_ROOT.parents[1]
+    for printed in (guard.TEMPLATE, guard.RUNBOOK):
+        assert (kg_root / printed).is_file(), f"{printed} does not exist under {kg_root}"
+
+
 def test_the_rule_and_the_remedy_follow_a_change_to_the_canonical_sets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

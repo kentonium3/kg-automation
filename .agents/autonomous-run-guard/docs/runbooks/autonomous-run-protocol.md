@@ -75,8 +75,7 @@ gh issue list --repo open-kitty/spec-kitty --state closed --limit 100 \
 
 # 3. Cross-check every upstream ref the register cites, each against its OWN repository
 for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" docs/diagnostics/spec-kitty-issues.md | sort -u); do
-  gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title \
-    || echo "UNRESOLVED $ref (repository gone or renamed: check it by hand)"
+  gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title
 done
 ```
 
@@ -125,7 +124,7 @@ Both are avoidable. Neither is exotic.
 
 ### 1a. A tooling fault with no documented workaround
 
-Governed by [`spec-kitty-workflow-fault-protocol.md`](spec-kitty-workflow-fault-protocol.md),
+Governed by [`spec-kitty-workflow-fault-protocol.md`](../../../../docs/runbooks/spec-kitty-workflow-fault-protocol.md),
 which **narrows** the always-on "stop on any unexpected spec-kitty behaviour" rule for this repo set
 (`spec-kitty-qa` included). Its autonomy contract: diagnose + track satisfies the evidence duty;
 **halting is not required.** Only two stops — `[STOP-A]` before posting upstream copy, `[STOP-B]`
@@ -368,7 +367,7 @@ Fill this in per repo; do not re-derive §1–§7.
 |---|---|
 | **Detour latitude granted?** | Yes — and the repo is named in the fault protocol's scope line. |
 | **Product-under-test (never edit)** | `spec-kitty-saas`. Bugs there are **findings**. |
-| **Copy-gate exception** | Issues/PRs/comments that stay inside a repository we own need no pre-review. Anything to an **upstream** repository does — and upstream now means *anything not in `OURS`*, so `Priivacy-ai/*`, `spec-kitty/EXPERIMENTAL-*` and any name they are renamed to are all covered without editing a list. The ownership set is `OURS` in `scripts/hooks/_hook_lib.py`. |
+| **Copy-gate exception** | Issues/PRs/comments that stay inside a repository we own need no pre-review. Anything to an **upstream** repository does — and upstream now means *anything not in `OURS`*, so `Priivacy-ai/*`, `spec-kitty/EXPERIMENTAL-*` and any name they are renamed to are all covered without editing a list. The ownership set is `OURS` in `.agents/autonomous-run-guard/scripts/hooks/_hook_lib.py`. |
 | **Suite command + floor** | `.venv/bin/python -m pytest` (the bare console script fails at plugin import). Floor = last known-green count, currently **2230 passed, 6 skipped**. |
 | **Gate** | GitHub Actions `pytest` on every PR. |
 | **Workaround register** | `docs/diagnostics/spec-kitty-issues.md` — **read at mission start.** |
@@ -491,9 +490,9 @@ rather than sleeping, and note that launching a peer with `SendMessage` in `--al
 
 ## Cross-references
 
-- Tooling faults: [`spec-kitty-workflow-fault-protocol.md`](spec-kitty-workflow-fault-protocol.md)
+- Tooling faults: [`spec-kitty-workflow-fault-protocol.md`](../../../../docs/runbooks/spec-kitty-workflow-fault-protocol.md)
 - Workaround register — **read at mission start**: [`docs/diagnostics/spec-kitty-issues.md`](../../../../docs/diagnostics/spec-kitty-issues.md)
-- Filing mechanics: [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md)
+- Filing mechanics: [`spec-kitty-bug-reporting.md`](../../../../docs/runbooks/spec-kitty-bug-reporting.md)
 - Upstream source of the autonomy contract: `kg-automation`, `.agents/autopilot/` — the
   repo-agnostic operating contract these rules were adapted from. **This runbook is the operative
   source for spec-kitty repos**; consult that one only when changing the doctrine itself.

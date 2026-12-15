@@ -1577,18 +1577,14 @@ def test_every_printed_remedy_names_only_the_queues_that_survive_the_closure(
     [
         pytest.param(lib.REGISTER, id="register"),
         pytest.param(lib.RUNBOOK, id="lifecycle-runbook"),
-        pytest.param(
-            "docs/diagnostics/spec-kitty-bug-report-external-template.md", id="report-template"
-        ),
     ],
 )
 def test_every_path_a_denial_prints_exists_in_this_checkout(printed: str) -> None:
     """Risk: a denial prints a path that does not exist, so `cat`, `grep` or a reader
     following it fails on the step the gate demands. The paths were spec-kitty-qa ones until
     2026-12-15; the register moved to `docs/diagnostics/` on 2026-12-11 (kg-automation#1216)
-    and the guard is staged under `.agents/autonomous-run-guard/`. The template literal is
-    written out because `upstream_filing_guard` is not imported here (it binds its ledger at
-    import); `test_upstream_filing_guard.py` owns the guard's text."""
+    and the guard is staged under `.agents/autonomous-run-guard/`. The filing guard's own
+    printed paths are checked in `test_upstream_filing_guard.py`."""
     assert (KG_ROOT / printed).is_file(), (
         f"{printed} does not exist under {KG_ROOT}; the printed remedy cannot be followed"
     )

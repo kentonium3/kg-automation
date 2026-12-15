@@ -652,8 +652,7 @@ def _marker_commands() -> dict[str, tuple[str, ...]]:
     # against a register whose refs are qualified.
     refs: list[str] = [
         f'for ref in $(grep -oE "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+" {REGISTER} | sort -u); do',
-        '  gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title \\',
-        '    || echo "UNRESOLVED $ref (repository gone or renamed: check it by hand)"',
+        '  gh issue view "${ref#*#}" --repo "${ref%#*}" --json number,state,title',
         "done",
     ]
     for target in UPSTREAM_TARGETS:
