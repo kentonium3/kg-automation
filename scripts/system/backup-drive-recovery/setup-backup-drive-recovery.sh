@@ -41,11 +41,23 @@
 #     usb-storage quirks option exists (modprobe.d, /etc/default/grub, another
 #     drop-in) or the quirks string would pass 128 bytes. Recovery-mode entries
 #     do not get the token. The quirk takes effect at the next reboot.
+#     Before either direction regenerates grub.cfg (and before any change) it
+#     checks the root-executed GRUB inputs: /etc/default/grub, every file in
+#     /etc/default/grub.d, every executable in /etc/grub.d, and the resolved
+#     update-grub and grub-mkconfig. Each, after resolving symlinks, must be a
+#     regular file owned by root, not group- or world-writable, with no ACL
+#     naming another user or group (getfacl permitting): update-grub sources and
+#     runs them as root, and a rollback cannot undo that.
 # It ends by printing the manual security-baseline reset: a new enabled system
 # unit drifts enabled-services.txt, and this install is out-of-band. (The GRUB
 # section alone adds no unit and prescribes no baseline reset.)
 #
-# --uninstall: first the GRUB section (remove the drop-in, update-grub, verify the
+# --uninstall: a full uninstall: the recover script is removed too. The RUNNING
+# kernel keeps usb-storage.quirks on its command line until the next reboot (a
+# usb_storage reload in this boot would hold the drive again, and nothing would
+# then release it): reboot after an uninstall. Uninstall clears the entry from the
+# running quirks and re-probes the drive, which is what frees it for now.
+# Order: first the GRUB section (remove the drop-in, update-grub, verify the
 # token is gone from every linux line, roll back on failure), then clears our
 # entry from the running usb-storage quirks and re-probes the drive's unbound
 # interfaces; then disables the timer, always stops the recovery service (a
@@ -67,8 +79,9 @@
 # state, so a re-run changes nothing. --dry-run prints the steps and changes
 # nothing.
 #
-# Test seam: with BDR_TEST_MODE=1, BDR_ROOT re-roots every path and
-# BDR_PRE_HASH may stand in for the embedded hash below. Either one set
+# Test seam: with BDR_TEST_MODE=1, BDR_ROOT re-roots every path,
+# BDR_PRE_HASH may stand in for the embedded hash below, and BDR_GRUB_OWNER for
+# the account that must own the GRUB inputs (root). Either one set
 # without BDR_TEST_MODE=1 is refused. Agents never run this script: they
 # author and test it against fakes (tests/system/backup_drive_recovery/).
 set -euo pipefail
@@ -76,8 +89,8 @@ set -euo pipefail
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*"; }
 
-if [[ ${BDR_TEST_MODE:-} != 1 && ( -n ${BDR_ROOT:-} || -n ${BDR_PRE_HASH:-} ) ]]; then
-  die "BDR_ROOT/BDR_PRE_HASH are test seams and need BDR_TEST_MODE=1; refusing to run with them set (unset them, and use plain sudo, which resets the environment)"
+if [[ ${BDR_TEST_MODE:-} != 1 && ( -n ${BDR_ROOT:-} || -n ${BDR_PRE_HASH:-} || -n ${BDR_GRUB_OWNER:-} ) ]]; then
+  die "BDR_ROOT/BDR_PRE_HASH/BDR_GRUB_OWNER are test seams and need BDR_TEST_MODE=1; refusing to run with them set (unset them, and use plain sudo, which resets the environment)"
 fi
 
 # sha256 of scripts/office2/restic-backup.sh at main ac5eb5d78 (the commit
@@ -87,6 +100,7 @@ PRE_1181_BACKUP_SHA256=874ea65168dd8fcbc07f67ce2e74bf776f927e47e0b0b7197663bdbf2
 
 ROOT=${BDR_ROOT:-/}
 ROOT=${ROOT%/}
+GRUB_OWNER=${BDR_GRUB_OWNER:-root}   # who must own the GRUB inputs (root; a test seam otherwise)
 EXPECTED_PRE_HASH=${BDR_PRE_HASH:-$PRE_1181_BACKUP_SHA256}
 
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")
@@ -307,7 +321,9 @@ grub_checks() {
     die "$GRUB_DROPIN exists and was not created by this installer (no #1242 marker line); refusing to replace it"
   fi
   [[ -f $ROOT/etc/default/grub ]] || die "$ROOT/etc/default/grub missing"
+  [[ -d $ROOT/etc/default/grub.d ]] || die "$ROOT/etc/default/grub.d missing"
   [[ -f $GRUB_CFG ]] || die "$GRUB_CFG missing"
+  grub_trust_checks
   while read -r f; do
     if grep -Ev '^[[:space:]]*#' -- "$f" 2>/dev/null | grep -Eq 'usb[-_]storage(\.|[[:space:]]+[^#]*)quirks='; then
       die "$f already sets a usb-storage quirks option; refusing to add another (merge by hand: the released value would no longer be only ours)"
@@ -320,39 +336,85 @@ grub_checks() {
   fi
 }
 
-# awk check of a grub.cfg. $1 file, $2 present|absent, $3 required extra words.
-# present: at least one non-recovery linux line, every one carrying the token and
-# every required word. absent: no linux line (recovery ones included) carries it.
+# awk helpers shared by the grub.cfg checks. A BOOT ENTRY is a `linux` line
+# of the main section whose kernel is /vmlinuz-*, and that is not a recovery or
+# single-user entry: memtest86+ (also its serial variant), os-prober and the
+# UEFI firmware entries are not.
+GRUB_AWK_LIB='
+  function has(line, w,   i, n, a) { n = split(line, a, /[ \t]+/); for (i = 1; i <= n; i++) if (a[i] == w) return 1; return 0 }
+  /^### BEGIN / { sect = $3; next }
+  /^### END /   { sect = ""; next }
+  function is_linux() { return ($0 ~ /^[ \t]*linux(16|efi)?[ \t]/) }
+  function is_boot(   k) { k = $2; return (sect !~ /memtest|os-prober|uefi-firmware/ && k ~ /\/vmlinuz-/ && !has($0, "recovery") && !has($0, "single")) }
+'
+
+# awk check of a grub.cfg. $1 file, $2 mode, $3 required extra words.
+#   present: at least one boot entry; every boot entry carries the token and every
+#            required word.
+#   absent:  at least one boot entry; every boot entry carries every required
+#            word; no linux line (recovery included) carries the token.
+#   notoken: only that no linux line carries the token.
 grub_cfg_ok() {
-  awk -v mode="$2" -v tok="$QUIRK_TOKEN" -v req="$3" '
-    function has(line, w,   i, n, a) { n = split(line, a, /[ \t]+/); for (i = 1; i <= n; i++) if (a[i] == w) return 1; return 0 }
-    /^[ \t]*linux(16|efi)?[ \t]/ {
-      rec = (has($0, "recovery") || has($0, "single"))
-      if (mode == "absent") { if (has($0, tok)) bad = 1; next }
-      if (rec) next
-      normal++
-      if (!has($0, tok)) bad = 1
+  awk -v mode="$2" -v tok="$QUIRK_TOKEN" -v req="$3" "$GRUB_AWK_LIB"'
+    is_linux() {
+      if (mode != "present" && has($0, tok)) bad = 1
+      if (mode == "notoken" || !is_boot()) next
+      boot++
+      if (mode == "present" && !has($0, tok)) bad = 1
       n = split(req, r, " "); for (i = 1; i <= n; i++) if (!has($0, r[i])) bad = 1
     }
-    END { if (mode == "present" && normal == 0) bad = 1; exit bad ? 1 : 0 }' "$1"
+    END { if (mode != "notoken" && boot == 0) bad = 1; exit bad ? 1 : 0 }' "$1"
 }
 
-# The nvidia-drm.* words of the first non-recovery linux line of grub.cfg $1.
+# The nvidia-drm.* words of the first boot entry of grub.cfg $1.
 grub_required_words() {
-  awk '
-    /^[ \t]*linux(16|efi)?[ \t]/ && !/[ \t](recovery|single)([ \t]|$)/ {
+  awk "$GRUB_AWK_LIB"'
+    is_linux() && is_boot() {
       for (i = 1; i <= NF; i++) if ($i ~ /^nvidia-drm\./) printf "%s ", $i
       exit
     }' "$1"
 }
 
+# A GRUB input that root will source or run: after resolving symlinks, a regular
+# file owned by GRUB_OWNER (root), not group- or world-writable, with no ACL
+# naming another user or group.
+check_grub_input() {  # path [label]
+  local path=$1 label=${2:-$1} real owner mode
+  real=$(readlink -f -- "$path") || die "cannot resolve $label"
+  [[ -f $real ]] || die "$label ($real) is not a regular file; refusing to run GRUB regeneration with it"
+  read -r owner mode < <(stat -c '%U %a' -- "$real") || die "cannot stat $real"
+  [[ $owner == "$GRUB_OWNER" ]] || die "$label ($real) is owned by $owner, not $GRUB_OWNER; refusing to run GRUB regeneration with it"
+  if (( (8#$mode & 8#022) != 0 )); then
+    die "$label ($real) is group- or world-writable (mode $mode); refusing to run GRUB regeneration with it"
+  fi
+  check_acl "$real"
+}
+
+# Everything update-grub sources or runs as root (see the header).
+grub_trust_checks() {
+  local f t p
+  check_grub_input "$ROOT/etc/default/grub" /etc/default/grub
+  for f in "$ROOT"/etc/default/grub.d/*; do
+    [[ -e $f || -L $f ]] && check_grub_input "$f"
+  done
+  for f in "$ROOT"/etc/grub.d/*; do
+    [[ -x $f ]] && check_grub_input "$f"
+  done
+  for t in update-grub grub-mkconfig; do
+    p=$(command -v "$t") || die "$t not found"
+    check_grub_input "$p" "$t"
+  done
+}
+
 GRUB_TX=0
 GRUB_HAD_DROPIN=0
+GRUB_TMP=""
 
 grub_rollback() {
   [[ $GRUB_TX == 1 ]] || return 0
   GRUB_TX=0
   printf 'WARNING: rolling back the GRUB change\n' >&2
+  [[ -n $GRUB_TMP ]] && rm -f -- "$GRUB_TMP"
   if [[ $GRUB_HAD_DROPIN == 1 ]]; then
     cp -p -- "$GRUB_DROPIN_PREV" "$GRUB_DROPIN" || printf 'WARNING: could not restore %s from %s\n' "$GRUB_DROPIN" "$GRUB_DROPIN_PREV" >&2
   else
@@ -380,7 +442,7 @@ grub_tx_end() {
 }
 
 grub_install() {
-  local tmp req
+  local req
   say "step 10: GRUB boot quirk ($GRUB_DROPIN; takes effect at the next reboot)"
   if [[ -f $GRUB_DROPIN ]] && [[ $(dropin_content) == "$(cat -- "$GRUB_DROPIN")" ]] \
       && grub_cfg_ok "$GRUB_CFG" present "$(grub_required_words "$GRUB_CFG")"; then
@@ -394,11 +456,14 @@ grub_install() {
     return 0
   fi
   req=$(grub_required_words "$GRUB_CFG")
-  tmp=$(mktemp "${TMPDIR:-/tmp}/bdr-dropin.XXXXXX")
-  dropin_content > "$tmp"
   grub_tx_begin
-  grun install -o root -g root -m 0644 "$tmp" "$GRUB_DROPIN"
-  rm -f -- "$tmp"
+  # Staged beside its destination (same filesystem, so the rename is atomic) under
+  # umask 022, with a name update-grub does not source (no .cfg suffix).
+  GRUB_TMP=$(umask 022; mktemp "${GRUB_DROPIN%/*}/.99-backup-drive-boot-quirk.XXXXXX")
+  dropin_content > "$GRUB_TMP"
+  chmod 0644 "$GRUB_TMP"
+  grun mv -f -- "$GRUB_TMP" "$GRUB_DROPIN"
+  GRUB_TMP=""
   if ! grun update-grub; then
     die "update-grub failed; the drop-in and grub.cfg are being put back"
   fi
@@ -410,8 +475,9 @@ grub_install() {
 }
 
 grub_uninstall() {
+  local req
   say "step 3: GRUB boot quirk (remove $GRUB_DROPIN, regenerate grub.cfg)"
-  if [[ ! -e $GRUB_DROPIN ]] && grub_cfg_ok "$GRUB_CFG" absent ""; then
+  if [[ ! -e $GRUB_DROPIN ]] && grub_cfg_ok "$GRUB_CFG" notoken ""; then
     say "already current"
     return 0
   fi
@@ -419,16 +485,17 @@ grub_uninstall() {
     printf 'DRY-RUN: would remove %s, run update-grub, and verify no linux line carries %s (rolling back on failure)\n' "$GRUB_DROPIN" "$QUIRK_TOKEN"
     return 0
   fi
+  req=$(grub_required_words "$GRUB_CFG")
   grub_tx_begin
   [[ -e $GRUB_DROPIN ]] && grun rm -f -- "$GRUB_DROPIN"
   if ! grun update-grub; then
     die "update-grub failed; the drop-in and grub.cfg are being put back, nothing else was removed"
   fi
-  if ! grub_cfg_ok "$GRUB_CFG" absent ""; then
-    die "the regenerated grub.cfg still carries $QUIRK_TOKEN; the drop-in and grub.cfg are being put back, nothing else was removed"
+  if ! grub_cfg_ok "$GRUB_CFG" absent "$req"; then
+    die "the regenerated grub.cfg is unusable (still carries $QUIRK_TOKEN, or has no boot entry${req:+, or lost $req}); the drop-in and grub.cfg are being put back, nothing else was removed"
   fi
   grub_tx_end
-  say "grub.cfg verified: no linux line carries $QUIRK_TOKEN"
+  say "grub.cfg verified: no linux line carries $QUIRK_TOKEN, boot entries intact${req:+ ($req)}"
 }
 
 # Uninstall, after GRUB: clear our entry from the running quirks and re-probe
@@ -636,6 +703,8 @@ if [[ -e $GRUB_DROPIN ]] && ! dropin_is_ours "$GRUB_DROPIN"; then
   die "$GRUB_DROPIN exists and was not created by this installer (no #1242 marker line); refusing to remove it"
 fi
 [[ -f $GRUB_CFG ]] || die "$GRUB_CFG missing"
+[[ -f $ROOT/etc/default/grub ]] || die "$ROOT/etc/default/grub missing"
+grub_trust_checks
 
 grub_uninstall
 runtime_release
@@ -695,5 +764,8 @@ say "note: an active mnt-backups.automount stays active until the next reboot;"
 say "      /mnt/backups keeps working through it until then."
 [[ $DRY_RUN == 1 ]] && { say "DRY-RUN complete: nothing was changed"; exit 0; }
 say "uninstall done"
+say "REBOOT after this uninstall: the running kernel keeps $QUIRK_TOKEN on its command line until the next"
+say "reboot (any usb_storage reload before then would hold the drive again, and the recover script that"
+say "releases it is gone now). The running quirk entry was cleared and the drive re-probed above."
 baseline_steps
 exit 0

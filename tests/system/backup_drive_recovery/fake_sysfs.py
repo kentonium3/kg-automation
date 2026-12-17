@@ -180,7 +180,8 @@ def gen_grub_cfg(root: Path, mode: str = "") -> None:
     /etc/default/grub.d/*.cfg in order (a ``${GRUB_CMDLINE_LINUX_DEFAULT} x``
     assignment appends). Normal entries carry it; the recovery entry does not.
     ``mode``: notoken (ignore the drop-ins), droplast (lose the last token),
-    partial (write half a file and fail).
+    partial (write half a file and fail), empty (an empty file, rc 0),
+    nonormal (no vmlinuz entry of the main section, rc 0).
     """
     import re
     base = root / "etc/default/grub"
@@ -195,6 +196,11 @@ def gen_grub_cfg(root: Path, mode: str = "") -> None:
                 cmdline = m.group(1).replace("${GRUB_CMDLINE_LINUX_DEFAULT}", cmdline).strip()
     if mode == "droplast":
         cmdline = cmdline.rsplit(" ", 1)[0]
+    if mode == "empty":
+        cfg = root / "boot/grub/grub.cfg"
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        cfg.write_text("")
+        return
     out = ["### BEGIN /etc/grub.d/10_linux ###"]
     for ver in ("6.8.0-155-generic", "6.8.0-154-generic"):
         out += [f"menuentry 'Ubuntu, with Linux {ver}' {{",
@@ -202,7 +208,21 @@ def gen_grub_cfg(root: Path, mode: str = "") -> None:
                 "\tinitrd\t/boot/initrd.img-" + ver, "}"]
     out += ["menuentry 'Ubuntu, with Linux 6.8.0-155-generic (recovery mode)' {",
             "\tlinux\t/boot/vmlinuz-6.8.0-155-generic root=UUID=aaaa-bbbb ro recovery nomodeset",
-            "}", "### END /etc/grub.d/10_linux ###"]
+            "}", "### END /etc/grub.d/10_linux ###",
+            "### BEGIN /etc/grub.d/20_memtest86+ ###",
+            "menuentry 'Memory test (memtest86+x64.efi)' {",
+            "\tlinux\t/boot/memtest86+x64.efi",
+            "}",
+            "menuentry 'Memory test (memtest86+x64.efi, serial console)' {",
+            "\tlinux\t/boot/memtest86+x64.efi console=ttyS0,115200",
+            "}", "### END /etc/grub.d/20_memtest86+ ###",
+            "### BEGIN /etc/grub.d/30_os-prober ###",
+            "menuentry 'Other Linux on /dev/sdb1' {",
+            "\tlinux\t/boot/vmlinuz-5.15.0-1-generic root=/dev/sdb1 ro quiet",
+            "}", "### END /etc/grub.d/30_os-prober ###"]
+    if mode == "nonormal":
+        out = [ln for ln in out if "6.8.0-15" not in ln]
+        out = [ln for ln in out if "initrd" not in ln]
     cfg = root / "boot/grub/grub.cfg"
     cfg.parent.mkdir(parents=True, exist_ok=True)
     text = "\n".join(out) + "\n"

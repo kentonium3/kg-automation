@@ -12,7 +12,8 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/backup-drive-recover
-# Rung 0 may wait up to 20 min for systemd to be running/degraded, plus up to
+# Rung 0 may wait up to 20 min (wall clock) for startup to finish (multi-user.target
+# active, no queued job but this unit's own), plus up to
 # 2 min of bounded checks and writes; that time is not charged to the script's
 # own 25 min budget. Then no rung starts with less than 8 min of the budget
 # left (rung B, mount and SMART take up to 470 s), SMART is skipped when time

@@ -16,6 +16,7 @@ capacity and label appear the way they do after a successful reset.
 from __future__ import annotations
 
 import hashlib
+import os
 import pwd
 import json
 import shlex
@@ -139,14 +140,30 @@ cur=$(cat "$FAKE_STATE/mounted" 2>/dev/null) || exit 1
 [[ -z $want || $cur == "$want" ]] || exit 1
 printf '/mnt/backups /dev/sdc1 %s rw\n' "$cur"
 """,
-    # is-system-running: FAKE_SYSTEM_STATE (default running). is-active: the
-    # units named in FAKE_INACTIVE_UNITS are inactive, all others active.
+    # Models systemd's job queue (#1242): the recover service's own start job is
+    # in it, so is-system-running reads `starting` for as long as it runs, and
+    # `list-jobs` shows that job (FAKE_NO_OWN_JOB=1 removes it). Other queued
+    # jobs: FAKE_OTHER_JOBS (space-separated units, always), or FAKE_JOBS_UNTIL=N
+    # (one docker.service job for the first N list-jobs calls).
+    # FAKE_JOBS_LEGEND=1 adds the legend lines and a footer. is-active: the units
+    # named in FAKE_INACTIVE_UNITS are inactive, all others active;
+    # FAKE_ISACTIVE_SLEEP=N makes every is-active take N real seconds.
     "systemctl": r"""
 if [[ $1 == is-system-running ]]; then
-  echo "${FAKE_SYSTEM_STATE:-running}"
-  [[ ${FAKE_SYSTEM_STATE:-running} == running ]]; exit
+  if [[ ${FAKE_NO_OWN_JOB:-} == 1 && -z ${FAKE_OTHER_JOBS:-} ]]; then echo running; exit 0; fi
+  echo starting; exit 1
+fi
+if [[ $1 == list-jobs ]]; then
+  n=$(( $(cat "$FAKE_STATE/jobs-n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE_STATE/jobs-n"
+  [[ ${FAKE_JOBS_LEGEND:-} == 1 ]] && echo "JOB UNIT                     TYPE  STATE"
+  [[ ${FAKE_NO_OWN_JOB:-} == 1 ]] || echo "  17 backup-drive-recover.service    start running"
+  for u in ${FAKE_OTHER_JOBS:-}; do echo "   9 $u start waiting"; done
+  if [[ -n ${FAKE_JOBS_UNTIL:-} && $n -le $FAKE_JOBS_UNTIL ]]; then echo "   9 docker.service start waiting"; fi
+  [[ ${FAKE_JOBS_LEGEND:-} == 1 ]] && echo "2 jobs listed."
+  exit 0
 fi
 if [[ $1 == is-active ]]; then
+  [[ -n ${FAKE_ISACTIVE_SLEEP:-} ]] && /bin/sleep "$FAKE_ISACTIVE_SLEEP"
   for a in "$@"; do [[ " ${FAKE_INACTIVE_UNITS:-} " == *" $a "* ]] && exit 3; done
   exit 0
 fi
@@ -315,6 +332,7 @@ exit 2
 [[ ${FAKE_GRUB_MODE:-} == kill ]] && { kill -TERM "$PPID"; sleep 1; exit 1; }
 "$FAKE_PYTHON" "$FAKE_SYSFS" grub "$BDR_ROOT" "${FAKE_GRUB_MODE:-}"
 """,
+    "grub-mkconfig": r"""exit 0""",
     "usbreset": r"""exit 0""",
     "smartctl": r"""exit 0""",
     "lsusb": r"""exit 0""",
@@ -405,6 +423,8 @@ def setup_host(tmp_path: Path) -> Iterator[FakeEnv]:
     fe = make_fake_env(tmp_path, SETUP_FAKES)
     fe.env["PATH"] = f"{tmp_path / 'fakebin'}:{_sandbox(tmp_path)}"
     fe.env["BDR_TEST_MODE"] = "1"
+    # The GRUB trust checks want root-owned inputs; tests run unprivileged.
+    fe.env["BDR_GRUB_OWNER"] = pwd.getpwuid(os.getuid()).pw_name
     etc = fe.root / "etc"
     (etc / "systemd/system").mkdir(parents=True)
     (etc / "fstab").write_text(
@@ -423,11 +443,17 @@ def setup_host(tmp_path: Path) -> Iterator[FakeEnv]:
         "GRUB_DEFAULT=0\n"
         'GRUB_CMDLINE_LINUX_DEFAULT="nvidia-drm.modeset=1 nvidia-drm.fbdev=1"\n'
         'GRUB_CMDLINE_LINUX=""\n')
+    (etc / "grub.d").mkdir()
+    for gen in ("00_header", "10_linux"):
+        (etc / "grub.d" / gen).write_text("#!/bin/sh\nexit 0\n")
+        (etc / "grub.d" / gen).chmod(0o755)
+    (etc / "grub.d/README").write_text("not a generator\n")
     (etc / "modprobe.d").mkdir()
     (etc / "modprobe.d/blacklist.conf").write_text("blacklist nouveau\n")
     (fe.root / "sys/module/usb_storage/parameters").mkdir(parents=True)
     (fe.root / "sys/module/usb_storage/parameters/quirks").write_text("\n")
     fake_sysfs.gen_grub_cfg(fe.root)
+    (etc / "default/grub").chmod(0o644)   # whatever the runner's umask
     live = fe.root / "data/services/backup/scripts/backup.sh"
     live.parent.mkdir(parents=True)
     live.write_text(FAKE_OLD_BACKUP)

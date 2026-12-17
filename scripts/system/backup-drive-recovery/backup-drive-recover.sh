@@ -19,11 +19,16 @@
 #      put `usb-storage.quirks=1058:2625:ui` on the kernel command line, so
 #      neither usb-storage nor uas binds the drive while the kernel boots (a
 #      wedged scan at enumeration blocked pid 1 for minutes). This rung then
-#      releases it: once `systemctl is-system-running` says running or
-#      degraded (polled up to GATE_SECS = 20 min; otherwise
+#      releases it: once the system has finished starting up (the gate:
+#      multi-user.target is active and the systemd job queue holds no job but
+#      this unit's own start job; `is-system-running` cannot be used, it stays
+#      `starting` while this oneshot's own job is queued), polled for at most
+#      GATE_SECS = 20 min of wall-clock time (otherwise
 #      `release_deferred_not_ready`, nothing touched, the next run retries) it
 #      (a) parses /sys/module/usb_storage/parameters/quirks, (b) finds exactly
-#      one 1058:2625 device (drive_absent / ambiguous: nothing changed),
+#      one 1058:2625 device (ambiguous: nothing changed; none: drive_absent,
+#      but our quirk entry is still cleared, so a drive plugged in later binds
+#      normally),
 #      (c) writes the value back with only our entry removed and reads it
 #      back (a mismatch is `release_failed`: no rung runs), (d) writes every
 #      UNBOUND interface of the drive to /sys/bus/usb/drivers_probe (also the
@@ -80,8 +85,10 @@
 # `restore_failed` with an evidence line naming the attribute, and the exit
 # status is 1 even if the drive had been recovered.
 #
-# Time: rung 0 has its own allowance, GATE_SECS = 1200 s for the readiness
-# gate plus a few bounded sysfs writes and checks (at most 120 s), and that time
+# Time: rung 0 has its own allowance, GATE_SECS = 1200 s of wall-clock time for
+# the readiness gate (each query and each sleep is capped at the time left, so
+# the gate ends within 10 s of that) plus a few bounded sysfs writes and checks
+# (at most 120 s in all), and that time
 # is NOT charged to the budget below. Then one overall budget (BUDGET=1500 s).
 # Every wait stops at it, and no
 # rung starts unless RUNG_RESERVE=480 s remain (`deadline`): rung B's port-off
@@ -126,6 +133,7 @@ SETTLE_HOLD_SECS=15  # iorequest_cnt must stay unchanged this long
 GATE_SECS=1200       # rung 0: wait this long for systemd to be running/degraded
 WRITE_LIMIT=10       # rung 0: every sysfs write runs under `timeout` this long
 QUIRK_PREFIX="${VENDOR}:${PRODUCT}:"
+SELF_UNIT=backup-drive-recover.service
 
 log() { printf '[backup-drive-recover] %s\n' "$*"; }
 
@@ -170,7 +178,9 @@ RELEASE_OUTCOME=not_run
 RELEASE_QUIRKS_BEFORE=""
 RELEASE_QUIRKS_AFTER=""
 RELEASE_PROBED=()
-RELEASE_STATE=""
+RELEASE_MULTI_USER=null
+RELEASE_OTHER_JOBS=null
+RELEASE_QUIRK_CLEARED=false
 RELEASE_DOCKER=null
 RELEASE_TAILSCALED=null
 RELEASE_UPTIME=""
@@ -216,8 +226,8 @@ release_json() {
     first=0
     json_str "$i"
   done
-  printf '], "sd_registered": %s, "system_state": %s, "docker_active": %s, "tailscaled_active": %s, "uptime_seconds": %s}' \
-    "$sd" "$(json_or_null "$RELEASE_STATE")" "$RELEASE_DOCKER" "$RELEASE_TAILSCALED" "$(json_or_null "$RELEASE_UPTIME")"
+  printf '], "quirk_cleared": %s, "sd_registered": %s, "multi_user_active": %s, "other_jobs": %s, "docker_active": %s, "tailscaled_active": %s, "uptime_seconds": %s}' \
+    "$RELEASE_QUIRK_CLEARED" "$sd" "$RELEASE_MULTI_USER" "$RELEASE_OTHER_JOBS" "$RELEASE_DOCKER" "$RELEASE_TAILSCALED" "$(json_or_null "$RELEASE_UPTIME")"
 }
 
 write_status() {
@@ -715,18 +725,49 @@ has_our_entry() {
   return 1
 }
 
-# Wait for systemd to be running or degraded. 0 when it is, 1 when GATE_SECS
-# pass first. Records the state.
+# Number of systemd jobs other than this unit's own start job, or "?" when the
+# queue cannot be read. `list-jobs --no-legend` prints "JOB UNIT TYPE STATE"
+# rows; only rows whose first field is a number and whose second is a unit name
+# count (so a legend or a "N jobs listed." footer never does), whatever the
+# column padding.
+other_jobs() {  # time limit
+  local out
+  out=$(timeout "$1" systemctl list-jobs --no-legend 2>/dev/null) || { echo "?"; return 0; }
+  awk -v self="$SELF_UNIT" '
+    $1 ~ /^[0-9]+$/ && $2 ~ /\.(service|target|timer|socket|mount|automount|path|swap|slice|scope|device)$/ {
+      if ($2 != self) n++
+    }
+    END { print n + 0 }' <<<"$out"
+}
+
+# Wait for the system to have finished starting up: multi-user.target active and
+# no queued job but our own (`is-system-running` reads "starting" while our own
+# oneshot start job is queued, so it would never pass). Bounded by wall-clock
+# time (GATE_SECS from now); each query and each sleep is capped at the time
+# left. 0 when ready, 1 when the time ran out first. Records what it saw.
 readiness_gate() {
-  local waited=0
+  local t0 left lim jobs first=1
+  t0=$(elapsed)
   while :; do
-    RELEASE_STATE=$(timeout 10 systemctl is-system-running 2>/dev/null || true)
-    RELEASE_STATE=${RELEASE_STATE%%$'\n'*}
-    [[ $RELEASE_STATE == running || $RELEASE_STATE == degraded ]] && return 0
-    (( waited >= GATE_SECS )) && return 1
-    [[ $waited == 0 ]] && log "system is '${RELEASE_STATE:-unknown}', not running/degraded; waiting up to ${GATE_SECS} s before releasing the drive"
-    nap "$POLL"
-    waited=$(( waited + POLL ))
+    left=$(( GATE_SECS - ( $(elapsed) - t0 ) ))
+    (( left <= 0 )) && return 1
+    lim=$(( left < WRITE_LIMIT ? left : WRITE_LIMIT ))
+    RELEASE_MULTI_USER=false
+    jobs="?"
+    if timeout "$lim" systemctl is-active --quiet multi-user.target 2>/dev/null; then
+      RELEASE_MULTI_USER=true
+      left=$(( GATE_SECS - ( $(elapsed) - t0 ) ))
+      lim=$(( left < WRITE_LIMIT ? left : WRITE_LIMIT ))
+      (( lim < 1 )) && lim=1
+      jobs=$(other_jobs "$lim")
+      RELEASE_OTHER_JOBS=$jobs
+      [[ $jobs == 0 ]] && return 0
+    fi
+    [[ $first == 1 ]] && log "startup not finished (multi-user.target active: $RELEASE_MULTI_USER, other queued jobs: $jobs); waiting up to ${GATE_SECS} s before releasing the drive"
+    first=0
+    left=$(( GATE_SECS - ( $(elapsed) - t0 ) ))
+    (( left <= 0 )) && return 1
+    nap $(( left < POLL ? left : POLL ))
   done
 }
 
@@ -751,10 +792,16 @@ release_step() {
   RELEASE_QUIRKS_AFTER=$quirks
   RELEASE_UPTIME=$(cut -d' ' -f1 "$PROC/uptime" 2>/dev/null || true)
   scan_drives
-  if [[ ${#DRIVES[@]} -eq 0 ]]; then release_finish drive_absent; return 0; fi
   if [[ ${#DRIVES[@]} -gt 1 ]]; then release_finish ambiguous; return 0; fi
   has_our_entry "$quirks" && want_clear=1
-  mapfile -t unbound < <(unbound_interfaces "${DRIVES[0]}")
+  if [[ ${#DRIVES[@]} -eq 0 ]]; then
+    # No drive now, but a quirk left set would make a drive plugged in later
+    # (while this boot's usb-storage stays loaded) be ignored.
+    if [[ $want_clear == 0 ]]; then release_finish drive_absent; return 0; fi
+    unbound=()
+  else
+    mapfile -t unbound < <(unbound_interfaces "${DRIVES[0]}")
+  fi
   if [[ $want_clear == 0 && ${#unbound[@]} -eq 0 ]]; then
     release_finish already_released
     return 0
@@ -766,7 +813,7 @@ release_step() {
   fi
   if timeout 10 systemctl is-active --quiet docker.service; then RELEASE_DOCKER=true; else RELEASE_DOCKER=false; fi
   if timeout 10 systemctl is-active --quiet tailscaled.service; then RELEASE_TAILSCALED=true; else RELEASE_TAILSCALED=false; fi
-  add_evidence "release: system_state=$RELEASE_STATE docker_active=$RELEASE_DOCKER tailscaled_active=$RELEASE_TAILSCALED"
+  add_evidence "release: multi_user_active=$RELEASE_MULTI_USER other_jobs=$RELEASE_OTHER_JOBS docker_active=$RELEASE_DOCKER tailscaled_active=$RELEASE_TAILSCALED"
   if [[ $want_clear == 1 ]]; then
     local new back
     new=$(strip_our_entry "$quirks")
@@ -786,6 +833,11 @@ release_step() {
       release_finish release_failed
       return 0
     fi
+    RELEASE_QUIRK_CLEARED=true
+    if [[ ${#DRIVES[@]} -eq 0 ]]; then
+      release_finish drive_absent
+      return 0
+    fi
     # Re-list: the device may have re-enumerated while we waited.
     scan_drives
     if [[ ${#DRIVES[@]} -ne 1 ]]; then
@@ -795,6 +847,8 @@ release_step() {
     fi
     mapfile -t unbound < <(unbound_interfaces "${DRIVES[0]}")
   fi
+  # The documented journal marker: kernel attach times are compared against it.
+  [[ ${#unbound[@]} -gt 0 ]] && log "release: held_released"
   for intf in "${unbound[@]}"; do
     [[ -n $intf ]] || continue
     if bounded_write "$intf" "$DRIVERS_PROBE"; then
@@ -808,6 +862,7 @@ release_step() {
   done
   add_evidence "release: quirk cleared=$want_clear interfaces_probed=$n (gate+writes took $(( $(elapsed) - started )) s)"
   RELEASE_OUTCOME=held_released
+  [[ $n == 0 ]] && log "release: held_released"
 }
 
 # --- 0. already fine? ---------------------------------------------------------

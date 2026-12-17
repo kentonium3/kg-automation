@@ -35,7 +35,15 @@ def _linux_lines(fe: FakeEnv) -> list[str]:
 
 
 def _normal(lines: list[str]) -> list[str]:
-    return [ln for ln in lines if "recovery" not in ln.split()]
+    """The boot entries of the main (10_linux) section: not recovery, not
+    memtest, not os-prober."""
+    return [ln for ln in lines if "/vmlinuz-6.8.0" in ln and "recovery" not in ln.split()]
+
+
+def _put(path: Path, text: str) -> None:
+    """Write a GRUB input with the mode root would have given it, whatever the umask."""
+    path.write_text(text)
+    path.chmod(0o644)
 
 
 def _install(fe: FakeEnv, *args: str, **env: str):
@@ -71,13 +79,14 @@ def test_install_writes_marked_drop_in_and_regenerates_grub(setup_host: FakeEnv)
 def test_token_is_on_every_non_recovery_linux_line_and_nvidia_kept(setup_host: FakeEnv) -> None:
     assert _install(setup_host).returncode == 0
     lines = _linux_lines(setup_host)
-    normal, recovery = _normal(lines), [ln for ln in lines if ln not in _normal(lines)]
-    assert len(normal) == 2 and len(recovery) == 1
+    normal = _normal(lines)
+    others = [ln for ln in lines if ln not in normal]
+    assert len(normal) == 2 and len(others) == 4   # recovery, 2 memtest, os-prober
     for ln in normal:
         assert TOKEN in ln.split()
         for p in NVIDIA:
             assert p in ln.split()
-    assert TOKEN not in recovery[0]
+    assert not any(TOKEN in ln for ln in others)
 
 
 def test_baseline_reset_is_not_prescribed_for_the_grub_section(setup_host: FakeEnv) -> None:
@@ -118,7 +127,7 @@ def test_dry_run_changes_nothing(setup_host: FakeEnv) -> None:
 
 def test_foreign_drop_in_is_refused_and_a_marked_one_is_not(setup_host: FakeEnv) -> None:
     dropin = _r(setup_host, DROPIN)
-    dropin.write_text('GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} quiet"\n')
+    _put(dropin, 'GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} quiet"\n')
     res = _install(setup_host)
     assert res.returncode != 0
     assert "not created by" in res.stderr or "foreign" in res.stderr
@@ -126,7 +135,7 @@ def test_foreign_drop_in_is_refused_and_a_marked_one_is_not(setup_host: FakeEnv)
     assert _grub_calls(setup_host) == 0
     assert setup_mutations(setup_host) == []
     # control: the same file carrying our marker is ours to replace
-    dropin.write_text(f"# {MARKER} old\n" + dropin.read_text())
+    _put(dropin, f"# {MARKER} old\n" + dropin.read_text())
     res = _install(setup_host)
     assert res.returncode == 0, res.stdout + res.stderr
     assert TOKEN in dropin.read_text() and "quiet" not in dropin.read_text()
@@ -151,7 +160,7 @@ def test_rollback_restores_a_previous_drop_in(setup_host: FakeEnv) -> None:
     assert _install(setup_host).returncode == 0
     dropin = _r(setup_host, DROPIN)
     old = dropin.read_text().replace("\n", " \n", 1)  # still marked, different bytes
-    dropin.write_text(old)
+    _put(dropin, old)
     res = _install(setup_host, FAKE_GRUB_MODE="fail")
     assert res.returncode != 0
     assert dropin.read_text() == old
@@ -189,7 +198,7 @@ def test_interrupted_install_rolls_back(setup_host: FakeEnv) -> None:
 def test_existing_quirk_options_are_refused(setup_host: FakeEnv, where: str, content: str) -> None:
     path = setup_host.root / where
     keep = path.read_text() if path.exists() else ""
-    path.write_text(keep + content)
+    _put(path, keep + content)
     res = _install(setup_host)
     assert res.returncode != 0
     assert "quirks" in res.stderr
@@ -197,7 +206,7 @@ def test_existing_quirk_options_are_refused(setup_host: FakeEnv, where: str, con
     assert _grub_calls(setup_host) == 0
     assert setup_mutations(setup_host) == []
     # control: an unrelated modprobe option is not a quirk option
-    path.write_text(keep)
+    _put(path, keep)
     (setup_host.root / "etc/modprobe.d/other.conf").write_text("options snd_hda_intel power_save=1\n")
     assert _install(setup_host).returncode == 0
 
@@ -254,7 +263,7 @@ def test_uninstall_failure_rolls_back_and_keeps_everything(setup_host: FakeEnv) 
 
 def test_uninstall_refuses_a_foreign_drop_in(setup_host: FakeEnv) -> None:
     dropin = _r(setup_host, DROPIN)
-    dropin.write_text('GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} quiet"\n')
+    _put(dropin, 'GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} quiet"\n')
     res = _install(setup_host, "--uninstall")
     assert res.returncode != 0
     assert dropin.exists()
@@ -301,3 +310,159 @@ def test_uninstall_without_a_drive_just_clears_the_entry(setup_host: FakeEnv) ->
     res = _install(setup_host, "--uninstall")
     assert res.returncode == 0, res.stdout + res.stderr
     assert _r(setup_host, QUIRKS).read_text().strip() == ""
+
+
+# --- the verification is the same strict check on both paths (#1242 review) --------
+
+
+@pytest.mark.parametrize("mode", ["empty", "nonormal", "droplast"])
+def test_uninstall_verify_failure_rolls_back(setup_host: FakeEnv, mode: str) -> None:
+    """update-grub exits 0 but the regenerated file is empty, has no usable boot
+    entry, or lost an nvidia parameter: uninstall rolls back too."""
+    assert _install(setup_host).returncode == 0
+    dropin = _r(setup_host, DROPIN).read_text()
+    cfg = _r(setup_host, GRUB_CFG).read_bytes()
+    setup_host.reset_log()
+    res = _install(setup_host, "--uninstall", FAKE_GRUB_MODE=mode)
+    assert res.returncode != 0
+    assert "grub.cfg" in res.stderr
+    assert _r(setup_host, DROPIN).read_text() == dropin
+    assert _r(setup_host, GRUB_CFG).read_bytes() == cfg
+    assert (setup_host.root / "usr/local/sbin/backup-drive-recover").exists()
+
+
+@pytest.mark.parametrize("mode", ["empty", "nonormal"])
+def test_install_verify_rejects_unusable_configs(setup_host: FakeEnv, mode: str) -> None:
+    cfg = _r(setup_host, GRUB_CFG).read_bytes()
+    res = _install(setup_host, FAKE_GRUB_MODE=mode)
+    assert res.returncode != 0
+    assert not _r(setup_host, DROPIN).exists()
+    assert _r(setup_host, GRUB_CFG).read_bytes() == cfg
+
+
+def test_memtest_and_os_prober_lines_are_not_boot_entries(setup_host: FakeEnv) -> None:
+    """Control for the verifier: the default fake cfg carries memtest (also a
+    serial variant), os-prober and recovery linux lines that never get the token,
+    and the install and uninstall both succeed with them present."""
+    lines = _linux_lines(setup_host)
+    assert any("memtest86+" in ln for ln in lines) and any("vmlinuz-5.15" in ln for ln in lines)
+    assert _install(setup_host).returncode == 0
+    assert _install(setup_host, "--uninstall").returncode == 0
+
+
+# --- trust of the GRUB inputs (#1242 review) -------------------------------------
+
+
+def _trust_cases(fe: FakeEnv) -> dict[str, Path]:
+    return {
+        "defaults": fe.root / "etc/default/grub",
+        "drop-in dir file": fe.root / "etc/default/grub.d/50-other.cfg",
+        "generator": fe.root / "etc/grub.d/10_linux",
+    }
+
+
+@pytest.mark.parametrize("which", ["defaults", "drop-in dir file", "generator"])
+@pytest.mark.parametrize("mode", [0o664, 0o646, 0o777])
+@pytest.mark.parametrize("uninstall", [False, True])
+def test_writable_grub_inputs_are_refused(setup_host: FakeEnv, which: str, mode: int,
+                                          uninstall: bool) -> None:
+    path = _trust_cases(setup_host)[which]
+    if which == "drop-in dir file":
+        _put(path, "# something\n")
+    if uninstall:
+        assert _install(setup_host).returncode == 0
+    original = path.stat().st_mode & 0o777
+    path.chmod(mode | 0o111 if which == "generator" else mode)
+    setup_host.reset_log()
+    res = _install(setup_host, *(["--uninstall"] if uninstall else []))
+    assert res.returncode != 0
+    assert path.name in res.stderr and "writable" in res.stderr
+    assert setup_mutations(setup_host) == []
+    # control: restoring the mode lets the same fixture run
+    path.chmod(original)
+    assert _install(setup_host, *(["--uninstall"] if uninstall else [])).returncode == 0
+
+
+def test_grub_input_owned_by_someone_else_is_refused(setup_host: FakeEnv) -> None:
+    res = _install(setup_host, BDR_GRUB_OWNER="not-the-owner")
+    assert res.returncode != 0
+    assert "owned by" in res.stderr and "root" not in res.stderr.split("owned by")[0][-5:]
+    assert setup_mutations(setup_host) == []
+    assert _install(setup_host).returncode == 0
+
+
+def test_symlinked_generator_is_checked_at_its_target(setup_host: FakeEnv) -> None:
+    gen = setup_host.root / "etc/grub.d/10_linux"
+    real = setup_host.tmp / "elsewhere_gen"
+    real.write_text("#!/bin/sh\nexit 0\n")
+    real.chmod(0o777)
+    gen.unlink()
+    gen.symlink_to(real)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "writable" in res.stderr
+    real.chmod(0o755)
+    assert _install(setup_host).returncode == 0
+
+
+def test_generator_that_is_not_a_regular_file_is_refused(setup_host: FakeEnv) -> None:
+    gen = setup_host.root / "etc/grub.d/20_extra"
+    gen.mkdir()
+    gen.chmod(0o755)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "regular file" in res.stderr
+
+
+def test_non_executable_grub_d_files_are_not_generators(setup_host: FakeEnv) -> None:
+    readme = setup_host.root / "etc/grub.d/README"
+    readme.chmod(0o666)   # not executable, so never run: not a trust input
+    assert _install(setup_host).returncode == 0
+
+
+def test_update_grub_binary_is_checked(setup_host: FakeEnv) -> None:
+    (setup_host.tmp / "fakebin/update-grub").chmod(0o777)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "update-grub" in res.stderr and "writable" in res.stderr
+    (setup_host.tmp / "fakebin/update-grub").chmod(0o755)
+    (setup_host.tmp / "fakebin/grub-mkconfig").chmod(0o777)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "grub-mkconfig" in res.stderr
+    (setup_host.tmp / "fakebin/grub-mkconfig").chmod(0o755)
+    assert _install(setup_host).returncode == 0
+
+
+def test_grub_owner_override_needs_test_mode(setup_host: FakeEnv) -> None:
+    res = _install(setup_host, BDR_TEST_MODE="", BDR_ROOT="")
+    assert res.returncode != 0 and "BDR_TEST_MODE" in res.stderr
+    assert setup_host.calls() == []
+
+
+# --- the drop-in is staged beside its destination (#1242 review) -------------------
+
+
+def test_drop_in_is_staged_in_its_own_directory_and_renamed(setup_host: FakeEnv) -> None:
+    res = _install(setup_host)
+    assert res.returncode == 0, res.stdout + res.stderr
+    target_dir = str((setup_host.root / DROPIN).parent)
+    moves = [c for c in setup_host.calls_to("mv") if c[-1] == str(setup_host.root / DROPIN)]
+    assert len(moves) == 1
+    assert Path(moves[0][-2]).parent == Path(target_dir)
+    assert not Path(moves[0][-2]).name.endswith(".cfg")
+    assert not list(Path(target_dir).glob(".99-*"))
+    assert (setup_host.root / DROPIN).stat().st_mode & 0o777 == 0o644
+
+
+def test_failed_install_leaves_no_staging_file(setup_host: FakeEnv) -> None:
+    res = _install(setup_host, FAKE_GRUB_MODE="fail")
+    assert res.returncode != 0
+    assert not list((setup_host.root / DROPIN).parent.glob(".99-*"))
+
+
+# --- uninstall leaves the running kernel as it is, and says so ----------------------
+
+
+def test_uninstall_says_the_running_kernel_keeps_the_token(setup_host: FakeEnv) -> None:
+    assert _install(setup_host).returncode == 0
+    res = _install(setup_host, "--uninstall")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "reboot" in res.stdout.lower()
+    assert "until the next reboot" in res.stdout.lower()
