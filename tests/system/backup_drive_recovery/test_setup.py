@@ -284,7 +284,9 @@ def test_uninstall_stops_a_running_service_before_removing_it(setup_host: FakeEn
     assert res.returncode == 0, res.stdout + res.stderr
     muts = setup_mutations(setup_host)
     stop = muts.index(["systemctl", "stop", "backup-drive-recover.service"])
-    first_rm = next(i for i, c in enumerate(muts) if c[0] == "rm")
+    # (the GRUB drop-in is removed first, by design; it is not a unit or the script)
+    first_rm = next(i for i, c in enumerate(muts)
+                    if c[0] == "rm" and "99-backup-drive-boot-quirk" not in c[-1])
     assert stop < first_rm
     assert not (setup_host.state / "service-active").exists()
 
@@ -297,7 +299,8 @@ def test_uninstall_refuses_when_the_service_will_not_stop(setup_host: FakeEnv) -
     assert res.returncode != 0
     assert "still activating" in res.stderr
     assert "nothing was removed" in res.stderr
-    assert not any(c[0] == "rm" for c in setup_mutations(setup_host))
+    assert not any(c[0] == "rm" and "99-backup-drive-boot-quirk" not in c[-1]
+                   for c in setup_mutations(setup_host))
     assert _installed(setup_host)
 
 

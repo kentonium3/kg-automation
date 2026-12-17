@@ -139,7 +139,17 @@ cur=$(cat "$FAKE_STATE/mounted" 2>/dev/null) || exit 1
 [[ -z $want || $cur == "$want" ]] || exit 1
 printf '/mnt/backups /dev/sdc1 %s rw\n' "$cur"
 """,
+    # is-system-running: FAKE_SYSTEM_STATE (default running). is-active: the
+    # units named in FAKE_INACTIVE_UNITS are inactive, all others active.
     "systemctl": r"""
+if [[ $1 == is-system-running ]]; then
+  echo "${FAKE_SYSTEM_STATE:-running}"
+  [[ ${FAKE_SYSTEM_STATE:-running} == running ]]; exit
+fi
+if [[ $1 == is-active ]]; then
+  for a in "$@"; do [[ " ${FAKE_INACTIVE_UNITS:-} " == *" $a "* ]] && exit 3; done
+  exit 0
+fi
 if [[ $1 == start && $2 == mnt-backups.mount ]]; then
   [[ ${FAKE_MOUNT_START_RC:-0} == 0 ]] || exit 1
   [[ -L $BDR_ROOT/dev/disk/by-label/backups ]] || exit 1
@@ -158,6 +168,17 @@ done
 """,
     "usbreset": r"""exit "${FAKE_USBRESET_RC:-0}" """,
     "udevadm": r"""exit 0""",
+    # Passes through (the real one only bounds the time), and with
+    # FAKE_QUIRK_MANGLE=1 corrupts the quirks parameter after a write to it,
+    # as a kernel that stored something other than what was written would.
+    "timeout": r"""
+shift
+"$@"; rc=$?
+if [[ ${FAKE_QUIRK_MANGLE:-} == 1 && "$*" == *parameters/quirks* ]]; then
+  printf 'mangled' >> "$BDR_ROOT/sys/module/usb_storage/parameters/quirks"
+fi
+exit $rc
+""",
     "smartctl": r"""
 echo "smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0] (local build)"
 echo "SMART overall-health self-assessment test result: ${FAKE_SMART:-PASSED}"
@@ -286,6 +307,14 @@ case $1 in
 esac
 exit 2
 """,
+    # Regenerates <root>/boot/grub/grub.cfg from <root>/etc/default/grub{,.d}.
+    # FAKE_GRUB_MODE: notoken | droplast | partial (half a file, rc 1) |
+    # fail (rc 1, file untouched) | kill (SIGTERMs the installer mid-run).
+    "update-grub": r"""
+[[ ${FAKE_GRUB_MODE:-} == fail ]] && { echo "update-grub: error" >&2; exit 1; }
+[[ ${FAKE_GRUB_MODE:-} == kill ]] && { kill -TERM "$PPID"; sleep 1; exit 1; }
+"$FAKE_PYTHON" "$FAKE_SYSFS" grub "$BDR_ROOT" "${FAKE_GRUB_MODE:-}"
+""",
     "usbreset": r"""exit 0""",
     "smartctl": r"""exit 0""",
     "lsusb": r"""exit 0""",
@@ -340,14 +369,14 @@ exit 0
 }
 
 #: Commands that change host state. A second, idempotent run must record none.
-SETUP_MUTATING = {"install", "cp", "mv", "rm"}
+SETUP_MUTATING = {"install", "cp", "mv", "rm", "update-grub"}
 SETUP_MUTATING_SYSTEMCTL = {"daemon-reload", "enable", "disable", "start", "stop", "restart"}
 
 #: Everything the setup script and the fakes need besides the fakes: the
 #: setup tests run with PATH = fakebin + this sandbox only, so a tool missing
 #: from the fakes is really missing.
 SANDBOX_TOOLS = ("bash", "env", "awk", "cmp", "sha256sum", "stat", "mktemp", "sed", "cat",
-                 "dirname", "basename", "grep", "chmod", "mkdir", "timeout", "head", "tr",
+                 "dirname", "basename", "grep", "chmod", "mkdir", "timeout", "head", "tr", "tail", "cut", "sh",
                  "readlink", "realpath", "printf", "true", "false", "wc", "sort", "ls", "seq", "touch", "date", "id", "ln")
 
 # A stand-in for the live pre-change backup.sh. Its hash is handed to the
@@ -386,6 +415,19 @@ def setup_host(tmp_path: Path) -> Iterator[FakeEnv]:
     )
     (fe.root / "usr/local/sbin").mkdir(parents=True)
     (fe.root / "var/lib").mkdir(parents=True)
+    # The GRUB side (#1242): office2's defaults, an empty drop-in directory,
+    # modprobe.d, the usb-storage quirks parameter, and the grub.cfg that
+    # update-grub last generated.
+    (etc / "default/grub.d").mkdir(parents=True)
+    (etc / "default/grub").write_text(
+        "GRUB_DEFAULT=0\n"
+        'GRUB_CMDLINE_LINUX_DEFAULT="nvidia-drm.modeset=1 nvidia-drm.fbdev=1"\n'
+        'GRUB_CMDLINE_LINUX=""\n')
+    (etc / "modprobe.d").mkdir()
+    (etc / "modprobe.d/blacklist.conf").write_text("blacklist nouveau\n")
+    (fe.root / "sys/module/usb_storage/parameters").mkdir(parents=True)
+    (fe.root / "sys/module/usb_storage/parameters/quirks").write_text("\n")
+    fake_sysfs.gen_grub_cfg(fe.root)
     live = fe.root / "data/services/backup/scripts/backup.sh"
     live.parent.mkdir(parents=True)
     live.write_text(FAKE_OLD_BACKUP)

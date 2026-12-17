@@ -15,6 +15,27 @@
 # structural fix is a powered hub with per-port power switching). Its
 # efficacy is unproven until the next real recurrence. In order:
 #
+#  R0. RELEASE (kg-automation#1242), first on every run. The installer can
+#      put `usb-storage.quirks=1058:2625:ui` on the kernel command line, so
+#      neither usb-storage nor uas binds the drive while the kernel boots (a
+#      wedged scan at enumeration blocked pid 1 for minutes). This rung then
+#      releases it: once `systemctl is-system-running` says running or
+#      degraded (polled up to GATE_SECS = 20 min; otherwise
+#      `release_deferred_not_ready`, nothing touched, the next run retries) it
+#      (a) parses /sys/module/usb_storage/parameters/quirks, (b) finds exactly
+#      one 1058:2625 device (drive_absent / ambiguous: nothing changed),
+#      (c) writes the value back with only our entry removed and reads it
+#      back (a mismatch is `release_failed`: no rung runs), (d) writes every
+#      UNBOUND interface of the drive to /sys/bus/usb/drivers_probe (also the
+#      retry for a quirk already cleared whose interface never bound). It never
+#      toggles `authorized` and never unbinds. Outcomes: held_released,
+#      already_released (nothing to do; the gate is not even consulted),
+#      release_deferred_not_ready, release_failed, drive_absent, ambiguous.
+#      Result: the `release` object in last.json. After it the flow below
+#      runs unchanged and sees a normally probing drive. Residual risk: once
+#      probing, a wedged scan is kernel work no timeout cancels, and until its
+#      SCSI timeouts expire it can stall later module loads
+#      (async_synchronize_full); it can no longer hang the boot itself.
 #   0. /mnt/backups really mounted (ext4, not just the autofs trigger)?
 #      -> already_mounted. Label present? -> start the mount: mounted_no_reset
 #      or mount_failed (a reset cannot fix a filesystem problem).
@@ -50,7 +71,7 @@
 # Evidence (size, SCSI state, error/timeout counters, the lsusb -t line) is
 # captured before and after every rung, printed to the journal, and kept in
 # the status file /var/lib/backup-drive-recover/last.json (0644), written
-# atomically on every exit.
+# atomically on every exit (it carries the `release` object from rung 0).
 #
 # Interruption: every attribute changed (authorized, both port disables) is
 # tracked, and the EXIT/TERM/INT handler puts it back (reauthorize; enable the
@@ -59,7 +80,10 @@
 # `restore_failed` with an evidence line naming the attribute, and the exit
 # status is 1 even if the drive had been recovered.
 #
-# Time: one overall budget (BUDGET=1500 s). Every wait stops at it, and no
+# Time: rung 0 has its own allowance, GATE_SECS = 1200 s for the readiness
+# gate plus a few bounded sysfs writes and checks (at most 120 s), and that time
+# is NOT charged to the budget below. Then one overall budget (BUDGET=1500 s).
+# Every wait stops at it, and no
 # rung starts unless RUNG_RESERVE=480 s remain (`deadline`): rung B's port-off
 # 5 s + outcome wait 240 s + mount start 90 s + mount check 15 s + SMART 120 s
 # = 470 s. SMART is skipped (smart_health "skipped") when less than 130 s is
@@ -67,18 +91,19 @@
 # mountpoint touch (15 s) and smartctl (120 s) run under `timeout`, so a
 # command already running when the budget runs out overruns it by at most its
 # own limit. The honest worst case: the budget, plus at most one such limit,
-# stays inside the unit's TimeoutStartSec=30min. That is the hard stop: systemd
+# stays inside the unit's TimeoutStartSec=55min: 1200 + 120 + 1500 + 120 =
+# 2940 s = 49 min, with 6 min to spare. That is the hard stop: systemd
 # then sends SIGTERM (the handler puts attributes back) and waits
 # TimeoutStopSec (default 90 s) before SIGKILL, so the unit ends within
-# 31.5 min. A sysfs write the kernel never returns from cannot be bounded from
+# 56.5 min. A sysfs write the kernel never returns from cannot be bounded from
 # userspace at all; only that SIGKILL ends it.
 #
 # Exit 0: already_mounted, mounted_no_reset, recovered_rung_A, recovered_rung_B.
-# Exit 1: everything else.
+# Exit 1: everything else (including release_failed and release_deferred_not_ready).
 #
 # Test seam: BDR_ROOT re-roots /sys, /dev, /proc and /var/lib (commands come
-# from PATH); with it, BDR_BUDGET_SECONDS and BDR_SMART_MIN_SECONDS may
-# replace the budget constants. It is IGNORED when running as uid 0 unless BDR_TEST_MODE=1 is
+# from PATH); with it, BDR_BUDGET_SECONDS, BDR_SMART_MIN_SECONDS and
+# BDR_GATE_SECONDS may replace the budget constants. It is IGNORED when running as uid 0 unless BDR_TEST_MODE=1 is
 # also set, so a privileged run can never be redirected by its environment
 # (pattern: scripts/office2/restic-backup.sh). Tests:
 # tests/system/backup_drive_recovery/.
@@ -98,6 +123,9 @@ BUDGET=1500          # whole run; TimeoutStartSec=30min leaves 300 s for cleanup
 RUNG_RESERVE=480     # rung B: port-off + outcome wait + mount + check + SMART (470 s)
 SMART_MIN=130        # skip SMART with less than this left
 SETTLE_HOLD_SECS=15  # iorequest_cnt must stay unchanged this long
+GATE_SECS=1200       # rung 0: wait this long for systemd to be running/degraded
+WRITE_LIMIT=10       # rung 0: every sysfs write runs under `timeout` this long
+QUIRK_PREFIX="${VENDOR}:${PRODUCT}:"
 
 log() { printf '[backup-drive-recover] %s\n' "$*"; }
 
@@ -115,12 +143,17 @@ fi
 if [[ -n $ROOT && ${BDR_SMART_MIN_SECONDS:-} =~ ^[0-9]+$ ]]; then
   SMART_MIN=$BDR_SMART_MIN_SECONDS
 fi
+if [[ -n $ROOT && ${BDR_GATE_SECONDS:-} =~ ^[0-9]+$ ]]; then
+  GATE_SECS=$BDR_GATE_SECONDS
+fi
 SYS=$ROOT/sys
 DEV=$ROOT/dev
 PROC=$ROOT/proc
 STATE_DIR=$ROOT/var/lib/backup-drive-recover
 STATUS_FILE=$STATE_DIR/last.json
 LABEL_PATH=$DEV/disk/by-label/$LABEL
+QUIRKS_FILE=$SYS/module/usb_storage/parameters/quirks
+DRIVERS_PROBE=$SYS/bus/usb/drivers_probe
 
 OUTCOME=error      # overwritten by finish(); "error" survives only an unexpected exit
 RUNG=""
@@ -132,6 +165,15 @@ RESTORE_FAILED=0
 declare -A DIRTY=()   # sysfs attribute -> value that puts it back
 RESTORE_ORDER=()      # attributes in the order they were changed
 SLEPT=0
+T_OFFSET=0            # time spent in rung 0, not charged to BUDGET
+RELEASE_OUTCOME=not_run
+RELEASE_QUIRKS_BEFORE=""
+RELEASE_QUIRKS_AFTER=""
+RELEASE_PROBED=()
+RELEASE_STATE=""
+RELEASE_DOCKER=null
+RELEASE_TAILSCALED=null
+RELEASE_UPTIME=""
 DRIVE=""
 PORT=""
 PEER=""
@@ -141,7 +183,7 @@ PEER=""
 # Seconds used so far. SECONDS is wall time; SLEPT counts the sleeps (they are
 # the same in production; tests replace sleep with a no-op).
 elapsed() { if (( SECONDS > SLEPT )); then echo "$SECONDS"; else echo "$SLEPT"; fi; }
-remaining() { echo $(( BUDGET - $(elapsed) )); }
+remaining() { echo $(( BUDGET - ( $(elapsed) - T_OFFSET ) )); }
 nap() { sleep "$1"; SLEPT=$(( SLEPT + $1 )); }
 
 # --- status file ------------------------------------------------------------
@@ -159,6 +201,25 @@ json_str() {
 
 json_or_null() { if [[ -n $1 ]]; then json_str "$1"; else printf 'null'; fi; }
 
+# The `release` object: rung 0's outcome and what it saw and did.
+release_json() {
+  local i first=1 sd=null
+  if [[ $RELEASE_OUTCOME == held_released ]]; then
+    scan_drives
+    sd=false
+    [[ ${#DRIVES[@]} -eq 1 && -n $(block_devs "${DRIVES[0]}") ]] && sd=true
+  fi
+  printf '{"outcome": %s, "quirks_before": %s, "quirks_after": %s, "interfaces_probed": [' \
+    "$(json_str "$RELEASE_OUTCOME")" "$(json_str "$RELEASE_QUIRKS_BEFORE")" "$(json_str "$RELEASE_QUIRKS_AFTER")"
+  for i in "${RELEASE_PROBED[@]}"; do
+    [[ $first == 1 ]] || printf ', '
+    first=0
+    json_str "$i"
+  done
+  printf '], "sd_registered": %s, "system_state": %s, "docker_active": %s, "tailscaled_active": %s, "uptime_seconds": %s}' \
+    "$sd" "$(json_or_null "$RELEASE_STATE")" "$RELEASE_DOCKER" "$RELEASE_TAILSCALED" "$(json_or_null "$RELEASE_UPTIME")"
+}
+
 write_status() {
   local tmp boot_id e first=1
   boot_id=$(cat "$PROC/sys/kernel/random/boot_id" 2>/dev/null || true)
@@ -174,6 +235,7 @@ write_status() {
     printf '  "usb2_fallback": %s,\n' "$USB2_FALLBACK"
     printf '  "smart_health": %s,\n' "$(json_or_null "$SMART")"
     printf '  "boot_id": %s,\n' "$(json_or_null "$boot_id")"
+    printf '  "release": %s,\n' "$(release_json)"
     printf '  "evidence": ['
     for e in "${EVIDENCE[@]}"; do
       [[ $first == 1 ]] || printf ','
@@ -614,9 +676,145 @@ recovered() {  # rung
   finish "recovered_rung_$1" 0
 }
 
+# --- rung 0: release the boot quirk (kg-automation#1242) ------------------------
+
+# A sysfs write that cannot hang the run: under `timeout`, value as is.
+# $1 value (printf %s), $2 path. The announcement uses the same "+ echo"
+# shape as sysfs_write.
+bounded_write() {
+  log "+ echo $1 > $2"
+  timeout "$WRITE_LIMIT" sh -c 'printf "%s" "$1" > "$2"' _ "$1" "$2" 2>/dev/null
+}
+
+# Prints the interface names (<dev>:<cfg>.<n>) of USB device dir $1 that have
+# no driver bound.
+unbound_interfaces() {
+  local i
+  for i in "$1"/*:*; do
+    [[ -d $i ]] || continue
+    [[ -L $i/driver || -e $i/driver ]] || printf '%s\n' "${i##*/}"
+  done
+}
+
+# Prints $1 (a comma-separated quirks string) without any 1058:2625: entry.
+strip_our_entry() {
+  local IFS=, e arr=() out=()
+  read -ra arr <<<"$1"
+  for e in "${arr[@]}"; do
+    [[ -z $e || $e == "$QUIRK_PREFIX"* ]] || out+=("$e")
+  done
+  printf '%s' "${out[*]}"
+}
+
+has_our_entry() {
+  local IFS=, e arr=()
+  read -ra arr <<<"$1"
+  for e in "${arr[@]}"; do
+    [[ $e == "$QUIRK_PREFIX"* ]] && return 0
+  done
+  return 1
+}
+
+# Wait for systemd to be running or degraded. 0 when it is, 1 when GATE_SECS
+# pass first. Records the state.
+readiness_gate() {
+  local waited=0
+  while :; do
+    RELEASE_STATE=$(timeout 10 systemctl is-system-running 2>/dev/null || true)
+    RELEASE_STATE=${RELEASE_STATE%%$'\n'*}
+    [[ $RELEASE_STATE == running || $RELEASE_STATE == degraded ]] && return 0
+    (( waited >= GATE_SECS )) && return 1
+    [[ $waited == 0 ]] && log "system is '${RELEASE_STATE:-unknown}', not running/degraded; waiting up to ${GATE_SECS} s before releasing the drive"
+    nap "$POLL"
+    waited=$(( waited + POLL ))
+  done
+}
+
+release_finish() {  # outcome: record it; for failures the run ends here
+  RELEASE_OUTCOME=$1
+  log "release: $1"
+  case $1 in
+    release_failed|release_deferred_not_ready) finish "$1" 1 ;;
+  esac
+}
+
+release_step() {
+  local quirks="" want_clear=0 unbound=() intf n=0 started
+  started=$(elapsed)
+  if [[ -r $QUIRKS_FILE ]]; then
+    quirks=$(cat -- "$QUIRKS_FILE" 2>/dev/null || true)
+    quirks=${quirks//$'\n'/}
+  else
+    log "release: $QUIRKS_FILE is not readable (usb_storage not loaded?); treating the quirks as empty"
+  fi
+  RELEASE_QUIRKS_BEFORE=$quirks
+  RELEASE_QUIRKS_AFTER=$quirks
+  RELEASE_UPTIME=$(cut -d' ' -f1 "$PROC/uptime" 2>/dev/null || true)
+  scan_drives
+  if [[ ${#DRIVES[@]} -eq 0 ]]; then release_finish drive_absent; return 0; fi
+  if [[ ${#DRIVES[@]} -gt 1 ]]; then release_finish ambiguous; return 0; fi
+  has_our_entry "$quirks" && want_clear=1
+  mapfile -t unbound < <(unbound_interfaces "${DRIVES[0]}")
+  if [[ $want_clear == 0 && ${#unbound[@]} -eq 0 ]]; then
+    release_finish already_released
+    return 0
+  fi
+  add_evidence "release: held_quirk=$want_clear quirks='$quirks' unbound_interfaces='${unbound[*]}' uptime_s=${RELEASE_UPTIME:-?}"
+  if ! readiness_gate; then
+    release_finish release_deferred_not_ready
+    return 0
+  fi
+  if timeout 10 systemctl is-active --quiet docker.service; then RELEASE_DOCKER=true; else RELEASE_DOCKER=false; fi
+  if timeout 10 systemctl is-active --quiet tailscaled.service; then RELEASE_TAILSCALED=true; else RELEASE_TAILSCALED=false; fi
+  add_evidence "release: system_state=$RELEASE_STATE docker_active=$RELEASE_DOCKER tailscaled_active=$RELEASE_TAILSCALED"
+  if [[ $want_clear == 1 ]]; then
+    local new back
+    new=$(strip_our_entry "$quirks")
+    # An empty value is written as a bare newline: a zero-length write may
+    # never reach the kernel's store method. The readback strips newlines.
+    log "+ quirks <- '$new' (was '$quirks')"
+    if ! timeout "$WRITE_LIMIT" sh -c 'printf "%s" "$1" > "$2"' _ "${new:-$'\n'}" "$QUIRKS_FILE" 2>/dev/null; then
+      add_evidence "release: could not write the quirks parameter"
+      release_finish release_failed
+      return 0
+    fi
+    back=$(cat -- "$QUIRKS_FILE" 2>/dev/null || echo "?unreadable?")
+    back=${back//$'\n'/}
+    RELEASE_QUIRKS_AFTER=$back
+    if [[ $back != "$new" ]]; then
+      add_evidence "release: quirks readback '$back' differs from the written '$new'"
+      release_finish release_failed
+      return 0
+    fi
+    # Re-list: the device may have re-enumerated while we waited.
+    scan_drives
+    if [[ ${#DRIVES[@]} -ne 1 ]]; then
+      add_evidence "release: ${#DRIVES[@]} matching devices after clearing the quirk"
+      RELEASE_OUTCOME=held_released
+      return 0
+    fi
+    mapfile -t unbound < <(unbound_interfaces "${DRIVES[0]}")
+  fi
+  for intf in "${unbound[@]}"; do
+    [[ -n $intf ]] || continue
+    if bounded_write "$intf" "$DRIVERS_PROBE"; then
+      RELEASE_PROBED+=("$intf")
+      n=$(( n + 1 ))
+    else
+      add_evidence "release: could not write $intf to $DRIVERS_PROBE"
+      release_finish release_failed
+      return 0
+    fi
+  done
+  add_evidence "release: quirk cleared=$want_clear interfaces_probed=$n (gate+writes took $(( $(elapsed) - started )) s)"
+  RELEASE_OUTCOME=held_released
+}
+
 # --- 0. already fine? ---------------------------------------------------------
 
 log "start: looking for $MOUNT (USB $VENDOR:$PRODUCT, label $LABEL); budget ${BUDGET} s"
+release_step
+T_OFFSET=$(elapsed)   # rung 0's time (gate wait included) is not charged to BUDGET
 if real_mounted; then
   finish already_mounted 0
 fi

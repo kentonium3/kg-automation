@@ -46,11 +46,14 @@ def test_service_shape() -> None:
     svc = _unit(SERVICE_UNIT)
     assert svc["Service"]["Type"] == "oneshot"
     assert svc["Service"]["ExecStart"] == "/usr/local/sbin/backup-drive-recover"
-    assert svc["Service"]["TimeoutStartSec"] == "30min"
-    # The script's own budget stays below it, with time left for cleanup.
+    assert svc["Service"]["TimeoutStartSec"] == "55min"
+    # Rung 0's gate and writes, the script's own budget and one command that
+    # overruns it all fit below the hard stop, with time left for cleanup.
     src = RECOVER_SCRIPT.read_text()
     budget = int(re.search(r"^BUDGET=(\d+)", src, re.M).group(1))
-    assert budget <= 30 * 60 - 300
+    gate = int(re.search(r"^GATE_SECS=(\d+)", src, re.M).group(1))
+    overrun = 120  # smartctl's timeout; the longest single bounded command
+    assert gate + 120 + budget + overrun <= 55 * 60 - 300
     text = SERVICE_UNIT.read_text()
     assert "OnFailure" not in text
     assert "/home/" not in text and "/data/" not in text
