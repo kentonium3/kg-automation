@@ -45,9 +45,9 @@
 #     checks the root-executed GRUB inputs: /etc/default/grub, every file in
 #     /etc/default/grub.d, every executable in /etc/grub.d, and the resolved
 #     update-grub and grub-mkconfig. Each, after resolving symlinks, must be a
-#     regular file owned by root, not group- or world-writable, with no ACL
-#     naming another user or group (getfacl permitting), and so is every
-#     directory above it (original path and symlink target), up to /: update-grub sources and
+#     regular file (a symlink is refused outright) owned by root, not group- or
+#     world-writable, with no ACL naming another user or group (getfacl
+#     permitting), and so is every directory above its real path, up to /: update-grub sources and
 #     runs them as root, and a rollback cannot undo that.
 # It ends by printing the manual security-baseline reset: a new enabled system
 # unit drifts enabled-services.txt, and this install is out-of-band. (The GRUB
@@ -409,6 +409,8 @@ check_grub_chain() {
 # naming another user or group.
 check_grub_input() {  # path [label]
   local path=$1 label=${2:-$1} real owner mode
+  # A symlink hides hops that are never validated: refuse it outright.
+  [[ -L $path ]] && die "$label ($path) is a symlink; replace it with a regular root-owned file, or investigate why it is one (symlinked GRUB inputs are refused: root would source or run whatever the chain points at)"
   real=$(readlink -f -- "$path") || die "cannot resolve $label"
   [[ -f $real ]] || die "$label ($real) is not a regular file; refusing to run GRUB regeneration with it"
   read -r owner mode < <(stat -c '%U %a' -- "$real") || die "cannot stat $real"
@@ -417,10 +419,10 @@ check_grub_input() {  # path [label]
     die "$label ($real) is group- or world-writable (mode $mode); refusing to run GRUB regeneration with it"
   fi
   check_acl "$real"
-  # The file is only as safe as every directory above it: the path as given and,
-  # for a symlink, the target's.
-  check_grub_chain "$path"
-  [[ $real == "$path" ]] || check_grub_chain "$real"
+  # The file is only as safe as every directory above it, taken on the REAL
+  # path (a symlinked directory component such as /sbin -> usr/sbin resolves to
+  # the directory that actually holds the file).
+  check_grub_chain "$real"
 }
 
 # Everything update-grub sources or runs as root (see the header).
@@ -433,7 +435,7 @@ grub_trust_checks() {
     [[ -e $f || -L $f ]] && check_grub_input "$f"
   done
   for f in "$ROOT"/etc/grub.d/*; do
-    [[ -x $f ]] && check_grub_input "$f"
+    [[ -x $f || -L $f ]] && check_grub_input "$f"
   done
   for t in update-grub grub-mkconfig; do
     p=$(command -v "$t") || die "$t not found"

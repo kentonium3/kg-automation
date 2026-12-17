@@ -392,17 +392,92 @@ def test_grub_input_owned_by_someone_else_is_refused(setup_host: FakeEnv) -> Non
     assert _install(setup_host).returncode == 0
 
 
-def test_symlinked_generator_is_checked_at_its_target(setup_host: FakeEnv) -> None:
+def test_symlinked_generator_is_refused(setup_host: FakeEnv) -> None:
     gen = setup_host.root / "etc/grub.d/10_linux"
     real = setup_host.tmp / "elsewhere_gen"
     real.write_text("#!/bin/sh\nexit 0\n")
-    real.chmod(0o777)
+    real.chmod(0o755)
     gen.unlink()
     gen.symlink_to(real)
     res = _install(setup_host)
-    assert res.returncode != 0 and "writable" in res.stderr
-    real.chmod(0o755)
+    assert res.returncode != 0 and "symlink" in res.stderr and "10_linux" in res.stderr
+    assert "regular root-owned file" in res.stderr
+    assert setup_mutations(setup_host) == []
+    gen.unlink()   # control: a regular file in its place
+    gen.write_text("#!/bin/sh\nexit 0\n")
+    gen.chmod(0o755)
     assert _install(setup_host).returncode == 0
+
+
+def test_multi_hop_symlinked_generator_is_refused(setup_host: FakeEnv) -> None:
+    """/etc/grub.d/10_linux -> links/current -> real, with a writable middle hop."""
+    hops = setup_host.tmp / "links"
+    hops.mkdir()
+    real = setup_host.tmp / "gen"
+    real.write_text("#!/bin/sh\nexit 0\n")
+    real.chmod(0o755)
+    (hops / "current").symlink_to(real)
+    hops.chmod(0o777)
+    gen = setup_host.root / "etc/grub.d/10_linux"
+    gen.unlink()
+    gen.symlink_to(hops / "current")
+    res = _install(setup_host)
+    assert res.returncode != 0 and "symlink" in res.stderr
+    assert setup_mutations(setup_host) == []
+
+
+@pytest.mark.parametrize("uninstall", [False, True])
+def test_symlinked_defaults_file_is_refused(setup_host: FakeEnv, uninstall: bool) -> None:
+    if uninstall:
+        assert _install(setup_host).returncode == 0
+    d = setup_host.root / "etc/default"
+    real = setup_host.tmp / "grub.real"
+    real.write_text((d / "grub").read_text())
+    real.chmod(0o644)
+    (d / "grub").unlink()
+    (d / "grub").symlink_to(real)
+    setup_host.reset_log()
+    res = _install(setup_host, *(["--uninstall"] if uninstall else []))
+    assert res.returncode != 0 and "symlink" in res.stderr and "/etc/default/grub" in res.stderr
+    assert setup_mutations(setup_host) == []
+
+
+def test_symlinked_drop_in_dir_file_is_refused(setup_host: FakeEnv) -> None:
+    real = setup_host.tmp / "other.cfg"
+    real.write_text("# x\n")
+    real.chmod(0o644)
+    (setup_host.root / "etc/default/grub.d/50-other.cfg").symlink_to(real)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "symlink" in res.stderr
+
+
+@pytest.mark.parametrize("tool", ["update-grub", "grub-mkconfig"])
+def test_symlinked_grub_binary_is_refused(setup_host: FakeEnv, tool: str) -> None:
+    fake = setup_host.tmp / "fakebin" / tool
+    real = setup_host.tmp / (tool + ".real")
+    fake.rename(real)
+    fake.symlink_to(real)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "symlink" in res.stderr and tool in res.stderr
+    assert setup_mutations(setup_host) == []
+
+
+def test_symlinked_directory_component_is_checked_at_its_real_directory(setup_host: FakeEnv) -> None:
+    """A binary reached through a symlinked directory (/sbin -> usr/sbin) is
+    judged by the real directory chain: writable real directory refused, closed
+    one accepted."""
+    realdir = setup_host.tmp / "usr_sbin"
+    realdir.mkdir()
+    for tool in ("update-grub", "grub-mkconfig"):
+        (setup_host.tmp / "fakebin" / tool).rename(realdir / tool)
+    link = setup_host.tmp / "sbin"
+    link.symlink_to(realdir)
+    path = f"{setup_host.tmp}/fakebin:{link}:" + setup_host.env["PATH"].split(":", 1)[1]
+    realdir.chmod(0o777)
+    res = _install(setup_host, PATH=path)
+    assert res.returncode != 0 and "usr_sbin" in res.stderr and "writable" in res.stderr
+    realdir.chmod(0o755)
+    assert _install(setup_host, PATH=path).returncode == 0
 
 
 def test_generator_that_is_not_a_regular_file_is_refused(setup_host: FakeEnv) -> None:
@@ -489,23 +564,6 @@ def test_writable_directory_above_a_grub_input_is_refused(setup_host: FakeEnv, d
     assert setup_mutations(setup_host) == []
     # control: the same fixture runs once the directory is closed again
     assert _install(setup_host, *(["--uninstall"] if uninstall else [])).returncode == 0
-
-
-def test_symlinked_generator_whose_target_directory_is_writable(setup_host: FakeEnv) -> None:
-    elsewhere = setup_host.tmp / "elsewhere"
-    elsewhere.mkdir()
-    real = elsewhere / "gen"
-    real.write_text("#!/bin/sh\nexit 0\n")
-    real.chmod(0o755)
-    elsewhere.chmod(0o777)
-    gen = setup_host.root / "etc/grub.d/10_linux"
-    gen.unlink()
-    gen.symlink_to(real)
-    res = _install(setup_host)
-    assert res.returncode != 0 and "elsewhere" in res.stderr and "writable" in res.stderr
-    assert setup_mutations(setup_host) == []
-    elsewhere.chmod(0o755)   # control
-    assert _install(setup_host).returncode == 0
 
 
 def test_sticky_writable_directory_not_owned_by_root_is_refused(setup_host: FakeEnv) -> None:

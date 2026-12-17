@@ -451,8 +451,10 @@ section get the token and must keep `nvidia-drm.modeset=1 nvidia-drm.fbdev=1`;
 the others are ignored by the check. If no normal line carries the two nvidia
 parameters today, stop and tell the agent before installing. The files listed
 by `ls -l` must be owned by root and not writable by group or others (the
-installer refuses otherwise, naming the file), and `update-grub` and
-`grub-mkconfig` must be root-owned regular files too.
+installer refuses otherwise, naming the file or directory), and `update-grub` and
+`grub-mkconfig` must be root-owned regular files too. None of these inputs may
+be a symlink (the installer refuses one, since it cannot vouch for every hop of
+the chain); office2 has none, and `ls -l` shows a `->` if one ever appears.
 
 **Install (Kent, office2, from a fresh clone at the reviewed commit):**
 
