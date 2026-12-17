@@ -6,8 +6,8 @@ level: howto
 audience: agents_and_humans
 status: active
 owners: [kent]
-last_validated: 2026-12-11
-version: v1.13
+last_validated: 2026-12-17
+version: v1.14
 ---
 
 # Spec-Kitty upgrade — the standing procedure
@@ -140,6 +140,12 @@ or move its historical issues to the Go tracker.
 > stripped (`spec-kitty-cliversion4.0.0rc9`), which never matches a marker, so it listed every file as
 > stale. It now takes the version token alone. That was harmless only because the procedure
 > regenerates every file anyway. **(b)** §1a now gives the Windows uv paths.
+
+> **v1.14 (2026-12-17).** Two findings from the `4.0.0rc9` release-path upgrade (tag `5876f31f`) on
+> Office4, Office3 and the MacBook. **(a)** §3: releases are now published on the open-kitty index, not
+> PyPI, and pipx with the **uv backend** ranks `--extra-index-url` above `--index-url`, so the obvious
+> pipx form fails; the working form is given. **(b)** §3: `pipx install --force` reuses the venv, so a
+> stale `python3.X` dist-info from an earlier interpreter survives it.
 
 > **Why it exists.** We upgrade to **builds**, not releases. A build-pinned upgrade cannot follow the
 > semver path, and the semver path **fails silently** rather than loudly — it reports us current and
@@ -359,6 +365,30 @@ uv tool install --force "spec-kitty-cli==<version>"     # exact == pin; pip hono
 pipx install --force spec-kitty-cli==<version>
 ```
 
+⚠ **From `4.0.0rc9` the releases are on the open-kitty index, not PyPI.** The wheel is published on
+GitHub Releases and on `https://open-kitty.github.io/spec-kitty/simple/`; PyPI does not carry
+`4.0.0rc9` (it still lists the retired line's `4.1.5` and `4.2.0a1`). Point the installer at that index:
+
+```bash
+IDX=https://open-kitty.github.io/spec-kitty/simple/
+uv tool install --force --index open-kitty=$IDX "spec-kitty-cli==<version>"     # uv (Office4, Office3)
+pipx install --force --pip-args="--extra-index-url $IDX" "spec-kitty-cli==<version>"   # pipx (Mac)
+```
+
+⚠ **Do not use `pipx install --index-url $IDX --pip-args="--extra-index-url https://pypi.org/simple"`.**
+On the Mac pipx resolves through its **uv backend** (`pipx environment` shows
+`PIPX_RESOLVED_BACKEND=uv`), and uv ranks `--extra-index-url` *above* `--index-url`. It took the package
+from PyPI first and failed with *"`spec-kitty-cli` was found on https://pypi.org/simple, but not at the
+requested version"*. The failure was clean, and nothing changed. Putting the open-kitty index in the
+extra-index slot works under both uv and pip, because PyPI has no candidate at that version. The CLI's
+dependencies (`spec-kitty-events`, `spec-kitty-tracker`) still come from PyPI. Measured 2026-12-17.
+
+**Provenance for an index wheel** (§1b's third case: no `direct_url.json`). Check that the uv receipt or
+pipx metadata names `==<version>` and the open-kitty index. Then download the release wheel, check its
+sha256 against the index href, the GitHub asset digest and `SHA256SUMS.txt`, and confirm that every
+file hash in the wheel's `RECORD` matches the installed file. Comparing the installed `RECORD` itself
+does not work, because the installer rewrites it. Cite the tag commit, which is the only commit id there is.
+
 ⚠ **There is no `--pre` flag on pipx** (1.16.6 parses it as an abbreviation of `--preinstall`). An exact
 `==` pin is the working form. ⚠ And a *tag* is usually the wrong target: tags sort **below** the bare
 version main builds report, so project metadata refuses the tag as a **downgrade** — and the tag can be
@@ -392,6 +422,12 @@ Measured 2026-09-23 upgrading this Mac to `1ee5f2d32`.
 grep above matches two `direct_url.json` files and prints two `commit_id` values. The live one is under
 the venv's own interpreter: `readlink ~/.local/pipx/venvs/spec-kitty-cli/bin/python` names the
 `python3.X`, and only that `lib/python3.X/site-packages` counts. Measured on the Mac, 2026-12-15.
+
+⚠ **`pipx install --force` does not clear it.** It reinstalls into the existing venv (`Installing to
+existing venv 'spec-kitty-cli'`), so the stale `lib/python3.X/site-packages/spec_kitty_cli-*.dist-info`,
+with its old `direct_url.json`, survives the upgrade. Any check that globs `python3.*` can read the stale
+copy. Resolve the live interpreter first, then check only its `site-packages`. A wheel-file check pointed
+at the stale directory reported 159 mismatches on a good install. Measured on the Mac, 2026-12-17.
 
 ⚠ **A source `.venv` shadows the tool install on `PATH`** when activated — in `~/repos/spec-kitty` and
 `~/repos/EXPERIMENTAL-spec-kitty` alike, so a bare `spec-kitty` there may be a dev build off the
