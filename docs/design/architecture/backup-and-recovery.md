@@ -32,7 +32,7 @@ grant (`claude ALL=(root) NOPASSWD: /data/services/backup/scripts/backup.sh`):
    manifest stays queued). This closes the gap where a Tier-2 deploy >24h after
    the last backup could land without a fresh safety net.
 
-### The backup drive at boot (#1181)
+### The backup drive at boot (#1181, #1242)
 
 The repository lives on a USB drive (WD easystore 2625, USB `1058:2625`) on the
 SuperSpeed port `usb4-port3` of office2's xHCI. After some boots it attaches at
@@ -47,9 +47,25 @@ control**, so no software path on this machine can cut VBUS.
 |-------|--------------|
 | fstab | `LABEL=backups /mnt/backups ext4 defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s 0 2`. Boot never waits for the drive; the first access mounts it; an access while it is absent fails after 10 s. |
 | Mount check | `backup.sh` touches `/mnt/backups`, then requires `findmnt -n -t ext4 --mountpoint /mnt/backups`. Under automount an autofs trigger is always there, and `mountpoint -q` would pass on it. |
-| Mitigation | `backup-drive-recover.timer` (system unit), 5 min after systemd starts and at 03:45 daily, runs `/usr/local/sbin/backup-drive-recover`. When the drive is not mounted and shows the 0-byte signature, it tries software resets: rung A `usbreset` plus `authorized` 0→1; rung B a disable/enable of the SuperSpeed port and its USB2 peer. Guards: exactly one matching device, nothing of it mounted (fail closed if `/proc/mounts` is unreadable), still the 0-byte signature, ports derived from sysfs, and positive evidence of an idle disk (a registered `sdX`, nothing in flight, SCSI host running), re-checked immediately before every disruptive write. Every changed attribute is put back if the job is stopped, and a 25 min budget sits inside the unit's 30 min timeout. It never uses the USB `remove` attribute, an xHCI unbind, or a hub reset. |
-| Status | `/var/lib/backup-drive-recover/last.json` (world-readable, rewritten every run): `outcome`, `rung`, `usb2_fallback`, the before/after `evidence`, `smart_health`, `boot_id`. Not yet probed by the canary (follow-up). |
+| Boot quirk (#1242) | A GRUB drop-in, `/etc/default/grub.d/99-backup-drive-boot-quirk.cfg`, appends `usb-storage.quirks=1058:2625:ui` to the default kernel command line. `i` is `US_FL_IGNORE_DEVICE` (usb-storage refuses the device) and `u` is `US_FL_IGNORE_UAS` (uas does too), so neither driver binds the drive while the kernel boots and no SCSI scan of it starts. This is the only layer that acts in the kernel phase: on 2026-12-17 a wedged scan blocked pid 1 in `init_module_from_file` → `async_synchronize_full` for about 6 minutes, until the drive was unplugged. Recovery-mode GRUB entries do not get the token (accepted: unattended boots use the default entry). Installed and removed transactionally by `setup-backup-drive-recovery.sh` (snapshot, `update-grub`, verify, roll back). |
+| Release (rung 0, #1242) | First step of every `backup-drive-recover` run, before the checks below. Once `systemctl is-system-running` says `running` or `degraded` (polled up to 20 min; otherwise `release_deferred_not_ready`, nothing touched, the next run retries) it removes only its own entry from `/sys/module/usb_storage/parameters/quirks` (read back; a mismatch is `release_failed`) and writes every unbound interface of the drive to `/sys/bus/usb/drivers_probe`. It never toggles `authorized` and never unbinds. It runs only when there is something to do (our entry present, or an unbound interface); with the quirk absent and the drive bound it is `already_released`, a no-op that does not even consult the readiness gate. Result: the `release` object in `last.json`. |
+| Mitigation | `backup-drive-recover.timer` (system unit), 5 min after systemd starts and at 03:45 daily, runs `/usr/local/sbin/backup-drive-recover`. After rung 0 (above), when the drive is not mounted and shows the 0-byte signature, it tries software resets: rung A `usbreset` plus `authorized` 0→1; rung B a disable/enable of the SuperSpeed port and its USB2 peer. Guards: exactly one matching device, nothing of it mounted (fail closed if `/proc/mounts` is unreadable), still the 0-byte signature, ports derived from sysfs, and positive evidence of an idle disk (a registered `sdX`, nothing in flight, SCSI host running), re-checked immediately before every disruptive write. Every changed attribute is put back if the job is stopped. Rung 0's wait (up to 20 min) and its bounded writes are not charged to the 25 min budget of the rungs; both sit inside the unit's 55 min timeout. It never uses the USB `remove` attribute, an xHCI unbind, or a hub reset. |
+| Status | `/var/lib/backup-drive-recover/last.json` (world-readable, rewritten every run): `outcome`, `rung`, `usb2_fallback`, the before/after `evidence`, `smart_health`, `boot_id`, and (#1242) the `release` object: `outcome`, `quirks_before`/`quirks_after`, `interfaces_probed`, `sd_registered`, `system_state`, `docker_active`, `tailscaled_active`, `uptime_seconds`. Not yet probed by the canary (follow-up). |
 | Structural fix | A powered USB3 hub with per-port power switching (uhubctl), so VBUS itself can be cycled. Tracked as a follow-up. |
+
+**Residual risk of the boot quirk (#1242).** The quirk keeps the drive out of the
+*boot*; it cannot make a wedged drive safe once it is probed. After rung 0
+re-probes, a wedged scan is kernel work that no timeout cancels, and until its
+SCSI timeouts expire it can stall later module loads system-wide
+(`kernel/module/main.c`, `async_synchronize_full`). That is limited to a running
+system after startup and is accepted: the boot itself can no longer hang on the
+drive. If the release never runs or fails, the drive stays unbound, `/mnt/backups`
+fails after 10 s, the nightly backup records `backup_mount_missing` and the canary
+alerts. Fallback while nobody is there: unplug the drive. The GRUB section adds
+no unit and no audited surface (the security audit fingerprints enabled
+services, not timers, and does not hash GRUB or `/proc/cmdline`), so it needs no
+baseline reset. Operations and the test-reboot checklist: [restic-backup-ops §
+Backup-drive boot quirk](<../../runbooks/restic-backup-ops.md#backup-drive-boot-quirk-1242>).
 
 **The recovery job is a mitigation, not the fix.** Whether its rungs cure the
 wedge is unproven until the next real recurrence; when they do not, the outcome
