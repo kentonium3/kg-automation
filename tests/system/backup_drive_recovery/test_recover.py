@@ -865,3 +865,33 @@ def test_release_object_is_present_on_every_run(office2: FakeEnv) -> None:
     office2.run(RECOVER_SCRIPT)
     assert set(status(office2)["release"]) >= {
         "outcome", "quirks_before", "quirks_after", "interfaces_probed", "sd_registered"}
+
+
+def _jobs_fake(fe: FakeEnv, body: str) -> None:
+    fake = fe.tmp / "fakebin" / "systemctl"
+    text = fake.read_text()
+    fake.write_text(text.replace("if [[ $1 == list-jobs ]]; then", "if [[ $1 == list-jobs ]]; then\n" + body, 1))
+
+
+@pytest.mark.parametrize("failure", ["exit 1", "exit 124"])
+def test_last_json_stays_valid_when_list_jobs_fails_or_times_out(office2_bare: FakeEnv,
+                                                                  failure: str) -> None:
+    """An unknown job count must be JSON null, not a bare `?`."""
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    _jobs_fake(office2_bare, failure)
+    res = office2_bare.run(RECOVER_SCRIPT, BDR_GATE_SECONDS="10")
+    st = status(office2_bare)       # json.loads inside: raises on invalid JSON
+    assert st["outcome"] == "release_deferred_not_ready", res.stdout
+    assert st["release"]["other_jobs"] is None
+    assert st["release"]["multi_user_active"] is True
+
+
+def test_every_release_field_is_valid_json_in_each_outcome(office2_bare: FakeEnv) -> None:
+    """Not-run/early outcomes too: the whole object parses, with typed values."""
+    office2_bare.run(RECOVER_SCRIPT)
+    rel = status(office2_bare)["release"]
+    assert isinstance(rel["quirk_cleared"], bool)
+    for k in ("multi_user_active", "docker_active", "tailscaled_active"):
+        assert rel[k] is None or isinstance(rel[k], bool)
+    assert rel["other_jobs"] is None or isinstance(rel["other_jobs"], int)

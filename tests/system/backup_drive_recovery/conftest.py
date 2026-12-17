@@ -463,6 +463,14 @@ def setup_host(tmp_path: Path) -> Iterator[FakeEnv]:
     # that owner is trusted, exactly as kgale's own clone is on office2.
     # The setup script runs from a copy of the checkout under tmp_path, so the
     # trust checks see a known tree whatever the CI runner's home looks like.
+    # The GRUB trust checks walk every directory up to /: keep the test's own
+    # directories closed whatever the runner's umask.
+    for d in (tmp_path, fe.root, tmp_path / "fakebin", tmp_path / "sandbox"):
+        d.chmod(0o755)
+    for d in (fe.root / "etc").rglob("*"):
+        if d.is_dir():
+            d.chmod(0o755)
+    (fe.root / "etc").chmod(0o755)
     fe.script = copy_checkout(tmp_path / "checkout")
     fe.env["SUDO_USER"] = pwd.getpwuid(fe.script.stat().st_uid).pw_name
     yield fe

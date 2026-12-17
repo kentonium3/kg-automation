@@ -46,7 +46,8 @@
 #     /etc/default/grub.d, every executable in /etc/grub.d, and the resolved
 #     update-grub and grub-mkconfig. Each, after resolving symlinks, must be a
 #     regular file owned by root, not group- or world-writable, with no ACL
-#     naming another user or group (getfacl permitting): update-grub sources and
+#     naming another user or group (getfacl permitting), and so is every
+#     directory above it (original path and symlink target), up to /: update-grub sources and
 #     runs them as root, and a rollback cannot undo that.
 # It ends by printing the manual security-baseline reset: a new enabled system
 # unit drifts enabled-services.txt, and this install is out-of-band. (The GRUB
@@ -375,6 +376,34 @@ grub_required_words() {
     }' "$1"
 }
 
+# A directory above a GRUB input: owned by root (GRUB_OWNER in a test), not
+# group- or world-writable unless it is a root-owned sticky directory, no ACL
+# naming another user or group.
+GRUB_DIRS_SEEN=" "
+check_grub_dir() {
+  local d=$1 owner mode
+  [[ $GRUB_DIRS_SEEN == *" $d "* ]] && return 0
+  GRUB_DIRS_SEEN+="$d "
+  read -r owner mode < <(stat -c '%U %a' -- "$d") || die "cannot stat $d"
+  [[ $owner == root || $owner == "$GRUB_OWNER" ]] \
+    || die "directory $d is owned by $owner, not $GRUB_OWNER; refusing to run GRUB regeneration with files under it"
+  if (( (8#$mode & 8#022) != 0 )) && ! [[ $owner == root && $(( 8#$mode & 8#1000 )) -ne 0 ]]; then
+    die "directory $d is group- or world-writable (mode $mode); refusing to run GRUB regeneration with files under it"
+  fi
+  check_acl "$d"
+}
+
+# Every directory from the parent of $1 up to /.
+check_grub_chain() {
+  local d
+  d=$(dirname -- "$1")
+  while :; do
+    check_grub_dir "$d"
+    [[ $d == / || $d == . ]] && break
+    d=$(dirname -- "$d")
+  done
+}
+
 # A GRUB input that root will source or run: after resolving symlinks, a regular
 # file owned by GRUB_OWNER (root), not group- or world-writable, with no ACL
 # naming another user or group.
@@ -388,11 +417,17 @@ check_grub_input() {  # path [label]
     die "$label ($real) is group- or world-writable (mode $mode); refusing to run GRUB regeneration with it"
   fi
   check_acl "$real"
+  # The file is only as safe as every directory above it: the path as given and,
+  # for a symlink, the target's.
+  check_grub_chain "$path"
+  [[ $real == "$path" ]] || check_grub_chain "$real"
 }
 
 # Everything update-grub sources or runs as root (see the header).
 grub_trust_checks() {
   local f t p
+  check_grub_dir "$ROOT/etc/default/grub.d"   # update-grub sources it, even when empty
+  check_grub_dir "$ROOT/etc/grub.d"
   check_grub_input "$ROOT/etc/default/grub" /etc/default/grub
   for f in "$ROOT"/etc/default/grub.d/*; do
     [[ -e $f || -L $f ]] && check_grub_input "$f"

@@ -61,7 +61,7 @@ SCSI timeouts expire it can stall later module loads system-wide
 system after startup and is accepted: the boot itself can no longer hang on the
 drive. If the release never runs or fails, the drive stays unbound, `/mnt/backups`
 fails after 10 s, the nightly backup records `backup_mount_missing` and the canary
-alerts. Uninstalling the quirk removes the GRUB drop-in and the recover script, but the running kernel keeps the token on its command line until the next reboot: reboot after an uninstall. Fallback while nobody is there: unplug the drive. The GRUB section adds
+alerts. Uninstalling the quirk removes the GRUB drop-in and the recover script, but the running kernel keeps the token on its command line until the next reboot: reboot after an uninstall. (Amendment to design requirement R6, decided by the lead on 2026-12-17: a full uninstall removes the recover script too, rather than leaving it in place; the reboot instruction covers the module-reload exposure in the meantime.) Fallback while nobody is there: unplug the drive. The GRUB section adds
 no unit and no audited surface (the security audit fingerprints enabled
 services, not timers, and does not hash GRUB or `/proc/cmdline`), so it needs no
 baseline reset. Operations and the test-reboot checklist: [restic-backup-ops §

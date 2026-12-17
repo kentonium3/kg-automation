@@ -213,7 +213,9 @@ json_or_null() { if [[ -n $1 ]]; then json_str "$1"; else printf 'null'; fi; }
 
 # The `release` object: rung 0's outcome and what it saw and did.
 release_json() {
-  local i first=1 sd=null
+  local i first=1 sd=null jobs_json=null
+  # An unknown job count ("?") is JSON null, never a bare token.
+  [[ $RELEASE_OTHER_JOBS =~ ^[0-9]+$ ]] && jobs_json=$RELEASE_OTHER_JOBS
   if [[ $RELEASE_OUTCOME == held_released ]]; then
     scan_drives
     sd=false
@@ -227,7 +229,7 @@ release_json() {
     json_str "$i"
   done
   printf '], "quirk_cleared": %s, "sd_registered": %s, "multi_user_active": %s, "other_jobs": %s, "docker_active": %s, "tailscaled_active": %s, "uptime_seconds": %s}' \
-    "$RELEASE_QUIRK_CLEARED" "$sd" "$RELEASE_MULTI_USER" "$RELEASE_OTHER_JOBS" "$RELEASE_DOCKER" "$RELEASE_TAILSCALED" "$(json_or_null "$RELEASE_UPTIME")"
+    "$RELEASE_QUIRK_CLEARED" "$sd" "$RELEASE_MULTI_USER" "$jobs_json" "$RELEASE_DOCKER" "$RELEASE_TAILSCALED" "$(json_or_null "$RELEASE_UPTIME")"
 }
 
 write_status() {

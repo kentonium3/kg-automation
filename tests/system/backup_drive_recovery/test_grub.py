@@ -9,6 +9,7 @@ Every refusal is paired with a positive control on the same fixture.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -466,3 +467,72 @@ def test_uninstall_says_the_running_kernel_keeps_the_token(setup_host: FakeEnv) 
     assert res.returncode == 0, res.stdout + res.stderr
     assert "reboot" in res.stdout.lower()
     assert "until the next reboot" in res.stdout.lower()
+
+
+# --- the directories above a GRUB input are trusted too (#1242 re-check) -------------
+
+
+@pytest.mark.parametrize("dirname", ["etc/grub.d", "etc/default/grub.d", "etc/default", "etc"])
+@pytest.mark.parametrize("mode", [0o775, 0o757, 0o777])
+@pytest.mark.parametrize("uninstall", [False, True])
+def test_writable_directory_above_a_grub_input_is_refused(setup_host: FakeEnv, dirname: str,
+                                                          mode: int, uninstall: bool) -> None:
+    d = setup_host.root / dirname
+    if uninstall:
+        assert _install(setup_host).returncode == 0
+    d.chmod(mode)
+    setup_host.reset_log()
+    res = _install(setup_host, *(["--uninstall"] if uninstall else []))
+    d.chmod(0o755)
+    assert res.returncode != 0
+    assert "writable" in res.stderr and d.name in res.stderr, res.stderr
+    assert setup_mutations(setup_host) == []
+    # control: the same fixture runs once the directory is closed again
+    assert _install(setup_host, *(["--uninstall"] if uninstall else [])).returncode == 0
+
+
+def test_symlinked_generator_whose_target_directory_is_writable(setup_host: FakeEnv) -> None:
+    elsewhere = setup_host.tmp / "elsewhere"
+    elsewhere.mkdir()
+    real = elsewhere / "gen"
+    real.write_text("#!/bin/sh\nexit 0\n")
+    real.chmod(0o755)
+    elsewhere.chmod(0o777)
+    gen = setup_host.root / "etc/grub.d/10_linux"
+    gen.unlink()
+    gen.symlink_to(real)
+    res = _install(setup_host)
+    assert res.returncode != 0 and "elsewhere" in res.stderr and "writable" in res.stderr
+    assert setup_mutations(setup_host) == []
+    elsewhere.chmod(0o755)   # control
+    assert _install(setup_host).returncode == 0
+
+
+def test_sticky_writable_directory_not_owned_by_root_is_refused(setup_host: FakeEnv) -> None:
+    """Only a ROOT-owned sticky directory (a /tmp) may be world-writable."""
+    if os.geteuid() == 0:
+        pytest.skip("as root the test user is root")
+    d = setup_host.root / "etc/grub.d"
+    d.chmod(0o1777)
+    res = _install(setup_host)
+    d.chmod(0o755)
+    assert res.returncode != 0 and "writable" in res.stderr
+
+
+def test_office2_shape_passes(setup_host: FakeEnv) -> None:
+    """What office2 has today, checked read-only: /etc/default/grub 644,
+    /etc/default/grub.d 755 and empty, /etc/grub.d/* 755 with README 644, the
+    binaries 755, every directory 755."""
+    root = setup_host.root
+    for f in (root / "etc/default/grub.d").iterdir():
+        f.unlink()
+    (root / "etc/default/grub").chmod(0o644)
+    for d in (root / "etc", root / "etc/default", root / "etc/default/grub.d", root / "etc/grub.d"):
+        d.chmod(0o755)
+    for g in (root / "etc/grub.d").iterdir():
+        g.chmod(0o644 if g.name == "README" else 0o755)
+    for b in ("update-grub", "grub-mkconfig"):
+        (setup_host.tmp / "fakebin" / b).chmod(0o755)
+    res = _install(setup_host)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _install(setup_host, "--uninstall").returncode == 0
