@@ -580,3 +580,318 @@ def test_blocking_commands_are_bounded() -> None:
     src = RECOVER_SCRIPT.read_text()
     for cmd in ("usbreset", "smartctl", "systemctl start", "udevadm settle"):
         assert re.search(r"\btimeout \S+ " + cmd, src), cmd
+
+
+# --- rung 0: release the boot quirk (#1242) ------------------------------------
+
+QUIRKS = fake_sysfs.QUIRKS
+DRIVES_PROBE = "sys/bus/usb/drivers_probe"
+ENTRY = "1058:2625:ui"
+
+
+def _set_quirks(fe: FakeEnv, value: str) -> None:
+    (fe.root / QUIRKS).write_text(value)
+
+
+def _quirks(fe: FakeEnv) -> str:
+    return (fe.root / QUIRKS).read_text().strip()
+
+
+def _probed(stdout: str) -> list[str]:
+    """Interfaces written to drivers_probe, in order."""
+    return [v for v, path in _writes(stdout) if path.endswith(DRIVES_PROBE)]
+
+
+def _held_cured_drive(fe: FakeEnv, *, bound: bool = False) -> Path:
+    """A drive that is fine once something binds it: capacity and a label."""
+    return fake_sysfs.add_drive(fe.root, size=fake_sysfs.CURED_SIZE, partition=True,
+                                label=True, bound=bound)
+
+
+@pytest.mark.parametrize("before, after", [
+    (ENTRY, ""),
+    (f"{ENTRY},0781:5583:u", "0781:5583:u"),
+    (f"0781:5583:u,{ENTRY}", "0781:5583:u"),
+    (f"0781:5583:u,{ENTRY},aaaa:bbbb:o", "0781:5583:u,aaaa:bbbb:o"),
+    # only an exact 1058:2625: prefix is ours
+    (f"1058:2626:ui,{ENTRY}", "1058:2626:ui"),
+    (f"1058:26250:ui,{ENTRY}", "1058:26250:ui"),
+    ("2058:2625:u,1058:2625:u", "2058:2625:u"),
+])
+def test_release_strips_only_our_entry(office2_bare: FakeEnv, before: str, after: str) -> None:
+    _held_cured_drive(office2_bare)
+    _set_quirks(office2_bare, before + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _quirks(office2_bare) == after
+    assert status(office2_bare)["release"]["outcome"] == "held_released"
+
+
+def test_held_released_probes_only_unbound_interfaces(office2_bare: FakeEnv) -> None:
+    dev = _held_cured_drive(office2_bare, bound=False)
+    fake_sysfs.add_interface(dev, 1, bound=True)   # already bound: must not be probed
+    fake_sysfs.add_interface(dev, 2, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _probed(res.stdout) == ["4-3:1.0", "4-3:1.2"]
+    rel = status(office2_bare)["release"]
+    assert rel["outcome"] == "held_released"
+    assert rel["quirks_before"] == ENTRY and rel["quirks_after"] == ""
+    assert rel["interfaces_probed"] == ["4-3:1.0", "4-3:1.2"]
+    # rung 0 never toggles authorized or unbinds
+    assert [w for w in _writes(res.stdout) if w[1].endswith(("authorized", "disable", "unbind"))] == []
+    # the quirk is cleared before the first probe
+    out = res.stdout
+    assert out.index("quirks") < out.index("drivers_probe")
+    assert status(office2_bare)["outcome"] == "mounted_no_reset"
+
+
+def test_already_released_is_a_no_op(office2: FakeEnv) -> None:
+    _mount(office2, "ext4")
+    res = office2.run(RECOVER_SCRIPT, FAKE_OTHER_JOBS="docker.service")
+    assert res.returncode == 0, res.stdout + res.stderr
+    st = status(office2)
+    assert st["release"]["outcome"] == "already_released"
+    assert st["outcome"] == "already_mounted"
+    assert _writes(res.stdout) == [] and _probed(res.stdout) == []
+    assert _quirks(office2) == ""
+    # nothing to write means the readiness gate is not even consulted
+    assert ["list-jobs", "--no-legend"] not in office2.calls_to("systemctl")
+    assert not any(c[:1] == ["is-active"] for c in office2.calls_to("systemctl"))
+
+
+def test_unrelated_quirk_entries_are_left_alone(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=True)
+    _set_quirks(office2_bare, "0781:5583:u\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert status(office2_bare)["release"]["outcome"] == "already_released"
+    assert _quirks(office2_bare) == "0781:5583:u"
+
+
+def test_cleared_quirk_with_unbound_interface_is_reprobed(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, "\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _probed(res.stdout) == ["4-3:1.0"]
+    assert status(office2_bare)["release"]["outcome"] == "held_released"
+    assert _quirks(office2_bare) == ""
+
+
+def test_not_ready_defers_and_touches_nothing(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_OTHER_JOBS="docker.service",
+                           BDR_GATE_SECONDS="30")
+    assert res.returncode == 1
+    st = status(office2_bare)
+    assert st["outcome"] == "release_deferred_not_ready"
+    assert st["release"]["outcome"] == "release_deferred_not_ready"
+    assert _quirks(office2_bare) == ENTRY
+    assert _writes(res.stdout) == []
+    assert office2_bare.calls_to("usbreset") == []
+    assert (office2_bare.root / DRIVES_PROBE).read_text() == ""
+
+
+def test_gate_does_not_wait_on_its_own_start_job(office2_bare: FakeEnv) -> None:
+    """The recover service is a oneshot: its own start job keeps the job queue
+    non-empty, so is-system-running reads `starting` for as long as it runs. A
+    gate on that deadlocks and defers; the gate must ignore this unit's job."""
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, BDR_GATE_SECONDS="30")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert status(office2_bare)["release"]["outcome"] == "held_released"
+    assert ["is-system-running"] not in office2_bare.calls_to("systemctl")
+
+
+@pytest.mark.parametrize("legend", ["0", "1"])
+def test_gate_reads_list_jobs_in_either_format(office2_bare: FakeEnv, legend: str) -> None:
+    """Another queued job defers; with only our own job (legend lines and a
+    '2 jobs listed.' footer included) the gate passes."""
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_JOBS_LEGEND=legend, BDR_GATE_SECONDS="20")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert status(office2_bare)["release"]["outcome"] == "held_released"
+    office2_bare.reset_log()
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_JOBS_LEGEND=legend, BDR_GATE_SECONDS="20",
+                           FAKE_OTHER_JOBS="docker.service")
+    assert status(office2_bare)["release"]["outcome"] == "release_deferred_not_ready"
+    assert _quirks(office2_bare) == ENTRY
+
+
+def test_multi_user_target_must_be_active(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_INACTIVE_UNITS="multi-user.target",
+                           BDR_GATE_SECONDS="20")
+    assert res.returncode == 1
+    assert status(office2_bare)["outcome"] == "release_deferred_not_ready"
+    assert _quirks(office2_bare) == ENTRY
+
+
+def test_gate_waits_then_passes(office2_bare: FakeEnv) -> None:
+    """Another job is queued for the first polls, then done: released."""
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_JOBS_UNTIL="2")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert status(office2_bare)["release"]["outcome"] == "held_released"
+    assert len(office2_bare.calls_to("systemctl")) > 3
+
+
+def test_gate_caps_each_query_and_sleep_at_the_time_left(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_OTHER_JOBS="docker.service", BDR_GATE_SECONDS="4")
+    assert status(office2_bare)["outcome"] == "release_deferred_not_ready"
+    limits = [int(c[0]) for c in office2_bare.calls_to("timeout")
+              if c[1:2] == ["systemctl"] and c[2:3] in (["list-jobs"], ["is-active"])]
+    assert limits and max(limits) <= 4
+    naps = [int(c[0]) for c in office2_bare.calls_to("sleep")]
+    assert naps and max(naps) <= 4, res.stdout
+
+
+def test_gate_is_bounded_by_the_clock_not_by_counting_sleeps(office2_bare: FakeEnv) -> None:
+    """Every query takes 2 real seconds (the sleeps are no-ops here): a 5 s gate
+    must run out after about three queries, not after counting two naps."""
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, BDR_GATE_SECONDS="5", FAKE_ISACTIVE_SLEEP="2",
+                           FAKE_OTHER_JOBS="docker.service")
+    assert status(office2_bare)["outcome"] == "release_deferred_not_ready", res.stdout
+    queries = [c for c in office2_bare.calls_to("systemctl") if c[:1] == ["is-active"]]
+    assert len(queries) >= 3
+
+
+def test_release_records_unit_checks_and_uptime(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_INACTIVE_UNITS="tailscaled.service")
+    assert res.returncode == 0, res.stdout + res.stderr
+    rel = status(office2_bare)["release"]
+    assert rel["docker_active"] is True and rel["tailscaled_active"] is False
+    assert rel["multi_user_active"] is True and rel["other_jobs"] == 0
+    # a recorded check, not a hard block
+    assert rel["outcome"] == "held_released"
+
+
+def test_readback_mismatch_is_release_failed(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_QUIRK_MANGLE="1")
+    assert res.returncode == 1
+    st = status(office2_bare)
+    assert st["outcome"] == "release_failed" and st["release"]["outcome"] == "release_failed"
+    # no rung, and no probe after a quirk that did not take
+    assert _probed(res.stdout) == [] and office2_bare.calls_to("usbreset") == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write a 0444 file")
+def test_unwritable_quirks_is_release_failed(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    (office2_bare.root / QUIRKS).chmod(0o444)
+    res = office2_bare.run(RECOVER_SCRIPT)
+    assert res.returncode == 1
+    assert status(office2_bare)["outcome"] == "release_failed"
+    assert _probed(res.stdout) == [] and office2_bare.calls_to("usbreset") == []
+
+
+def test_drive_absent_still_clears_our_quirk_behind_the_gate(office2_bare: FakeEnv) -> None:
+    """A drive plugged in later must bind normally: the quirk goes even with no drive."""
+    _set_quirks(office2_bare, f"0781:5583:u,{ENTRY}\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    assert res.returncode == 1
+    st = status(office2_bare)
+    assert st["outcome"] == "drive_absent" and st["release"]["outcome"] == "drive_absent"
+    assert st["release"]["quirk_cleared"] is True
+    assert _quirks(office2_bare) == "0781:5583:u"
+    assert _probed(res.stdout) == [] and office2_bare.calls_to("usbreset") == []
+
+
+def test_drive_absent_with_nothing_to_clear_is_quiet(office2_bare: FakeEnv) -> None:
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_OTHER_JOBS="docker.service")
+    st = status(office2_bare)
+    assert st["release"]["outcome"] == "drive_absent" and st["release"]["quirk_cleared"] is False
+    _no_resets(office2_bare, res.stdout)
+
+
+def test_drive_absent_not_ready_leaves_the_quirk(office2_bare: FakeEnv) -> None:
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT, FAKE_OTHER_JOBS="docker.service", BDR_GATE_SECONDS="10")
+    assert status(office2_bare)["outcome"] == "release_deferred_not_ready"
+    assert _quirks(office2_bare) == ENTRY
+    assert res.returncode == 1
+
+
+def test_held_released_is_logged_before_the_first_probe(office2_bare: FakeEnv) -> None:
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    out = res.stdout
+    assert "release: held_released" in out
+    assert out.index("release: held_released") < out.index("drivers_probe")
+
+
+def test_ambiguous_with_held_quirk_changes_nothing(office2: FakeEnv) -> None:
+    fake_sysfs.add_drive(office2.root, bus=3, port=7, devnum=5, blk="sdd", host=7, bound=False)
+    _set_quirks(office2, ENTRY + "\n")
+    res = office2.run(RECOVER_SCRIPT)
+    assert res.returncode == 1
+    st = status(office2)
+    assert st["outcome"] == "ambiguous" and st["release"]["outcome"] == "ambiguous"
+    assert _quirks(office2) == ENTRY
+    _no_resets(office2, res.stdout)
+
+
+def test_released_but_no_disk_registers_keeps_the_existing_outcome(office2_bare: FakeEnv) -> None:
+    """Released, probed, and still no sdX: the existing flow's outcome stands."""
+    fake_sysfs.add_drive(office2_bare.root, blk=None, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    res = office2_bare.run(RECOVER_SCRIPT)
+    st = status(office2_bare)
+    assert st["release"]["outcome"] == "held_released"
+    assert st["release"]["sd_registered"] is False
+    assert st["outcome"] != "release_failed" and res.returncode == 1
+
+
+def test_release_object_is_present_on_every_run(office2: FakeEnv) -> None:
+    _mount(office2, "ext4")
+    office2.run(RECOVER_SCRIPT)
+    assert set(status(office2)["release"]) >= {
+        "outcome", "quirks_before", "quirks_after", "interfaces_probed", "sd_registered"}
+
+
+def _jobs_fake(fe: FakeEnv, body: str) -> None:
+    fake = fe.tmp / "fakebin" / "systemctl"
+    text = fake.read_text()
+    fake.write_text(text.replace("if [[ $1 == list-jobs ]]; then", "if [[ $1 == list-jobs ]]; then\n" + body, 1))
+
+
+@pytest.mark.parametrize("failure", ["exit 1", "exit 124"])
+def test_last_json_stays_valid_when_list_jobs_fails_or_times_out(office2_bare: FakeEnv,
+                                                                  failure: str) -> None:
+    """An unknown job count must be JSON null, not a bare `?`."""
+    _held_cured_drive(office2_bare, bound=False)
+    _set_quirks(office2_bare, ENTRY + "\n")
+    _jobs_fake(office2_bare, failure)
+    res = office2_bare.run(RECOVER_SCRIPT, BDR_GATE_SECONDS="10")
+    st = status(office2_bare)       # json.loads inside: raises on invalid JSON
+    assert st["outcome"] == "release_deferred_not_ready", res.stdout
+    assert st["release"]["other_jobs"] is None
+    assert st["release"]["multi_user_active"] is True
+
+
+def test_every_release_field_is_valid_json_in_each_outcome(office2_bare: FakeEnv) -> None:
+    """Not-run/early outcomes too: the whole object parses, with typed values."""
+    office2_bare.run(RECOVER_SCRIPT)
+    rel = status(office2_bare)["release"]
+    assert isinstance(rel["quirk_cleared"], bool)
+    for k in ("multi_user_active", "docker_active", "tailscaled_active"):
+        assert rel[k] is None or isinstance(rel[k], bool)
+    assert rel["other_jobs"] is None or isinstance(rel["other_jobs"], int)

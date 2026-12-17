@@ -20,6 +20,7 @@ from pathlib import Path
 PCI = "sys/devices/pci0000:00/0000:00:14.0"
 CURED_SIZE = "1953458176"  # 512-byte sectors: the 931.5 GiB raw disk
 INFLIGHT_IDLE = "       0        0"
+QUIRKS = "sys/module/usb_storage/parameters/quirks"
 
 
 def _w(path: Path, value: str) -> None:
@@ -71,6 +72,10 @@ def build_base(root: Path, peer: tuple[int, int] = (3, 10), port: int = 3) -> No
     _w(root / "proc/sys/kernel/random/boot_id", "0f0e0d0c-0b0a-4908-8706-050403020100")
     (root / "dev/disk/by-label").mkdir(parents=True, exist_ok=True)
     (root / "var/lib/backup-drive-recover").mkdir(parents=True, exist_ok=True)
+    # The usb-storage module parameter (module_param_string, 0644) and the
+    # sysfs trigger that re-runs driver matching for an interface (#1242).
+    _w(root / QUIRKS, "")
+    (root / "sys/bus/usb/drivers_probe").write_text("")
 
 
 def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
@@ -78,7 +83,7 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
               state: str = "running", inflight: str = INFLIGHT_IDLE, host: int = 6,
               vid: str = "1058", pid: str = "2625", partition: bool = False,
               label: bool = False, port_link: str | None = None,
-              host_state: str = "running") -> Path:
+              host_state: str = "running", bound: bool = True) -> Path:
     """Add a USB mass-storage device on a root-hub port; return its sysfs dir."""
     name = f"{bus}-{port}"
     dev = root / PCI / f"usb{bus}" / name
@@ -93,6 +98,8 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
     _link(root / "sys/bus/usb/devices" / name, dev)
     (dev / f"{name}:1.0").mkdir(parents=True, exist_ok=True)
     _link(root / "sys/bus/usb/devices" / f"{name}:1.0", dev / f"{name}:1.0")
+    if bound:  # a bound interface has a `driver` symlink; an unbound one has none
+        _link(dev / f"{name}:1.0/driver", "../../../../../../../bus/usb/drivers/usb-storage")
     (root / f"dev/bus/usb/{bus:03d}").mkdir(parents=True, exist_ok=True)
     (root / f"dev/bus/usb/{bus:03d}/{devnum:03d}").write_text("")
     # The SCSI host exists once uas binds, with or without a disk behind it.
@@ -117,6 +124,15 @@ def add_drive(root: Path, *, bus: int = 4, port: int = 3, devnum: int = 2,
         if label:
             make_label(root, blk)
     return dev
+
+
+def add_interface(dev: Path, number: int, *, bound: bool = True) -> Path:
+    """A further interface (``<dev>:1.<number>``) of the drive."""
+    intf = dev / f"{dev.name}:1.{number}"
+    intf.mkdir(parents=True, exist_ok=True)
+    if bound:
+        _link(intf / "driver", "../../../../../../../bus/usb/drivers/usb-storage")
+    return intf
 
 
 def make_label(root: Path, blk: str) -> None:
@@ -157,8 +173,68 @@ def cure(root: Path, mode: str) -> None:
     make_label(root, "sdc")
 
 
+def gen_grub_cfg(root: Path, mode: str = "") -> None:
+    """What update-grub does, reduced to the lines that matter (#1242).
+
+    GRUB_CMDLINE_LINUX_DEFAULT comes from <root>/etc/default/grub, then each
+    /etc/default/grub.d/*.cfg in order (a ``${GRUB_CMDLINE_LINUX_DEFAULT} x``
+    assignment appends). Normal entries carry it; the recovery entry does not.
+    ``mode``: notoken (ignore the drop-ins), droplast (lose the last token),
+    partial (write half a file and fail), empty (an empty file, rc 0),
+    nonormal (no vmlinuz entry of the main section, rc 0).
+    """
+    import re
+    base = root / "etc/default/grub"
+    files = [base]
+    if mode != "notoken":
+        files += sorted((root / "etc/default/grub.d").glob("*.cfg"))
+    cmdline = ""
+    for f in files:
+        for line in f.read_text().splitlines():
+            m = re.match(r'^GRUB_CMDLINE_LINUX_DEFAULT="(.*)"$', line)
+            if m:
+                cmdline = m.group(1).replace("${GRUB_CMDLINE_LINUX_DEFAULT}", cmdline).strip()
+    if mode == "droplast":
+        cmdline = cmdline.rsplit(" ", 1)[0]
+    if mode == "empty":
+        cfg = root / "boot/grub/grub.cfg"
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        cfg.write_text("")
+        return
+    out = ["### BEGIN /etc/grub.d/10_linux ###"]
+    for ver in ("6.8.0-155-generic", "6.8.0-154-generic"):
+        out += [f"menuentry 'Ubuntu, with Linux {ver}' {{",
+                f"\tlinux\t/boot/vmlinuz-{ver} root=UUID=aaaa-bbbb ro  {cmdline}",
+                "\tinitrd\t/boot/initrd.img-" + ver, "}"]
+    out += ["menuentry 'Ubuntu, with Linux 6.8.0-155-generic (recovery mode)' {",
+            "\tlinux\t/boot/vmlinuz-6.8.0-155-generic root=UUID=aaaa-bbbb ro recovery nomodeset",
+            "}", "### END /etc/grub.d/10_linux ###",
+            "### BEGIN /etc/grub.d/20_memtest86+ ###",
+            "menuentry 'Memory test (memtest86+x64.efi)' {",
+            "\tlinux\t/boot/memtest86+x64.efi",
+            "}",
+            "menuentry 'Memory test (memtest86+x64.efi, serial console)' {",
+            "\tlinux\t/boot/memtest86+x64.efi console=ttyS0,115200",
+            "}", "### END /etc/grub.d/20_memtest86+ ###",
+            "### BEGIN /etc/grub.d/30_os-prober ###",
+            "menuentry 'Other Linux on /dev/sdb1' {",
+            "\tlinux\t/boot/vmlinuz-5.15.0-1-generic root=/dev/sdb1 ro quiet",
+            "}", "### END /etc/grub.d/30_os-prober ###"]
+    if mode == "nonormal":
+        out = [ln for ln in out if "6.8.0-15" not in ln]
+        out = [ln for ln in out if "initrd" not in ln]
+    cfg = root / "boot/grub/grub.cfg"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(out) + "\n"
+    cfg.write_text(text[: len(text) // 2] if mode == "partial" else text)
+    if mode == "partial":
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "cure":
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "grub":
+        gen_grub_cfg(Path(sys.argv[2]), sys.argv[3] if len(sys.argv) == 4 else "")
+    elif len(sys.argv) == 4 and sys.argv[1] == "cure":
         cure(Path(sys.argv[2]), sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] in ("unregister", "reregister"):
         {"unregister": unregister, "reregister": reregister}[sys.argv[1]](Path(sys.argv[2]))
