@@ -301,13 +301,13 @@ Work through these in order:
    | `interrupted` | the job was stopped (for example by `systemctl stop`) and put back every USB attribute it had changed | Journal, then step 2. |
    | `restore_failed` | the job could not put back a USB attribute it had changed; the `evidence` names it | Check that attribute in sysfs (`authorized` should read `1`, each port's `disable` should read `0`), then step 3. |
    | `error` | the job stopped unexpectedly | Journal, then step 2. |
-   | `release_deferred_not_ready` | the boot quirk (#1242) is still holding the drive and systemd was not `running`/`degraded` within 20 min, so rung 0 touched nothing | The next run (03:45) retries. See [Backup-drive boot quirk](#backup-drive-boot-quirk-1242). |
+   | `release_deferred_not_ready` | the boot quirk (#1242) is still holding the drive and startup had not finished within 20 min (`multi-user.target` not active, or another systemd job still queued), so rung 0 touched nothing | The next run (03:45) retries. See [Backup-drive boot quirk](#backup-drive-boot-quirk-1242). |
    | `release_failed` | rung 0 could not clear the quirk (write failed or read back differently) or could not write `drivers_probe`; no rung ran | Read the `evidence` array and the `release` object, then the [which-layer table](#which-layer-failed). |
 
    The `release` object (#1242) is in every `last.json`: `outcome` is one of
    `held_released`, `already_released`, `release_deferred_not_ready`,
    `release_failed`, `drive_absent`, `ambiguous`; with `quirks_before`/`quirks_after`,
-   `interfaces_probed`, `sd_registered`, `system_state`, `docker_active`,
+   `quirk_cleared`, `interfaces_probed`, `sd_registered`, `multi_user_active`, `other_jobs`, `docker_active`,
    `tailscaled_active` and `uptime_seconds`.
 
    To run it again by hand (as `office2-kgale`):
@@ -429,6 +429,31 @@ exits non-zero. It refuses if another usb-storage quirks option exists
 (`/etc/modprobe.d`, `/etc/default/grub`, another drop-in) or the quirks string
 would pass 128 bytes. Recovery-mode entries do not get the token.
 
+**Preflight (Kent, before the real install).** Check what `update-grub` produced
+last time and that the inputs the installer will trust are in order:
+
+```bash
+sudo grep -nE '^\s*linux' /boot/grub/grub.cfg
+sudo ls -l /etc/default/grub /etc/default/grub.d/ /etc/grub.d/
+```
+
+Expected shape of the `grep`: for each installed kernel in the main section
+(`### BEGIN /etc/grub.d/10_linux ###`), a normal line and a recovery line:
+
+```text
+NN:	linux	/boot/vmlinuz-6.8.0-155-generic root=UUID=... ro  nvidia-drm.modeset=1 nvidia-drm.fbdev=1
+NN:	linux	/boot/vmlinuz-6.8.0-155-generic root=UUID=... ro recovery nomodeset ...
+```
+
+plus possibly memtest86+ lines (`linux /boot/memtest86+x64.efi`, and a serial
+variant) and os-prober lines. Only the normal `vmlinuz-` lines of the main
+section get the token and must keep `nvidia-drm.modeset=1 nvidia-drm.fbdev=1`;
+the others are ignored by the check. If no normal line carries the two nvidia
+parameters today, stop and tell the agent before installing. The files listed
+by `ls -l` must be owned by root and not writable by group or others (the
+installer refuses otherwise, naming the file), and `update-grub` and
+`grub-mkconfig` must be root-owned regular files too.
+
 **Install (Kent, office2, from a fresh clone at the reviewed commit):**
 
 ```bash
@@ -436,6 +461,15 @@ sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh --
 sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh
 grep -c 'usb-storage.quirks=1058:2625:ui' /boot/grub/grub.cfg
 ```
+
+`--dry-run` should end with `DRY-RUN complete: nothing was changed`, and its
+step 10 should print the drop-in it would write (the marker comment, then the
+`GRUB_CMDLINE_LINUX_DEFAULT=... usb-storage.quirks=1058:2625:ui` line) and one
+line saying it would snapshot `grub.cfg`, run `update-grub` and verify. Nothing
+under `/etc/default/grub.d` or `/boot/grub` may change (`ls -l` them before and
+after if in doubt). The real run ends step 10 with `grub.cfg verified: every
+non-recovery linux line carries usb-storage.quirks=1058:2625:ui and keeps
+nvidia-drm.modeset=1 nvidia-drm.fbdev=1`; a rerun says `already current`.
 
 The quirk is **not active until the next reboot**, and an already-bound drive
 stays bound meanwhile. No baseline reset is needed for this part (no new unit;
@@ -461,11 +495,13 @@ read the kernel journal, so Kent runs the `journalctl` lines.
 3. Kernel log, on the monotonic clock (Kent runs it):
    ```bash
    sudo journalctl -k -b -o short-monotonic | grep -E 'usb-storage|1058:2625|device ignored|sd [0-9]+:0:0:0|sdc'
-   sudo journalctl -u backup-drive-recover.service -b --no-pager
+   sudo journalctl -u backup-drive-recover.service -b -o short-monotonic --no-pager | grep -E 'release:|drivers_probe'
    ```
    Expected: a `usb-storage ... device ignored` line **early** in the boot, and
-   the `sd` attach lines only **after** the release timestamp of the rung-0 run
-   (the `release: held_released` journal line).
+   the `sd` attach lines only **after** the `release: held_released` line in the
+   `backup-drive-recover.service` journal (rung 0 logs it immediately before its
+   first `drivers_probe` write; compare the monotonic timestamps of the two
+   `journalctl -o short-monotonic` listings, not the time the run finished).
 4. Responsiveness while the drive attaches: time a harmless module load, for
    example `time sudo modprobe dummy && sudo modprobe -r dummy`; it should take
    well under a second.
@@ -487,7 +523,7 @@ not that a real wedge is survived.
 |---|---|---|
 | `/proc/cmdline` lacks the token, or `grep -c ... /boot/grub/grub.cfg` is 0 | GRUB section (not installed, rolled back, or a different boot entry was chosen: recovery entries have no token) | Rerun the installer; read its output |
 | Token present, no `device ignored` line, and the `sd` attach is in early boot | the quirk did not apply (module loaded with another parameter source, or the id differs: compare `lsusb`) | Keep the evidence; unplug for trips; file a follow-up |
-| `device ignored` present, `release.outcome` `release_deferred_not_ready` | readiness gate never saw `running`/`degraded` in 20 min | `systemctl is-system-running`, `systemctl --failed`; the 03:45 run retries |
+| `device ignored` present, `release.outcome` `release_deferred_not_ready` | the readiness gate never saw startup finish in 20 min (`multi-user.target` inactive, or another job queued: see `other_jobs`) | `systemctl is-active multi-user.target`, `systemctl list-jobs`, `systemctl --failed`; the 03:45 run retries |
 | `release.outcome` `release_failed` | rung 0 could not write or verify the quirks parameter, or `drivers_probe` | `evidence` array; `cat /sys/module/usb_storage/parameters/quirks` |
 | `held_released`, `sd_registered: false`, outcome `quiesce_timeout` or `needs_physical_replug` | the drive did not come back after the release; the #1181 rungs ran | The earlier [recovery table](#backup-drive-missing-mntbackups-not-mounted); physical replug |
 | `held_released`, then slow module loads or a stalled service for minutes | the residual risk: a wedged scan after the release (`async_synchronize_full`) | Wait for the SCSI timeouts; unplug if it persists |
@@ -496,18 +532,23 @@ not that a real wedge is survived.
 **Rollback.** `sudo bash scripts/system/backup-drive-recovery/setup-backup-drive-recovery.sh --uninstall`
 removes the GRUB drop-in first (`update-grub`, verify the token is gone from every
 `linux` line, restoring the old state if that fails), then clears our entry from
-the running quirks and re-probes the drive, then removes the rest as before. The
-`recover` script is left in place until the end of the uninstall; with no quirk
-set, rung 0 is a no-op. A by-hand fallback if the installer cannot run: delete
+the running quirks and re-probes the drive, then removes the rest as before:
+a full uninstall removes the recover script too. **The running kernel keeps the
+token on its command line until the next reboot**, so a `usb_storage` reload
+before then would hold the drive again with nothing left to release it:
+**reboot after an uninstall** (the uninstall prints this). A by-hand fallback if the installer cannot run: delete
 `/etc/default/grub.d/99-backup-drive-boot-quirk.cfg`, run `sudo update-grub`,
 and check `grep -c 'usb-storage.quirks=1058:2625:ui' /boot/grub/grub.cfg` prints 0.
 
 **Away-period fallback (2026-12-19 to 2027-01-04).** If the test reboot does not
 meet every item by the evening of 2026-12-18, unplug the drive for the trip: an
 absent drive cannot wedge the boot, and the nightly backup records
-`backup_mount_missing` until it is plugged back in. Plug it in afterwards and
-the recover job (or `sudo systemctl start backup-drive-recover.service`) brings
-it up; check `last.json` as above.
+`backup_mount_missing` until it is plugged back in. With the quirk installed
+and no drive present, rung 0 still clears the quirk entry once startup has
+finished (`release.outcome` `drive_absent`, `quirk_cleared: true`), so a drive
+plugged in afterwards binds normally and the next recover run (or `sudo
+systemctl start backup-drive-recover.service`) mounts it; check `last.json` as
+above.
 
 ### What tells you backups stopped
 
