@@ -757,15 +757,19 @@ def test_gate_caps_each_query_and_sleep_at_the_time_left(office2_bare: FakeEnv) 
 
 
 def test_gate_is_bounded_by_the_clock_not_by_counting_sleeps(office2_bare: FakeEnv) -> None:
-    """Every query takes 2 real seconds (the sleeps are no-ops here): a 5 s gate
-    must run out after about three queries, not after counting two naps."""
+    """Every query takes 2 real seconds (the sleeps are no-ops here). A gate that
+    only counted naps would make one query, nap 5 s and stop; the clock-bounded
+    gate keeps querying until the 5 s run out. Two or three queries depending on
+    where the whole-second boundaries fall (a slow CI runner gets two; asserting
+    three flaked on #1244). A fourth 2 s query cannot fit in 5 s, so more than
+    three means the gate stopped watching the clock."""
     _held_cured_drive(office2_bare, bound=False)
     _set_quirks(office2_bare, ENTRY + "\n")
     res = office2_bare.run(RECOVER_SCRIPT, BDR_GATE_SECONDS="5", FAKE_ISACTIVE_SLEEP="2",
                            FAKE_OTHER_JOBS="docker.service")
     assert status(office2_bare)["outcome"] == "release_deferred_not_ready", res.stdout
     queries = [c for c in office2_bare.calls_to("systemctl") if c[:1] == ["is-active"]]
-    assert len(queries) >= 3
+    assert 2 <= len(queries) <= 3, (len(queries), res.stdout)
 
 
 def test_release_records_unit_checks_and_uptime(office2_bare: FakeEnv) -> None:
