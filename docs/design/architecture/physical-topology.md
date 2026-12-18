@@ -79,6 +79,23 @@ canary; see [office4-backup-ops](<../../runbooks/office4-backup-ops.md>).
 | Role | Mobile capture (Wispr Flow), task monitoring (Vikunja web UI), emergency SSH access via Termius |
 | SSH client | Termius mobile (free plan), two host entries: `kgale` and `claude` users, both via Tailscale → office2 sshd. See [phone-termius-setup runbook](<../../runbooks/phone-termius-setup.md>) |
 
+## Power Protection
+
+Since 2026-12-17, office2, office3, office4, the Fios router and the Netgear switch
+share one UPS (authoritative record: `power_protection` in
+[`data/hardware-inventory.json`](<./data/hardware-inventory.json>)).
+
+| Attribute | Value |
+|-----------|-------|
+| Device | APC Back-UPS Pro BN1500M2 |
+| Capacity | 1500 VA / 900 W (APC's rating; not measured) |
+| Purchased / installed | 2026-12-16 / 2026-12-17 |
+| Outlet assignment | Not recorded (battery-backed versus surge-only outlets unconfirmed) |
+| Host signalling | None yet: no host reads the UPS over USB, so a long outage ends in a hard power loss, not a clean shutdown (NUT tracked in #1184) |
+
+The serial number and vendor registration are kept off this public repo.
+The first power cycle onto the UPS exposed the backup-drive boot hang fixed in #1242.
+
 ## Network
 
 All inter-device communication uses **Tailscale**. **No service is exposed to the public
