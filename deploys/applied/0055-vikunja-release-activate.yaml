@@ -44,3 +44,9 @@ notes: 'See #1248: repeat ACTIVATE to v2.8.0-rrule.12. It adds four upstream mig
   manifest notes.'
 apply_mode: manifest
 applied_at: '2026-12-18T23:36:05Z'
+rebaseline:
+  outcome: completed
+  at_utc: '2026-12-18T23:42:00Z'
+  baseline_count: 15
+  held_then_cleared: true
+  held_since_utc: '2026-12-18T23:36:08Z'
