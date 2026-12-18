@@ -96,7 +96,7 @@
         "Fios router",
         "Netgear GS116 switch"
       ],
-      "outlet_assignment": "All five are plugged into the UPS (Kent, 2026-12-18). Not yet confirmed: that each is on a battery-backed outlet rather than a surge-only one.",
+      "outlet_assignment": "Battery-backed outlets: the office2, office3 and office4 computers, the Fios router and the Netgear GS116 switch. Surge-only outlets (no battery): the computers' monitors, deliberately, so the battery is spent on keeping services running while Kent is remote rather than on screens (Kent, 2026-12-18).",
       "upstream_power": "The Verizon fiber NID has its own battery backup, so the WAN link should survive a short outage; with the router and switch on the UPS, office2 should stay reachable through a brief power cut.",
       "host_signalling": "None yet. No host reads the UPS over USB, so a long outage ends in a hard power loss rather than a clean shutdown. NUT shutdown is tracked in #1184.",
       "notes": "The first power cycle onto the UPS (2026-12-17) exposed the backup-drive boot hang fixed in #1242. office2's BIOS AC power restoration (power on) still governs recovery after the battery runs out."

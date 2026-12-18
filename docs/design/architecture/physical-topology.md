@@ -90,7 +90,7 @@ are all plugged into one UPS (authoritative record: `power_protection` in
 | Device | APC Back-UPS Pro BN1500M2 |
 | Capacity | 1500 VA / 900 W (APC's rating; not measured) |
 | Purchased / installed | 2026-12-16 / 2026-12-17 |
-| Outlet assignment | All five plugged in; not yet confirmed that each is on a battery-backed outlet rather than a surge-only one |
+| Outlet assignment | Battery-backed: the three computers, the router and the switch. Surge-only: the monitors, deliberately, so the battery keeps services running while Kent is remote rather than powering screens |
 | Internet during an outage | The Verizon fiber NID has its own battery, so the WAN link should hold through a short outage |
 | Host signalling | None yet: no host reads the UPS over USB, so a long outage ends in a hard power loss, not a clean shutdown (NUT tracked in #1184) |
 
