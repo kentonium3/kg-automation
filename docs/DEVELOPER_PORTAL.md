@@ -33,6 +33,10 @@ has no memory tree of its own, so that runbook is the handoff.
 
 ## Quick-Start Onboarding
 
+Credential-management design work for #1132 is captured in the
+[design spike](research/felix-credential-management-spike.md). It is a proposal;
+live credential changes remain on hold.
+
 For cross-repository issue administration, start with the
 [issue queue runbook](runbooks/issue-queue-agents.md), then the
 [hosted architecture](design/architecture/issue-queue-agents.md) and
