@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "last_updated": "2026-12-18",
-  "updated_by": "#1184 (APC UPS installed 2026-12-17: office2, office3, office4, the Fios router and the Netgear switch on battery backup; recorded under power_protection) + #1202 (office2 local_ip is a router DHCP reservation, not host-static; Wi-Fi address and purpose recorded) + #1181 (office2 backup drive: connection is xHCI 4-3, the 0-byte boot quirk is a bridge wedge, fstab_options gain x-systemd.automount) + office4-scheduled-backup-01M8WD9P (#913 — office4 local_ip 192.168.1.97, verified on office4 2026-12-02; the LAN backup path depends on the LAN) + ops-gpu-install + #191 + #212 + #909 (added office4 as a thin unmanaged-peer entry matching the kents-macbook-pro / iphone-14-pro-max shape; appended so office2 stays hosts[0] for the positional reference in docs/runbooks/ollama-ops.md; see ADR-0008)",
+  "updated_by": "#1184 (APC UPS installed 2026-12-17: office2, office3, office4, the Fios router and the Netgear GS116 switch on the UPS; recorded under power_protection) + #1202 (office2 local_ip is a router DHCP reservation, not host-static; Wi-Fi address and purpose recorded) + #1181 (office2 backup drive: connection is xHCI 4-3, the 0-byte boot quirk is a bridge wedge, fstab_options gain x-systemd.automount) + office4-scheduled-backup-01M8WD9P (#913 — office4 local_ip 192.168.1.97, verified on office4 2026-12-02; the LAN backup path depends on the LAN) + ops-gpu-install + #191 + #212 + #909 (added office4 as a thin unmanaged-peer entry matching the kents-macbook-pro / iphone-14-pro-max shape; appended so office2 stays hosts[0] for the positional reference in docs/runbooks/ollama-ops.md; see ADR-0008)",
   "hosts": [
     {
       "hostname": "office2",
@@ -94,9 +94,10 @@
         "office3",
         "office4",
         "Fios router",
-        "Netgear switch"
+        "Netgear GS116 switch"
       ],
-      "outlet_assignment": "Not recorded: which devices are on the battery-backed outlets versus the surge-only outlets has not been confirmed.",
+      "outlet_assignment": "All five are plugged into the UPS (Kent, 2026-12-18). Not yet confirmed: that each is on a battery-backed outlet rather than a surge-only one.",
+      "upstream_power": "The Verizon fiber NID has its own battery backup, so the WAN link should survive a short outage; with the router and switch on the UPS, office2 should stay reachable through a brief power cut.",
       "host_signalling": "None yet. No host reads the UPS over USB, so a long outage ends in a hard power loss rather than a clean shutdown. NUT shutdown is tracked in #1184.",
       "notes": "The first power cycle onto the UPS (2026-12-17) exposed the backup-drive boot hang fixed in #1242. office2's BIOS AC power restoration (power on) still governs recovery after the battery runs out."
     }
