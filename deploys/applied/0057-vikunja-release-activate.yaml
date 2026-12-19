@@ -44,3 +44,9 @@ notes: 'See #1252: repeat ACTIVATE to v2.9.1-rrule.13. It adds three upstream mi
   manifest notes.'
 apply_mode: manifest
 applied_at: '2026-12-19T06:29:06Z'
+rebaseline:
+  outcome: completed
+  at_utc: '2026-12-19T06:35:00Z'
+  baseline_count: 15
+  held_then_cleared: true
+  held_since_utc: '2026-12-19T06:29:09Z'
