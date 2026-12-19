@@ -10,10 +10,10 @@ verification:
   pre:
   - scripts/deploy/deploy-vikunja-release-stage.py --dry-run
   post:
-  - docker image inspect --format '{{.Id}}' office2.local/vikunja:v2.9.1-rrule.13 |
-    grep -qx sha256:701871ca64e95fc37a414f1d93d23435997ac5ad3686c9c960428dfcde718993
-  - docker image inspect --format '{{.Id}}' office2.local/vikunja:v2.8.0-rrule.12 |
-    grep -qx sha256:5f012a5c5f7bcecb4d224c9d5d37daab575e0557de3cf1d7cc439545d37136ee
+  - docker image inspect --format '{{.Id}}' office2.local/vikunja:v2.9.1-rrule.13
+    | grep -qx sha256:701871ca64e95fc37a414f1d93d23435997ac5ad3686c9c960428dfcde718993
+  - docker image inspect --format '{{.Id}}' office2.local/vikunja:v2.8.0-rrule.12
+    | grep -qx sha256:5f012a5c5f7bcecb4d224c9d5d37daab575e0557de3cf1d7cc439545d37136ee
 created_at: '2026-12-19T05:45:00Z'
 created_by: claude-opus-5-5
 notes: 'STAGE for the repeat cutover to the published v2.9.1-rrule.13 (services/vikunja/release.json).
@@ -40,3 +40,5 @@ notes: 'STAGE for the repeat cutover to the published v2.9.1-rrule.13 (services/
 
   Rollback: remove the release tag and the embedded tag only, then revert the merge.
   Keep office2.local/vikunja:active and office2.local/vikunja:v2.8.0-rrule.12.'
+apply_mode: manifest
+applied_at: '2026-12-19T05:58:57Z'
