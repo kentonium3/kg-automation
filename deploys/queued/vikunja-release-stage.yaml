@@ -1,0 +1,42 @@
+schema_version: v1
+name: vikunja-release-stage
+issue: kentonium3/kg-automation#1256
+tier: 2
+entrypoint: scripts/deploy/deploy-vikunja-release-stage.py
+audited_surface: true
+expected_baselines:
+- docker-images.txt
+verification:
+  pre:
+  - scripts/deploy/deploy-vikunja-release-stage.py --dry-run
+  post:
+  - docker image inspect --format '{{.Id}}' office2.local/vikunja:v2.9.1-rrule.14
+    | grep -qx sha256:3ef8532e3b39ea23ae0753562393a9e62d3119ab9d6d599e6ed060dc3b73b6c4
+  - docker image inspect --format '{{.Id}}' office2.local/vikunja:v2.9.1-rrule.13
+    | grep -qx sha256:701871ca64e95fc37a414f1d93d23435997ac5ad3686c9c960428dfcde718993
+created_at: '2026-12-20T20:45:00Z'
+created_by: claude-opus-5-5
+notes: 'STAGE for the repeat cutover to the published v2.9.1-rrule.14 (services/vikunja/release.json).
+  Verifies the exact published archive bytes, loads the image and tags it. Inert:
+  it starts no container, makes no ACTIVATE change, and the running service stays
+  on v2.9.1-rrule.13 selected by office2.local/vikunja:active.
+
+
+  Refusals exit before any load or tag: archive missing, size or sha mismatch, an
+  embedded or release tag already pointing elsewhere, rollback image absent, unsupported
+  store.
+
+
+  The published archive carries the embedded tag kentonium3/vikunja:v2.9.1-rrule.14,
+  so it appears after load. If a failure reports a loaded image, cleanup is tag-specific:
+  remove only the tag, following the cutover runbook, and never delete by image ID.
+
+
+  Tier 2 for the Docker image store. audited_surface true with expected_baselines
+  docker-images.txt, since new image tags drift that baseline. rrule.14 adds no
+  migrations (rrule-go v1.15.0 only); the bound baseline records an empty added
+  set.
+
+
+  Rollback: remove the release tag and the embedded tag only, then revert the merge.
+  Keep office2.local/vikunja:active and office2.local/vikunja:v2.9.1-rrule.13.'
