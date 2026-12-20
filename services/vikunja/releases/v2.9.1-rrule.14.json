@@ -1,0 +1,22 @@
+{
+  "release_version": "v2.9.1-rrule.14",
+  "source_revision": "34b5b995287255ed199ddb7a51d410705c3d470b",
+  "archive": {
+    "sha256": "eb317e8697c087a40c514aeb130986389a9f6e9000d7043246a42ce54effb68a",
+    "size": 55574784
+  },
+  "image": {
+    "config_digest": "sha256:3ef8532e3b39ea23ae0753562393a9e62d3119ab9d6d599e6ed060dc3b73b6c4",
+    "index_digest": "sha256:fad72559e0f8fe0fd20b7861027574886fd53788e7744d5504a4cdf5a4fad325"
+  },
+  "rollback": {
+    "ref": "office2.local/vikunja:v2.9.1-rrule.13",
+    "image_id": "sha256:701871ca64e95fc37a414f1d93d23435997ac5ad3686c9c960428dfcde718993",
+    "archive": {
+      "sha256": "9fc4359ec9425d070b80a6808efe7f8ac144b0aa174641374283db49b2a015b2",
+      "size": 55466175
+    }
+  },
+  "stage_issue": "#1256",
+  "activate_issue": "#1256"
+}
