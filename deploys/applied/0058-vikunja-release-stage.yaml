@@ -33,10 +33,11 @@ notes: 'STAGE for the repeat cutover to the published v2.9.1-rrule.14 (services/
 
 
   Tier 2 for the Docker image store. audited_surface true with expected_baselines
-  docker-images.txt, since new image tags drift that baseline. rrule.14 adds no
-  migrations (rrule-go v1.15.0 only); the bound baseline records an empty added
-  set.
+  docker-images.txt, since new image tags drift that baseline. rrule.14 adds no migrations
+  (rrule-go v1.15.0 only); the bound baseline records an empty added set.
 
 
   Rollback: remove the release tag and the embedded tag only, then revert the merge.
   Keep office2.local/vikunja:active and office2.local/vikunja:v2.9.1-rrule.13.'
+apply_mode: manifest
+applied_at: '2026-12-20T21:00:57Z'
