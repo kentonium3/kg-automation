@@ -19,7 +19,7 @@ needs his sudo on both hosts and a hands-on discharge test.
 Sources:
 - the first [draft runbook](<./draft-runbook.md>), superseded;
 - two post-plan reviews of that draft (paula-patterns and debugger-debbie, Claude Sonnet 5.5, 2026-12-23);
-- NUT 2.8.1 source read directly at tag `v2.8.1` (`drivers/apc-hid.c`, `drivers/usbhid-ups.c`, `clients/upsmon.c`, `server/upsd.c`);
+- NUT 2.8.1 source read directly at tag `v2.8.1` (`drivers/apc-hid.c`, `drivers/usbhid-ups.c`, `drivers/dstate.c`, `drivers/main.c`, `clients/upsmon.c`, `server/upsd.c`), with the facts re-checked by a third reviewer (reviewer-renata, Claude Sonnet 5.5);
 - read-only probes of office4 and office2.
 
 ## 1. Goal
@@ -47,11 +47,11 @@ office3 (Windows, unsupported) is out of scope and keeps taking a hard cut.
 | # | Fact | How verified |
 |---|------|--------------|
 | F1 | This UPS (Back-UPS NS 1500M2) lists **no `shutdown.return`, `shutdown.stayoff` or `load.on.delay`**. It offers `load.off`, `load.off.delay`, `shutdown.reboot` and `shutdown.stop`. | `upscmd -l apc` on office4 |
-| F2 | `upsdrv_shutdown` tries `shutdown.return`, then `shutdown.reboot`, then `load.off.delay`, each with no data. So this unit ends up on **`shutdown.reboot`**. | `usbhid-ups.c` lines 875–892 |
+| F2 | `upsdrv_shutdown` tries `shutdown.return`, then `shutdown.reboot`, then `load.off.delay`, each with no data. So this unit ends up on **`shutdown.reboot`**. | `usbhid-ups.c` lines 875–897 |
 | F3 | With no data passed, `instcmd` uses the table default (`val = extradata ? extradata : hidups_item->dfl`). For `shutdown.reboot` that default is **"10"**. The real cut therefore comes about **10 s** after office4's hook runs. The `offdelay` and `ondelay` settings, and `ups.delay.shutdown` (shown as 20), do **not** apply to this path. | `apc-hid.c` lines 443/448/453; `usbhid-ups.c` instcmd line ~800 |
-| F4 | `upsmon` never logs out. A secondary's connection drops only when its `upsmon` process stops, which happens early in that host's shutdown. The primary's `sync_secondaries` waits until NUMLOGINS ≤ 1 or `HOSTSYNC` (default 15 s) runs out. **"Disconnected" does not mean "office2 has finished shutting down."** | `upsmon.c` (no `LOGOUT`; lines 919, 969–1010) |
-| F5 | `upsd` logs a failed `LISTEN` bind ("not listening on …") and exits only when **no** listener at all is available. If loopback binds but the LAN address doesn't, it runs on silently, and office2 cannot connect. | `upsd.c` lines 518, 901 |
-| F6 | With `ignorelb`, the driver raises LB whenever runtime or charge is below the configured low values. That is not limited to on-battery. `upsmon` treats OB + LB as critical, so a threshold set too close to on-mains runtime turns any brief outage into an instant full shutdown. Debbie's reading; to re-check before relying on it. | review (debbie), `usbhid-ups.c` |
+| F4 | A secondary's `upsmon` does not disconnect when it sees FSD. It runs its `SHUTDOWNCMD` and drops the connection only when the process stops (`upsmon_cleanup` → `drop_connection` → `upscli_disconnect`). That happens early in the host's shutdown. The primary's `sync_secondaries` waits until NUMLOGINS ≤ 1 or `HOSTSYNC` (default 15 s) runs out. **"Disconnected" does not mean "office2 has finished shutting down."** | `upsmon.c` lines 87, 969–1013 (NUMLOGINS check 989–1000), 1245–1270, 1936 |
+| F5 | `upsd` logs a failed `LISTEN` bind ("not listening on …") and carries on. It exits only if the **first** `LISTEN` entry, in config order, failed to bind. With loopback first, a failed LAN bind is silent and office2 cannot connect. With the LAN address first, a failed bind stops `upsd` entirely, which takes down office4's own monitoring too. **`LISTEN` order is a design choice.** | `upsd.c` lines 226–248 (config order), 514–518, 899–902 |
+| F6 | With `ignorelb`, the driver drops the UPS's own LB flag and appends LB itself whenever `battery.charge` < `battery.charge.low` or `battery.runtime` < `battery.runtime.low`. There is **no on-battery condition**, so LB can show while on mains. `upsmon` treats OB + LB as critical, so if on-mains runtime is near the threshold (for example while recharging after an outage), a brief outage becomes an immediate full shutdown. | `dstate.c` lines 1515–1553; `main.c` line 855 |
 | F7 | office4 has `NetworkManager-wait-online.service` **enabled**, so `After=network-online.target` actually waits. | `systemctl is-enabled` on office4 |
 | F8 | office2 reaches 192.168.1.97 over `enp3s0` from **src 192.168.1.158**, not over Wi-Fi. A UFW rule pinned to .158 matches. | `ip route get` on office2 |
 | F9 | office2's Docker unit has `TimeoutStopUSec=1min 30s`. office2's NUT is not installed (`/etc/nut` is absent). | `systemctl show docker` on office2 |
@@ -98,7 +98,7 @@ office3 (Windows, unsupported) is out of scope and keeps taking a hard cut.
   expensive machine; Kent's choice, 2026-12-23) or move the cable to office2.
   Either way, record it in an ADR-0008 amendment, because office2, the managed
   host, now depends on office4, an unmanaged peer.
-- **D2. Trigger point.** A runtime threshold (for example 600–900 s), or a
+- **D2. Trigger point (proposed change; today's trigger is the UPS's own 10 % / 120 s flag).** A runtime threshold (for example 600–900 s), or a
   fixed "N minutes on battery". The fixed timer only works if the forced
   shutdown is sent to every host, so the UPS still power-cycles them all.
   Set it from the §6 measurements.
@@ -124,10 +124,9 @@ office3 (Windows, unsupported) is out of scope and keeps taking a hard cut.
    `sudo journalctl -b -1 -o short-iso | grep -E 'System is (powering down|rebooting)|Shutting down|Stopping docker' | head`,
    and compare the time with the last line of the boot,
    `sudo journalctl -b -1 -n 1 -o short-iso`.
-4. Optional: watch an actual `shutdown.reboot` countdown with office2 and
-   office3 already down: `upsc apc ups.timer.reboot` while running
-   `upscmd apc shutdown.reboot`. Only do this in a maintenance window, because
-   it cuts power to everything on the UPS.
+4. Not a pre-mission check: timing a real `shutdown.reboot` countdown cuts
+   power to everything on the UPS. It belongs in the mission's test plan, run
+   in a maintenance window with the other hosts already down.
 
 ## 7. Mission scope checklist (from the paula-patterns review)
 
