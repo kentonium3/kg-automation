@@ -92,7 +92,8 @@ are all plugged into one UPS (authoritative record: `power_protection` in
 | Purchased / installed | 2026-12-16 / 2026-12-17 |
 | Outlet assignment | Battery-backed: the three computers, the router and the switch. Surge-only: the monitors, deliberately, so the battery keeps services running while Kent is remote rather than powering screens |
 | Internet during an outage | The Verizon fiber NID has its own battery, so the WAN link should hold through a short outage |
-| Host signalling | None yet: no host reads the UPS over USB, so a long outage ends in a hard power loss, not a clean shutdown (NUT tracked in #1184) |
+| Host signalling | office4 only (since 2026-12-23): NUT upsmon shuts office4 down cleanly at low battery (10% or 120 s left), then tells the UPS to cut output 20 s later so everything power-cycles. office2 and office3 get no signal and lose power uncleanly at that point; ordered shutdown of all hosts is #1184 phase 2 |
+| Runtime | UPS estimate about 40–60 min at observed loads; no measured discharge test yet |
 
 The serial number and vendor registration are kept off this public repo.
 The first power cycle onto the UPS exposed the backup-drive boot hang fixed in #1242.
