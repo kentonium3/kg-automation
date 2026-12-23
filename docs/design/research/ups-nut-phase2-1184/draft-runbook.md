@@ -211,7 +211,7 @@ ACCESS-DENIED. Then, on office4, `upsc -c apc@localhost` should list both
 This is an out-of-band change to office2, so the 03:00 security audit may
 report drift for the NUT package and unit. If the drift covers only NUT
 files, archive and reset the baselines per
-[security-baseline-ops.md](<./security-baseline-ops.md>). Anything else is
+[security-baseline-ops.md](<../../../runbooks/security-baseline-ops.md>). Anything else is
 real drift: investigate it.
 
 ## Discharge test (when Kent is home)
