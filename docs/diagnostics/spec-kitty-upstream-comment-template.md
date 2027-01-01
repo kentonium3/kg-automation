@@ -108,11 +108,14 @@ the pinned build** the original report should have carried.
 
 ## Before posting
 
-An investigated technical comment is published under the scoped-autonomy rule in
-`.agents/rules/cross-repo-standing-rules.md`: **no per-action copy approval is required**, but the
-comment must state what was reproduced or verified and what was not checked, and must never claim a
-human reviewed wording that was not reviewed. Escalate first for anything beyond that scope — a
-commitment on someone's behalf, a policy statement, a sensitive disclosure.
+**Park it for Kent's review; do not post it yourself** (Kent, 2026-12-31, #1285). Save the comment
+as `docs/diagnostics/spec-kitty-drafts/<YYYY-MM-DD>-<slug>.md`, name the upstream issue it is for,
+and mark the register row "draft parked for Kent's review". It is posted only after Kent approves
+it; for spec-kitty and sibling-tooling comments this replaces the 2026-11-30 publish-without-review
+permission. The comment must state what was reproduced or verified and what was not checked, and
+must never claim a human reviewed wording that was not reviewed. Escalate first for anything beyond
+the scoped-autonomy rule in `.agents/rules/cross-repo-standing-rules.md` — a commitment on someone's
+behalf, a policy statement, a sensitive disclosure.
 
 ⚠ **Do not comment on a CLOSED issue at all.** Bug-reporting runbook v2.3 retired that path: a
 closed match whose condition no longer holds gets a **new issue referencing the closed one**, which

@@ -202,7 +202,10 @@ source.
   Tier 0-4 protocol in `CLAUDE.md` and `docs/design/architecture/change-control.md`.
 - Never edit `.env` files, commit secrets, force push, or `rm -rf`.
 - Never modify `.github/workflows/` without explicit instruction.
-- On spec-kitty workflow failure: stop and report, do not work around.
+- On a spec-kitty workflow fault: capture the evidence, diagnose, check the backlog, work around
+  safely and record it, park the upstream draft for Kent, and continue. Stop only on material
+  loss of work. Rule: `.agents/rules/cross-repo-standing-rules.md` § "Spec-kitty workflow faults"
+  (#1285).
 
 ## Governance framework
 

@@ -6,7 +6,7 @@ id: spec-kitty-issues
 level: reference
 audience: agents_and_humans
 owners: [kent]
-last_validated: 2026-12-11
+last_validated: 2026-12-31
 version: "1.0"
 ---
 
@@ -72,9 +72,12 @@ history of this file.
 number resolves against whichever repository the reader sweeps, and the wrong match looks exactly
 like the right one.
 
-⚠ **An improvised workaround is not a known workaround.** If the symptom is in neither this register
-nor a tracked issue, a fix you invent is a *silent workaround*. It destroys the evidence that is the
-only way the tooling improves. Capture the evidence, then add a row or escalate.
+⚠ **A workaround you work out yourself is allowed, if it is recorded (Kent, 2026-12-31, #1285).**
+If the symptom is in neither this register nor a tracked issue, capture the evidence first, then
+apply a safe workaround (one that loses no work and leaves the mission recoverable) and add a row
+for it here. What stays prohibited is a *silent* workaround: one applied before the evidence is
+captured, or left unrecorded. It destroys the evidence that is the only way the tooling improves.
+Rule: `.agents/rules/cross-repo-standing-rules.md` § "Spec-kitty workflow faults".
 
 ---
 
@@ -106,6 +109,11 @@ Matching one of these needs no report and no workaround.
 Columns: symptom keywords, upstream reference, a one-sentence workaround, and a condition you can
 test to retire the row.
 
+**Upstream status "draft parked for Kent's review"** means the report has been drafted but not
+posted: it waits in [`spec-kitty-drafts/`](spec-kitty-drafts/README.md) until Kent approves it
+(#1285). Write it as `Not filed (target <owner/repo>; draft parked for Kent's review)`, with a link
+to the draft file when there is one.
+
 | Symptom | Upstream | Workaround | Retire when |
 |---|---|---|---|
 | `doctor tool-surfaces --fix` on a drifted managed doctrine skill now exits 1 (no false success), but cannot restore it (`Upstream owner retained no canonical bytes for <path>`), and its `Failed to repair` list names the three `plugin_manifest` surfaces, not the skill (measured on `0f655dced`, 2026-12-15; the follow-on `upgrade` was not re-run) | open-kitty/spec-kitty#2527 (closed by open-kitty/spec-kitty#7763, in `0f655dced`; residual not filed) | Prove each still-drifted path is generated (gitignored, untracked, sha256 matches a hash an earlier manifest commit recorded), back up and remove only those, re-run `--fix`, then the upgrade; never remove a file you have not proven generated | `--fix` restores a drifted doctrine skill, or names it in its failure list |
@@ -121,8 +129,8 @@ test to retire the row.
 | The scaffolded acceptance matrix lists only `FR-###` rows; `acceptance-verdict` refuses every `NFR-###` and `SC-###` id with `Unknown criterion` | open-kitty/spec-kitty#7958 | Record NFR and SC evidence in the PR body and the mission's own report, say the matrix covers FRs only, and never hand-edit `acceptance-matrix.json` | The matrix scaffolds NFR and SC rows, or `acceptance-verdict` accepts their ids |
 | `doctor tool-surfaces --json` reports `missing: 3` (`dist/spec-kitty-plugins/*/plugin.json`, `bundle-component-missing`) and `--fix` does not create or restage them (before `0f655dced` it printed `Repaired: N` and exited 0; see below). Seen on **Windows** (Claude and Codex both configured, measured 2026-11-17, not filed) and on **Linux** (measured on `538f41cfc`, 2026-12-05). On Linux the cause is bundle staging written by a pre-ledger build: the manifests exist, but their members are kept as `preserve` ("Staged content requires exact prior ownership and consent"). **Still present on `0f655dced` (Office4, 2026-12-15), and the exit code changed:** `--fix` now prints no `Repaired:` count and **exits 1**, with only the `Selected staged bundle has missing, drifted, or unavailable members.` error. Treat that exit 1 as this issue, not as a failed upgrade. Recurrence comment posted on #7992 | open-kitty/spec-kitty#7992 (references closed open-kitty/spec-kitty#6273) | None in-tool: no CLI option gives the consent. Treat exactly those three paths as this issue, read `--json` for any other missing surface, and do not re-run `--fix` expecting a change. `dist/` is gitignored generated output, so leaving it is safe | On every platform, `--fix` stages the bundles or names the preserved members and the route to release them |
 | `spec-kitty doctor --help` on a fresh `$HOME` writes 83 files: 77 under `~/.kittify/missions/`, `~/.kittify/cache/version.lock` and four other cache files, and a `~/.spec-kitty-cold-install/` lock; it no longer writes commands or skills (top-level `--help` and `upgrade --help` write nothing; measured on `0f655dced`, 2026-12-15) | open-kitty/spec-kitty#6551 (closed by open-kitty/spec-kitty#6946, in `0f655dced`; residual not filed) | Do not use `doctor --help` as a side-effect-free probe of a clean `$HOME` | `doctor --help` writes nothing to `$HOME` |
-| `spec-commit` given a directory aborts `staging area contains unexpected paths`, and its printed `git checkout HEAD --` remedy deletes the authored files | Not filed (target `open-kitty/spec-kitty`; draft held for Kent's copy approval) | Pass explicit file paths, and never run the printed remedy | A directory commits its contents, or is refused without a destructive remedy |
-| `spec-commit` prints `✓ Spec artifact(s) committed` but has dropped a requested path (seen: `status.events.jsonl`) | Not filed (target `open-kitty/spec-kitty`; draft held for Kent's copy approval) | Check `git show --stat <sha>` against what you asked for | Every explicit path is committed or named in a warning |
+| `spec-commit` given a directory aborts `staging area contains unexpected paths`, and its printed `git checkout HEAD --` remedy deletes the authored files | Not filed (target `open-kitty/spec-kitty`; draft parked for Kent's review) | Pass explicit file paths, and never run the printed remedy | A directory commits its contents, or is refused without a destructive remedy |
+| `spec-commit` prints `✓ Spec artifact(s) committed` but has dropped a requested path (seen: `status.events.jsonl`) | Not filed (target `open-kitty/spec-kitty`; draft parked for Kent's review) | Check `git show --stat <sha>` against what you asked for | Every explicit path is committed or named in a warning |
 | On a lane branch the commit guard allows `kitty-specs/` writes, but `move-task --to for_review` refuses `kitty-specs/ changes are not allowed on lane branches` | To be filed (`open-kitty/spec-kitty`) | Never write `kitty-specs/` from a lane: emit evidence to a scratch path and let the orchestrator commit it on the planning branch (no `--force`, no blind `git restore`) | Both gates give the same answer |
 | `accept` passes with `overall_verdict: pass` while the matrix lacks FRs added after `finalize-tasks`; `acceptance-verdict --criterion FR-00N` fails `Unknown criterion` | To be filed (`open-kitty/spec-kitty`) | Never hand-edit the matrix: record the late FRs' evidence in `research.md` and say the matrix is incomplete, and freeze the FR set before `finalize-tasks` | A late FR is recordable, or `accept` reports `incomplete` |
 | A stale `[sync].server_url` silently suppresses status moments while `auth status` prints a clean `SaaS:` line | Not filed | Remove the stale line from `~/.spec-kitty/config.toml`, and check all three tiers with `spec-kitty doctor env-file` (`echo` cannot see `.kitty.env`) | `auth status` reflects the config the readiness gate reads |
@@ -212,8 +220,9 @@ test to retire the row.
    retirement condition you can test. With no workaround, write `None known` and say what is safe
    to do meanwhile: knowing the defect is found and unworked-around is itself useful. Put the
    evidence in the upstream issue, not here.
-4. If there is no upstream issue yet, write `To be filed` **and name the target repository**, then
-   file it. A row does not replace a report.
+4. If there is no upstream issue yet, write `Not filed (target <owner/repo>; draft parked for
+   Kent's review)`, park the draft in [`spec-kitty-drafts/`](spec-kitty-drafts/README.md), and file
+   it once Kent approves. A row does not replace a report.
 5. Write every reference as `owner/repo#number`, never a bare `#number`.
 
 ## Retiring a row

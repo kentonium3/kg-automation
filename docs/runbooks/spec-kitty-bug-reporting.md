@@ -6,8 +6,8 @@ level: howto
 audience: agents_and_humans
 status: active
 owners: [kent]
-last_validated: 2026-12-11
-version: 3.0.0
+last_validated: 2026-12-31
+version: 3.1.0
 ---
 
 # Spec-Kitty Bug Reporting
@@ -24,6 +24,13 @@ version: 3.0.0
 > **2026-12-12:** step 2a no longer says a defect-row match always means "apply the workaround";
 > `None known` and other-implementation rows are not workarounds by themselves, but all sources are checked (post-merge review, with the
 > fault-protocol fix). The source runbook carried this defect.
+>
+> **2026-12-31 (#1285, Kent):** step 4 is now **PARK** — drafts go to
+> `docs/diagnostics/spec-kitty-drafts/` for Kent's review and are filed only after he approves.
+> For spec-kitty and sibling-tooling reports this replaces the 2026-11-30 publish-without-review
+> permission. A missing workaround no longer stops the mission; step 2a now points to the fault
+> protocol's step 3 (work one out and record it). **What reverses:** a session holding the older
+> text will post reports Kent hasn't seen.
 
 > **Repointed 2026-12-15.** The Python CLI and the other open-source repositories moved to the
 > `open-kitty` org; the `spec-kitty` org closes at the end of 2026. Three trackers named here did not
@@ -91,8 +98,9 @@ workaround outlives the fix, surviving until you run a release that consumes it.
                    implementation, apply it and continue to 2b; a `None known`
                    row or one for the other implementation is not enough by
                    itself: check the cited upstream issue and memory for an
-                   applicable workaround (fault protocol, step 4; STOP-B only
-                   if none), and continue to 2b either way. If
+                   applicable workaround; if none applies, work out a safe one
+                   and record it (fault protocol, step 3), and continue to 2b
+                   either way. If
                    every issue that row cites is closed, re-measure on your
                    build before you trust the row (Retiring a row).
                 b. Search the upstream queue, open AND closed:
@@ -153,24 +161,28 @@ workaround outlives the fix, surviving until you run a release that consumes it.
                 happened. Copy composed ad hoc instead of from the template
                 still needs it — that is how it gets missed.
 
-4. FILE         Investigated technical reports and comments are published under
-                the scoped-autonomy rule in
-                .agents/rules/cross-repo-standing-rules.md: no per-action copy
-                approval. Escalate first for anything beyond that scope —
-                commitments on someone's behalf, policy statements, sensitive
-                disclosures, allegations.
+4. PARK, THEN   Do not post. Save the draft as
+   FILE         docs/diagnostics/spec-kitty-drafts/<YYYY-MM-DD>-<slug>.md and
+                mark its register row "draft parked for Kent's review"
+                (#1285; this replaces the 2026-11-30 publish-without-review
+                permission for spec-kitty and sibling-tooling reports). Keep
+                working. Kent approves the draft; then file it:
                   gh issue create --repo <implementation-owner/repo> \
                     --title "[bug] <title>" --body-file <path>
                 (Python: open-kitty/spec-kitty; Go: spec-kitty/spec-kitty-redesign;
                 SaaS/planning keep their own repos; or `gh issue comment` for
                 an existing one.) Set NO type, labels, priority, milestone or
-                status — see Filing as a user, below.
+                status — see Filing as a user, below. Then update the row with
+                the owner/repo#number and clear the parked status. Escalate
+                first for anything beyond the scoped-autonomy rule —
+                commitments on someone's behalf, policy statements, sensitive
+                disclosures, allegations.
 
 5. REGISTER     For every OPEN defect, add a one-line row to
                 docs/diagnostics/spec-kitty-issues.md. Give the symptom
                 keywords, the reference as owner/repo#number (never a bare
-                number), a one-sentence workaround and a retirement condition
-                you can test. Evidence goes in the upstream issue, not in the
+                number; while parked, the draft's path), a one-sentence
+                workaround and a retirement condition you can test. Evidence goes in the upstream issue, not in the
                 row. With no workaround, write `None known` and what is safe
                 to do meanwhile: a found defect with no workaround is
                 information too.
@@ -372,4 +384,5 @@ Report as a user who has read the source and wants the fix, not as an authority:
 - Build identification and upgrades: [`spec-kitty-upgrade.md`](spec-kitty-upgrade.md)
 - The workaround register: [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md)
 - Templates: [bug report](../diagnostics/spec-kitty-bug-report-external-template.md), [comment](../diagnostics/spec-kitty-upstream-comment-template.md)
-- Approval and autonomy rule: `.agents/rules/cross-repo-standing-rules.md` → "Public repository actions — scoped autonomy"
+- Approval and autonomy rule: `.agents/rules/cross-repo-standing-rules.md` → "Public repository actions — scoped autonomy" (spec-kitty reports are its exception) and "Spec-kitty workflow faults"
+- Parked drafts: [`../diagnostics/spec-kitty-drafts/`](../diagnostics/spec-kitty-drafts/README.md)

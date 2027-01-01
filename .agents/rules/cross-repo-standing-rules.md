@@ -16,6 +16,11 @@ publish evidence-backed technical communication within the authorized work.
   links, symptom-tracking parent issues, or investigated technical reports. This includes
   public output from authorized queue-maintenance automations in their enrolled repos.
   Authorization covers the relevant communication as well as the administrative action.
+- **Exception — spec-kitty and sibling-tooling upstream reports (Kent, 2026-12-31, #1285).**
+  New issues and recurrence comments for spec-kitty or sibling-tooling faults are **not**
+  published under this rule. They are parked in `kg-automation/docs/diagnostics/spec-kitty-drafts/`
+  for Kent's review and posted only after he approves them (see § "Spec-kitty workflow faults"
+  below). Everything else in this section is unchanged.
 - **Investigate before reporting a new defect.** Perform root-cause analysis, verify the
   finding against the relevant current source/build, and search open and closed issues
   before filing. State what was reproduced or otherwise verified, distinguish a
@@ -35,8 +40,9 @@ publish evidence-backed technical communication within the authorized work.
   workflow, merge and deployment requirements. Never claim Kent reviewed or approved
   particular copy when he did not. Record standing authorization honestly when needed.
 - Older references to **Kent's personal exact-copy gate** in his instructions or reporting
-  runbooks defer to this rule for the trusted actions above. An independent maintainer
-  or team approval requirement still applies; do not silently treat it as waived.
+  runbooks defer to this rule for the trusted actions above, except spec-kitty and
+  sibling-tooling upstream reports, which are parked for Kent's review (#1285). An independent
+  maintainer or team approval requirement still applies; do not silently treat it as waived.
 - Kent-only tracking records continue without copy review. The no-`@mentions` rule for
   local tracking records below remains in force.
 
@@ -44,35 +50,48 @@ publish evidence-backed technical communication within the authorized work.
 - No `@mentions` in local/internal tracking records (kg-automation issues, memories, notes).
   Name people without the `@` so a local record never notifies them.
 
-## Stop-and-capture on unexpected spec-kitty behavior (HIGH-STAKES)
-- STOP on **ANY** unexpected spec-kitty (or sibling-tooling) workflow behavior and surface it
-  to Kent, **even if you could work around it.** Non-exhaustive triggers:
-  - **missing or inconsistent state/status** (an artifact, token, or record that should exist
-    doesn't, or disagrees with itself);
-  - **authority confusion** — which checkout / branch / actor owns a step (the coordination
-    split-authority class: primary vs coord vs lane worktree);
-  - **source or location errors** — wrong path, file, or checkout;
-  - **ambiguous direction that forces retries or redos** to get a command to do the right thing;
-  - **permissions issues**;
-  - **unexpected git conditions** — branch, worktree, index, or stale-state anomalies (e.g. a
-    merge that lands but leaves the checkout needing manual git surgery);
-  - a command that fails, blocks, or produces unexpected output; a gate that won't pass.
-  Capture the exact error + command sequence with the surfaced report.
-- **The trigger is "having to overcome an unexpected condition," not "being unable to."**
-  Silently working around a resolvable anomaly is prohibited: it destroys the evidence that is
-  the only way spec-kitty gets better. This is NOT narrowed by auto-drive — auto-drive removes
-  per-step approval, never the duty to surface unexpected conditions.
-- **Exception — the named spec-kitty mission-running repo set** (`kg-automation`,
-  `open-kitty/spec-kitty`, `open-kitty/spec-kitty-analyzer`, `vikunja-harness`): the
-  **Spec-Kitty workflow-fault detour protocol** (below) supersedes the *stop-and-ask-how-to-proceed*
-  step. There you still fully **capture** the evidence (diagnose + file or update the upstream
-  issue). Publish trusted technical reports under the scoped-autonomy rule above; run the
-  detour **autonomously** and halt for an approval decision only when that rule requires it
-  or there is **no pre-known workaround**. This narrows *where you must halt* — never the duty to
-  preserve evidence, and never the ban on silent (improvised) workarounds.
-- **Happy-path decisions *within* the prescribed path are fine** and do NOT trigger a stop:
-  authoring spec/plan/tasks/matrix artifacts through the workflow, and committing
-  workflow-generated status files from the primary checkout, are expected parts of the flow.
+## Spec-kitty workflow faults: capture, work around, continue (Kent, 2026-12-31, #1285)
+
+This applies in **every repo where spec-kitty is used as a customer**. The named-repo-set scoping is retired (ruling D1). It does not cover contribution work on spec-kitty's own source, which has its own carve-out.
+
+On ANY unexpected spec-kitty (or sibling-tooling) workflow behaviour, do these steps in order. The trigger list is unchanged:
+- missing or inconsistent state;
+- authority confusion;
+- source or location errors;
+- ambiguous direction forcing retries;
+- permissions issues;
+- unexpected git conditions;
+- a command that fails, blocks or produces unexpected output;
+- a gate that won't pass.
+
+1. **Capture the evidence first, before any workaround touches the state.** Record the exact command and error, the relevant state, and the build as line + SHA.
+2. **Diagnose the root cause.**
+3. **Check the backlog.** Read the workaround register, then search upstream, open AND closed. The disposition is one of:
+   - no match → new issue;
+   - open match → recurrence comment;
+   - closed match → a new issue that references it. Never comment on a closed issue.
+4. **Choose a safe workaround and keep working.** Prefer, in order:
+   - a register workaround;
+   - one documented upstream;
+   - **a new one you work out yourself.** That is now allowed (Kent, 2026-12-31). A workaround is "safe" when it loses no work and leaves the mission recoverable.
+
+   Record what you did in the mission record and in the register row. Working around a fault is expected. What stays prohibited is a *silent* workaround: one that skips steps 1–3 or 5, or goes unrecorded.
+5. **Draft the upstream report and park it for Kent's review.** Use the existing templates. Save it as `kg-automation/docs/diagnostics/spec-kitty-drafts/<YYYY-MM-DD>-<slug>.md`, and add or update the register row with status "draft parked for Kent's review". Do not post. Kent reviews the parked queue when he chooses. **For spec-kitty and sibling-tooling reports, this replaces the 2026-11-30 scoped-autonomy permission to publish without review.** That rule still covers all other trusted technical communication. Register rows themselves still need no review.
+
+**Stop for Kent only on material loss of work**: when every available workaround would lose committed or uncommitted work, rewrite pushed history, or destroy mission state or the fault evidence. Then present the options with the evidence. Auto-drive does not change this.
+
+**Hand-editing workflow state (ruling D2).** Hand-editing `status.events.jsonl`, `status.json` or `lanes.json` is pre-approved **only when it is the only recovery option**, the alternative being to stall the work. Prefer a supported command first (e.g. `move-task --force` with a reason). If you hand-edit:
+- append rather than rewrite;
+- keep the event log's reduction semantics (lamport clock, timestamp, event_id);
+- record the exact edit, before and after, in the fault record and the parked draft, so Kent sees it when he reviews.
+
+Everything kept for Kent elsewhere stays kept: Tier 0, credentials, force-push, pushes to `main`, and the delegated-authority list.
+
+⚠ **What reverses (2026-12-31, #1285).** Before 2026-12-31 the rule was to stop on every fault,
+or, in a named repo set, to halt when no workaround was pre-known; improvised workarounds were
+banned; and investigated spec-kitty reports were posted upstream without Kent's review under the
+2026-11-30 scoped-autonomy rule. A session holding the old text will stall work and post reports
+Kent hasn't seen.
 
 ## Spec-Kitty build identification — the version string identifies NOTHING (HIGH-STAKES)
 - **Never** use a version string to say which spec-kitty build or which repository line is installed —
@@ -101,7 +120,8 @@ publish evidence-backed technical communication within the authorized work.
   spec-kitty defects**, and do not keep a local mirror of an upstream issue. File upstream
   directly. Existing kg-automation spec-kitty issues stay as history only; do not add to them.
 - The ONE canonical procedure: `~/repos/kg-automation/docs/runbooks/spec-kitty-bug-reporting.md`
-  (dedup → intent check → evidence-backed draft → authorized filing → register), with templates
+  (dedup → intent check → evidence-backed draft → park for Kent's review → file once approved →
+  register), with templates
   `~/repos/kg-automation/docs/diagnostics/spec-kitty-{bug-report-external,upstream-comment}-template.md`.
   Do NOT file upstream ad-hoc. Reports are filed as an outside user of the open-source project
   (no team labels or triage; see the runbook).
@@ -115,40 +135,26 @@ publish evidence-backed technical communication within the authorized work.
 - kg-automation's own non-spec-kitty work still uses the `.github/ISSUE_TEMPLATE/` forms (bug /
   feature / infra / docs-debt / research / rfc).
 
-## Spec-kitty workflow-fault detour protocol (named repo set)
-- **Applies in:** `kg-automation`, `open-kitty/spec-kitty`, `open-kitty/spec-kitty-analyzer`,
-  `vikunja-harness`. On ANY unexpected spec-kitty (or sibling-tooling)
-  workflow fault in these repos, run the protocol
-  `~/repos/kg-automation/docs/runbooks/spec-kitty-workflow-fault-protocol.md` **autonomously** —
-  do NOT stop to ask how to proceed when a workaround is pre-known. Evidence-preservation is
-  unchanged (met by diagnose+track, not by halting).
-  1. **Stop the failing action and fully diagnose the root cause** while evidence is fresh (exact
-     command+error, state, code inspection); note the spec-kitty build.
-  2. **Registry check** — read `~/repos/kg-automation/docs/diagnostics/spec-kitty-issues.md`. If the symptom
-     is there, apply its workaround (step 4). ⛔ **No kg-automation tracking issue** (single-track;
-     see *issue reporting* above).
-  3. **Upstream — dedup, then one of exactly three dispositions.** Search the upstream queue,
-     **open AND closed**:
-     - **no match** → **open a new issue**;
-     - **open match** → **add a recurrence comment** to it;
-     - **closed match** → ⛔ **open a NEW issue that REFERENCES the closed one. Never comment on a
-       closed issue** — a comment there is not seen or processed. Write the reference so GitHub
-       actually links it, and say in the summary which closed issue's acceptance no longer holds.
-     ⛔ **Never `@mention` a maintainer.** (A stale copy of this rule instructed one; on
-     2026-09-28 that notified spec-kitty's CEO, two levels above the actual maintainer, and could
-     not be recalled.)
-     **Publish the investigated report or recurrence comment under the scoped-autonomy rule
-     above. Exact-copy sign-off is not required for these trusted technical reports. Preserve
-     the canonical runbook's deduplication, intent, evidence and attribution requirements;
-     escalate any independent team approval requirement or action outside the authorized scope.**
-     ⚠ **Canonical procedure lives in ONE place:**
-     `kg-automation/docs/runbooks/spec-kitty-bug-reporting.md`. Follow it, not a local copy.
-  4. **Known workaround** (documented in the registry `kg-automation/docs/diagnostics/spec-kitty-issues.md` /
-     an upstream issue / memory) → apply it and continue. An **improvised** workaround is NOT "known" — improvising is
-     a prohibited silent workaround → treat as step 5.
-  5. **No known workaround → [STOP: present continue-with-a-manual-step vs abandon-mission.]**
-- The approval stops in this set are decisions outside the scoped-autonomy rule (3), any
-  independent team approval requirement, and the no-workaround decision (5). Outside the set,
-  the general stop-and-capture rule (stop + surface) applies. Full
-  protocol: `kg-automation/docs/runbooks/spec-kitty-workflow-fault-protocol.md`; workarounds
-  registry: `kg-automation/docs/diagnostics/spec-kitty-issues.md`.
+## Spec-kitty upstream dispositions and the fault runbook
+- **Applies in every repo where spec-kitty is used as a customer** (the named repo set is retired,
+  #1285). The full step-by-step procedure is
+  `~/repos/kg-automation/docs/runbooks/spec-kitty-workflow-fault-protocol.md`; the rule itself is
+  § "Spec-kitty workflow faults" above. ⛔ **No kg-automation tracking issue** (single-track; see
+  *issue reporting* above).
+- **Dedup, then one of exactly three dispositions.** Search the upstream queue, **open AND closed**:
+  - **no match** → draft a **new issue**;
+  - **open match** → draft a **recurrence comment** on it;
+  - **closed match** → ⛔ draft a **NEW issue that REFERENCES the closed one. Never comment on a
+    closed issue** — a comment there is not seen or processed. Write the reference so GitHub
+    actually links it, and say in the summary which closed issue's acceptance no longer holds.
+- ⛔ **Never `@mention` a maintainer.** (A stale copy of this rule instructed one; on
+  2026-09-28 that notified spec-kitty's CEO, two levels above the actual maintainer, and could
+  not be recalled.)
+- **Park the draft; do not post it.** Save it under `kg-automation/docs/diagnostics/spec-kitty-drafts/`
+  and mark the register row "draft parked for Kent's review". It is filed only after Kent approves
+  it (#1285). Preserve the canonical runbook's deduplication, intent, evidence and attribution
+  requirements. ⚠ **Canonical procedure lives in ONE place:**
+  `kg-automation/docs/runbooks/spec-kitty-bug-reporting.md`. Follow it, not a local copy.
+- The only stop for Kent is **material loss of work** (above). Decisions outside the
+  scoped-autonomy rule and any independent team approval requirement still go to Kent as before.
+  Workarounds registry: `kg-automation/docs/diagnostics/spec-kitty-issues.md`.

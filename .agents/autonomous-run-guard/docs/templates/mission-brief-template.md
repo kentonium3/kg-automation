@@ -5,8 +5,8 @@ title: Mission Brief
 status: active
 level: reference
 owners: [kgale]
-last_validated: 2026-08-24
-version: 1.0.0
+last_validated: 2026-12-31
+version: 1.1.0
 ---
 
 # Mission Brief — template
@@ -48,7 +48,7 @@ obvious next steps. Where you need a judgment call, see §5.
 
   | Upstream | Symptom you may hit | Documented workaround |
   |---|---|---|
-  | `#NNNN` | … | … (or **none — this is a `[STOP-B]`**) |
+  | `#NNNN` | … | … (or **none yet — work out a safe one and record it**; `[STOP-B]` only if every workaround would lose work) |
 
 - **Recently fixed upstream, so do NOT work around**: `<#refs>` — if you find yourself reaching for
   a workaround listed here, stop: the workaround is stale and applying it can mask real behaviour.
@@ -66,13 +66,17 @@ anything, capture:
 3. Root cause — **inspected, not guessed**.
 4. The workaround, applied and **observed to work**.
 
-Write all four into a tracking issue **as the need arises**, before continuing.
+Write all four into the register row and a parked draft in `docs/diagnostics/spec-kitty-drafts/`
+**as the need arises**, before continuing (single-track: no local tracking issue). The draft is posted
+upstream only after Kent reviews it (#1285).
 
-- **Pre-known workaround** (documented in `docs/spec-kitty-issues.md`, an upstream issue, or memory)
-  → apply it, record it, continue. If it is not yet a register row, add one **with a retirement
-  condition**.
-- **No documented workaround** → `[STOP-B]`. Do **not** improvise one — an improvised workaround is
-  a silent workaround.
+- **Choose a safe workaround** — from `docs/diagnostics/spec-kitty-issues.md`, an upstream issue or
+  memory, or **one you work out yourself** (allowed since 2026-12-31, #1285) — apply it, record it,
+  continue. If it is not yet a register row, add one **with a retirement condition**.
+- **Every workaround would lose work** (committed or uncommitted work, pushed history, mission state
+  or the fault evidence) → `[STOP-B]`. What stays prohibited is a *silent* workaround: one applied
+  before capture, or left unrecorded. Hand-editing `status.events.jsonl`/`status.json`/`lanes.json`
+  is pre-approved only as the last recovery option, recorded before and after (fault protocol, step 3a).
 - **Mid-mission you may assert a hypothesis, not a root-cause claim.** Dedupe, the intent check
   against the tooling's own tests, and formatting happen in the post-mission batch — those read
   surfaces that still exist afterwards. *(Two issues were filed this way with root causes that
@@ -103,7 +107,8 @@ Write all four into a tracking issue **as the need arises**, before continuing.
 - [ ] Acceptance criteria met and **measured**, not asserted.
 - [ ] Suite green at or above the floor (`<count> passed, <count> skipped`).
 - [ ] Both review point-cuts ran (post-plan, pre-merge), Opus fallback if Codex is exhausted.
-- [ ] **Every workflow fault captured** with all four items from §3, in a tracking issue.
+- [ ] **Every workflow fault captured** with all four items from §3, in a register row and a parked
+      draft in `docs/diagnostics/spec-kitty-drafts/`.
 - [ ] **Register updated** — new workarounds added with retirement conditions.
 - [ ] Clean tree. Scoped `git add`. Never merged red.
 - [ ] **Handoff note** listing: decisions + rationale, faults captured, anything deferred, and
@@ -119,7 +124,7 @@ stranding the WP — evidence goes to scratch, the coordinator records it on the
 
 ## 8. Reaching the coordinator
 
-Reach back for: a genuine operator decision, a `[STOP-B]`, or a discovery that invalidates the
+Reach back for: a genuine operator decision, a `[STOP-B]` (material loss of work), or a discovery that invalidates the
 mission's premise. **Not** for routine forks — those are §5.
 
 State what you tried, what you measured, and what you recommend. A question with a measurement

@@ -5,8 +5,8 @@ title: Autonomous / Overnight Run Protocol
 status: active
 level: reference
 owners: [kgale]
-last_validated: 2026-08-25
-version: 1.7.0
+last_validated: 2026-12-31
+version: 1.8.0
 ---
 
 # Autonomous / Overnight Run Protocol
@@ -122,16 +122,21 @@ the trigger the register's own "Retiring a row" section has always assumed but n
 
 Both are avoidable. Neither is exotic.
 
-### 1a. A tooling fault with no documented workaround
+### 1a. A tooling fault that every workaround would turn into lost work
 
-Governed by [`spec-kitty-workflow-fault-protocol.md`](../../../../docs/runbooks/spec-kitty-workflow-fault-protocol.md),
-which **narrows** the always-on "stop on any unexpected spec-kitty behaviour" rule for this repo set
-(`spec-kitty-qa` included). Its autonomy contract: diagnose + track satisfies the evidence duty;
-**halting is not required.** Only two stops — `[STOP-A]` before posting upstream copy, `[STOP-B]`
-when no *documented* workaround exists.
+Governed by [`spec-kitty-workflow-fault-protocol.md`](../../../../docs/runbooks/spec-kitty-workflow-fault-protocol.md)
+and the always-on rule `.agents/rules/cross-repo-standing-rules.md` § "Spec-kitty workflow faults"
+(Kent, 2026-12-31, #1285), which applies in every repo where spec-kitty is used as a customer.
+Capture, diagnose and check the backlog; apply a safe workaround — from the register, documented
+upstream, or **one you work out yourself** — and record it; park the upstream draft for Kent's
+review; continue. **Halting is not required.** The stops are `[STOP-A]` (a decision beyond the
+scoped-autonomy rule) and `[STOP-B]`, **material loss of work**: every available workaround would
+lose committed or uncommitted work, rewrite pushed history, or destroy mission state or the fault
+evidence.
 
-⚠ **"Pre-known" means documented** — in `docs/diagnostics/spec-kitty-issues.md`, an upstream issue, or project
-memory. An improvised workaround is a *silent* workaround and is prohibited.
+⚠ **What stays prohibited is a *silent* workaround** — one applied before the evidence is captured,
+or left unrecorded. (Before 2026-12-31 a workaround had to be documented in advance and an
+improvised one was banned; that rule is retired.)
 
 ### 1b. ⚑ A mission input question — the usual culprit
 
@@ -159,16 +164,18 @@ contract (in `kg-automation`, under `.agents/autopilot/`), it is to **re-queue**
 
 ## 2. Detour latitude
 
-**Granted** for the repo set named in §8. Where granted, treat the repo as inside the
-detour-protocol set. On any spec-kitty or
-sibling-tooling fault: fully diagnose, capture the evidence (exact command + error + build SHA),
-track it, apply a **known/documented** workaround, and continue.
+**Granted** in every repo where spec-kitty is used as a customer (#1285; the named repo set is
+retired). On any spec-kitty or sibling-tooling fault: capture the evidence (exact command + error +
+build SHA) before any workaround, fully diagnose, check the register and the upstream queue, apply a
+**safe** workaround (your own counts) and record it in the mission record and the register, park the
+upstream draft in `docs/diagnostics/spec-kitty-drafts/`, and continue.
 
-This narrows *where you halt*. It never licenses a silent or improvised workaround, and it never
+This narrows *where you halt*. It never licenses a silent or unrecorded workaround, and it never
 removes the duty to preserve evidence.
 
-**Halt the run only on:** no known workaround · a call that genuinely needs Kent's judgment ·
-a Tier-0 host change · git surgery · a usage limit · a failed deploy that rolled back.
+**Halt the run only on:** material loss of work (every workaround would lose it) · a call that
+genuinely needs Kent's judgment · a Tier-0 host change · git surgery that would rewrite pushed
+history or lose work · a usage limit · a failed deploy that rolled back.
 
 ---
 
@@ -228,9 +235,12 @@ Relayed to every working agent on the felix-graph-692 channel at 2026-09-27T01:5
 was originally required; it is no longer gating.
 
 **The new stance.** On a spec-kitty workflow fault: capture all the evidence, drill into root
-cause, find a workaround, and **record all of that in a tracking issue — then continue the
-mission**. After the mission, the accumulated issues are prepared for dedupe and formatting as a
-**batch**.
+cause, find a workaround, and **record all of that in the register row and a parked draft in
+`docs/diagnostics/spec-kitty-drafts/` — then continue the mission**. (Updated 2026-12-31, #1285:
+the "tracking issue" of the 2026-08-24 text is now the register row plus the parked draft, because
+filing is single-track and there is no local tracking issue. The draft is posted upstream only after
+Kent reviews it.) After the mission, the accumulated drafts are prepared for dedupe and formatting
+as a **batch**.
 
 **Why it is better, and why the old stance existed.** "Stop on any fault" dates from a period with
 less experience and less procedure around capturing bugs; halting was simply the only tool reached
@@ -248,7 +258,7 @@ any doubt about "less blocking" meaning "less rigorous":
 
 - **Stopping requires no diagnosis.** Under stop-on-fault you may halt and hand over an
   uninvestigated symptom. The rule permits undiagnosed escalation.
-- **Continuing requires a diagnosis.** You cannot write the tracking issue without inspecting root
+- **Continuing requires a diagnosis.** You cannot write the parked draft without inspecting root
   cause, and you cannot continue at all without a workaround. Capture-and-continue *forces* both.
 - ⚑ **The workaround is self-proving.** A workaround proposed at a halt is never exercised. One
   that lets the mission continue has been **exercised by construction** — if it had not worked, the
@@ -260,7 +270,7 @@ any doubt about "less blocking" meaning "less rigorous":
 proves what happened — git state, worktree, event log, file contents, the exact failing output. Once
 the mission has moved on, that state is gone, and a diagnosis deferred to "later" may be a diagnosis
 of something that no longer exists. **Complete each diagnostic step and capture its evidence into
-the tracking issue as the need arises, before continuing.**
+the parked draft as the need arises, before continuing.**
 
 **On "time pressure" — there is none, and inventing one is the actual failure mode.** An earlier
 draft of this section blamed false root causes on mid-mission time pressure. That pressure does not
@@ -280,7 +290,7 @@ held the lock at all.
 
 | | When | Why |
 |---|---|---|
-| **Perishable — do it AT the fault** | Capture exact command, error, build SHA, and the surrounding state **before** applying the workaround. Drill to root cause. Prove the workaround. Write it into the tracking issue. | Continuing destroys the state that proves it. |
+| **Perishable — do it AT the fault** | Capture exact command, error, build SHA, and the surrounding state **before** applying the workaround. Drill to root cause. Prove the workaround. Write it into the register row and the parked draft. | Continuing destroys the state that proves it. |
 | **Non-perishable — batch it after** | Dedupe against the register and the upstream queue (open *and* closed); the intent check against the tooling's own test suite; formatting to the template. | Reads code and issues that are still there afterwards, and genuinely benefits from being done in one pass. |
 
 **Why completeness and accuracy are the point.** These reports are consumed upstream — sometimes by
@@ -300,14 +310,15 @@ session until the dedup and attribution steps had actually run.
 
 The same shape applies at mission terminus: gate `spec-kitty merge` (and/or mission-branch
 `gh pr create`) on the mission's fault ledger being **reconciled** — either an explicit *"no faults
-encountered"* assertion, or every recorded fault carrying a tracking issue.
+encountered"* assertion, or every recorded fault carrying a register row and a parked draft.
 
 > ⚠ **State the limit plainly, as that guard's own text does: a gate proves a step ran; it cannot
 > prove the judgment was sound.** It cannot know a fault occurred and went unrecorded. What it
 > guarantees is that the run had to *answer the question* before merging — the same guarantee level
 > already accepted for upstream filings, and far stronger than relying on recall.
 
-**Until that gate exists, `[STOP-B]` and §2's halt conditions stand as written.**
+**Until that gate exists, the fault ledger is reconciled by hand at terminus; `[STOP-B]` (material
+loss of work) and §2's halt conditions stand as written.**
 
 ## 4. Merge and gate discipline
 
