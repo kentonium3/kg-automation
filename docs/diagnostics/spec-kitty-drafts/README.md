@@ -27,6 +27,12 @@ recurrence comment on an open issue. Write it from the usual templates:
 workaround applied, and any hand-edit of workflow state with its before and after (fault protocol,
 step 3a).
 
+## Public copy
+
+**kg-automation is a public repository**, so a draft is visible as soon as it is committed, before
+Kent has reviewed it. Write every draft as public copy: no secrets, no private repository names,
+paths or content. Keep the raw evidence in the mission record and summarise it here.
+
 ## Naming
 
 `<YYYY-MM-DD>-<slug>.md` — the date the fault was captured and a short kebab-case slug for the
@@ -38,7 +44,13 @@ it is for (`owner/repo#number`) in its first line.
 Every draft has a row in [the register](../spec-kitty-issues.md). Its upstream column reads
 `Not filed (target <owner/repo>; draft parked for Kent's review)` with a link to the draft, or, for
 a recurrence comment, the existing `owner/repo#number` plus "comment draft parked for Kent's review".
-Register rows need no review: commit them with the draft.
+Register rows need no review.
+
+## Landing a draft
+
+From any repo, land the draft and its register row through a **separate kg-automation worktree and
+branch plus a PR**, never a push to `main`. The kg-automation lead merges it. Keep working on your
+own task meanwhile.
 
 ## After Kent approves
 

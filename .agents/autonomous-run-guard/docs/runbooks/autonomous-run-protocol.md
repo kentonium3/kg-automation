@@ -239,14 +239,14 @@ cause, find a workaround, and **record all of that in the register row and a par
 `docs/diagnostics/spec-kitty-drafts/` — then continue the mission**. (Updated 2026-12-31, #1285:
 the "tracking issue" of the 2026-08-24 text is now the register row plus the parked draft, because
 filing is single-track and there is no local tracking issue. The draft is posted upstream only after
-Kent reviews it.) After the mission, the accumulated drafts are prepared for dedupe and formatting
+Kent reviews it.) After the mission, the accumulated drafts get the intent check and formatting
 as a **batch**.
 
 **Why it is better, and why the old stance existed.** "Stop on any fault" dates from a period with
 less experience and less procedure around capturing bugs; halting was simply the only tool reached
 for to preserve evidence. It is no longer the best one:
 
-- It is **more efficient** — one batched dedupe/format pass instead of N interruptions.
+- It is **more efficient** — one batched intent-check/format pass instead of N interruptions (the backlog check itself runs at the fault, before the workaround).
 - It costs **no diagnostic information**, because the capture is what preserves evidence, not the
   halt.
 - ⚑ **And halting actually LOSES evidence.** A mission stopped at its first fault never reaches the
@@ -290,8 +290,8 @@ held the lock at all.
 
 | | When | Why |
 |---|---|---|
-| **Perishable — do it AT the fault** | Capture exact command, error, build SHA, and the surrounding state **before** applying the workaround. Drill to root cause. Prove the workaround. Write it into the register row and the parked draft. | Continuing destroys the state that proves it. |
-| **Non-perishable — batch it after** | Dedupe against the register and the upstream queue (open *and* closed); the intent check against the tooling's own test suite; formatting to the template. | Reads code and issues that are still there afterwards, and genuinely benefits from being done in one pass. |
+| **Do it AT the fault, in this order** | (1) Capture exact command, error, build SHA, and the surrounding state **before** applying any workaround. (2) Drill to root cause. (3) Check the backlog: the register, then the upstream queue (open *and* closed). (4) Apply a safe workaround and prove it. (5) Write it into the register row and the parked draft. | Continuing destroys the state that proves it, and the backlog check tells you which workaround to prefer. |
+| **Non-perishable — batch it after** | The intent check against the tooling's own test suite; formatting the parked draft to the template. | Reads code that is still there afterwards, and genuinely benefits from being done in one pass. |
 
 **Why completeness and accuracy are the point.** These reports are consumed upstream — sometimes by
 machine before a human reads them. **A complete, accurate report is what lets upstream resolve it
@@ -413,7 +413,7 @@ cannot compel it.
 |---|---|---|
 | **Before** — §0 sweep, §8 params | mission `create` / `specify` | `PreToolUse`: deny unless the sweep is marked |
 | **During** — only on a fault | a `spec-kitty` command exits non-zero | `PostToolUseFailure`: inject the §D-3 capture SOP while the evidence is still alive. **Not `PostToolUse`** — that event fires only after a tool *succeeds*, so a non-zero exit never reaches it and this checkpoint would never fire at all |
-| **After** — batch dedupe/format, register + memory updates | `spec-kitty merge` | **No hook. Not built.** The merge checkpoint was specified and then cut from the mission that built the other two, so nothing reads the fault ledger at merge time. The §D-3 obligation stands; the trigger for it does not exist yet |
+| **After** — batch intent-check/format, register + memory updates | `spec-kitty merge` | **No hook. Not built.** The merge checkpoint was specified and then cut from the mission that built the other two, so nothing reads the fault ledger at merge time. The §D-3 obligation stands; the trigger for it does not exist yet |
 
 ⚠ **The during-checkpoint is not a gate, and reading three rows as three gates would be
 wrong.** `PostToolUseFailure` fires *after* the tool has already run, so it has no power to

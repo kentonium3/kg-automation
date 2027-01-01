@@ -94,14 +94,14 @@ workaround outlives the fix, surviving until you run a release that consumes it.
 2. DEDUP        ── REQUIRED, AND BEFORE YOU DRAFT ANYTHING ──
                 a. Read docs/diagnostics/spec-kitty-issues.md. If the symptom
                    matches an Expected-symptoms row, you are done. If it matches
-                   a defect row that gives an actual workaround for your
-                   implementation, apply it and continue to 2b; a `None known`
-                   row or one for the other implementation is not enough by
-                   itself: check the cited upstream issue and memory for an
-                   applicable workaround; if none applies, work out a safe one
-                   and record it (fault protocol, step 3), and continue to 2b
-                   either way. If
-                   every issue that row cites is closed, re-measure on your
+                   a defect row, note the workaround it gives for your
+                   implementation; a `None known` row or one for the other
+                   implementation is not enough by itself, so also note the
+                   cited upstream issue and any memory note. Continue to 2b
+                   either way: the workaround is chosen and applied only after
+                   the backlog check (fault protocol, step 3; order: capture →
+                   diagnose → register → upstream → workaround → draft/park).
+                   If every issue that row cites is closed, re-measure on your
                    build before you trust the row (Retiring a row).
                 b. Search the upstream queue, open AND closed:
                      gh search issues --repo <implementation-owner/repo> \
@@ -178,12 +178,13 @@ workaround outlives the fix, surviving until you run a release that consumes it.
                 commitments on someone's behalf, policy statements, sensitive
                 disclosures, allegations.
 
-5. REGISTER     For every OPEN defect, add a one-line row to
+5. REGISTER     Do this when you park, not after filing. For every OPEN
+                defect, add a one-line row to
                 docs/diagnostics/spec-kitty-issues.md. Give the symptom
                 keywords, the reference as owner/repo#number (never a bare
                 number; while parked, the draft's path), a one-sentence
-                workaround and a retirement condition you can test. Evidence goes in the upstream issue, not in the
-                row. With no workaround, write `None known` and what is safe
+                workaround and a retirement condition you can test.
+                Evidence goes in the upstream issue, not in the row. With no workaround, write `None known` and what is safe
                 to do meanwhile: a found defect with no workaround is
                 information too.
 ```

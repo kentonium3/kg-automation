@@ -50,23 +50,26 @@ obvious next steps. Where you need a judgment call, see §5.
   |---|---|---|
   | `#NNNN` | … | … (or **none yet — work out a safe one and record it**; `[STOP-B]` only if every workaround would lose work) |
 
-- **Recently fixed upstream, so do NOT work around**: `<#refs>` — if you find yourself reaching for
-  a workaround listed here, stop: the workaround is stale and applying it can mask real behaviour.
+- **Recently fixed upstream, so the old workaround should not be needed**: `<#refs>` — if you find
+  yourself needing one of these workarounds again, the fix has regressed or is incomplete: diagnose
+  the recurrence, record it as a recurrence (register row plus a parked recurrence draft), and
+  continue with a safe workaround. This is not a stop.
 
 ## 3. On a workflow fault (runbook §D-3) — this is part of DONE, not a detour
 
 **Capture, then continue. Do not halt.** And do not treat this as a distraction from finishing:
 **robustly capturing a fault is part of completing the mission.**
 
-⚑ **The evidence is perishable — applying the workaround destroys it.** Before you work around
-anything, capture:
+⚑ **The evidence is perishable — applying the workaround destroys it.** In this order:
 
-1. Exact command + full error output.
-2. Build SHA, and the surrounding state (git/worktree/event-log/status as relevant).
-3. Root cause — **inspected, not guessed**.
-4. The workaround, applied and **observed to work**.
+1. **Capture**: exact command + full error output, build SHA, and the surrounding state
+   (git/worktree/event-log/status as relevant) — before any workaround.
+2. **Diagnose**: root cause — **inspected, not guessed**.
+3. **Check the backlog**: the register, then the upstream queue, open and closed.
+4. **Work around**: a safe workaround, applied and **observed to work**.
+5. **Draft and park**.
 
-Write all four into the register row and a parked draft in `docs/diagnostics/spec-kitty-drafts/`
+Write all of it into the register row and a parked draft in `docs/diagnostics/spec-kitty-drafts/`
 **as the need arises**, before continuing (single-track: no local tracking issue). The draft is posted
 upstream only after Kent reviews it (#1285).
 
@@ -77,9 +80,9 @@ upstream only after Kent reviews it (#1285).
   or the fault evidence) → `[STOP-B]`. What stays prohibited is a *silent* workaround: one applied
   before capture, or left unrecorded. Hand-editing `status.events.jsonl`/`status.json`/`lanes.json`
   is pre-approved only as the last recovery option, recorded before and after (fault protocol, step 3a).
-- **Mid-mission you may assert a hypothesis, not a root-cause claim.** Dedupe, the intent check
-  against the tooling's own tests, and formatting happen in the post-mission batch — those read
-  surfaces that still exist afterwards. *(Two issues were filed this way with root causes that
+- **Mid-mission you may assert a hypothesis, not a root-cause claim.** The intent check against
+  the tooling's own tests and formatting the parked draft happen in the post-mission batch — those
+  read surfaces that still exist afterwards. *(Two issues were filed this way with root causes that
   measurement later disproved.)*
 
 ## 4. Scope — and what is explicitly OUT
@@ -107,7 +110,7 @@ upstream only after Kent reviews it (#1285).
 - [ ] Acceptance criteria met and **measured**, not asserted.
 - [ ] Suite green at or above the floor (`<count> passed, <count> skipped`).
 - [ ] Both review point-cuts ran (post-plan, pre-merge), Opus fallback if Codex is exhausted.
-- [ ] **Every workflow fault captured** with all four items from §3, in a register row and a parked
+- [ ] **Every workflow fault captured** with all five steps from §3, in a register row and a parked
       draft in `docs/diagnostics/spec-kitty-drafts/`.
 - [ ] **Register updated** — new workarounds added with retirement conditions.
 - [ ] Clean tree. Scoped `git add`. Never merged red.

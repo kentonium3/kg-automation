@@ -571,8 +571,8 @@ no-op. Check with `readlink -f` rather than assuming.
 
 **Until upstream changes these, the rule is: when a generated surface tells you to establish the
 build from a version, ignore it and follow §1.** Worth an upstream issue; file it through
-[the bug-reporting runbook](spec-kitty-bug-reporting.md) (dedup, intent check, then publish under its
-scoped-autonomy rule).
+[the bug-reporting runbook](spec-kitty-bug-reporting.md) (dedup, intent check, then park the draft
+for Kent's review; #1285).
 
 #### Why the upgrade check is *correct for customers* and wrong for us — measured
 
@@ -1049,7 +1049,9 @@ actually applied. Two classes:
    repo had both.
 3. **Snapshot lanes per mission before, and diff after.** Read the reduced `status.json` per mission
    (`CLAUDE.md` workflow rule 7), never by tail-reading the event log. Expect event counts to grow and
-   lanes not to move. Any lane change is a stop.
+   lanes not to move. Any lane change is a stop: an unexpected lane change during an upgrade is a loss
+of mission state, which is the material-loss case of the fault rule (#1285), not a fault to work
+around.
 4. **Upgrade until a pass writes nothing.** It is not convergent in one pass. In `kg-automation`
    run 2 applied `unify_charter_activation_promote_answers`, which run 1 had called "not needed", and
    run 3 was the first true no-op (applied 23 → 1 → 0). Verify the no-op with
@@ -1118,8 +1120,10 @@ Therefore:
   `git checkout --force -- .kittify` — the auto-commit boundary is what makes that recoverable — confirm
   `schema_version` is present again, then decide whether to retry.
 - **Do not hand-repair while tired.** Last time that consumed a full session.
-- Any unexpected behaviour → the workflow-fault detour protocol: diagnose while fresh, check the local
-  and upstream trackers, apply only a **known** workaround. Improvising is the prohibited move.
+- Any other unexpected behaviour → [the workflow-fault protocol](spec-kitty-workflow-fault-protocol.md):
+  capture the evidence, diagnose while fresh, check the register and then upstream (open and
+  closed), apply a **safe** workaround (one you work out yourself counts), record it, and park the
+  upstream draft for Kent's review (#1285).
 
 ### ⛔ The `--yes` mission-state hazard is BACK — this section's old "FIXED" verdict is retired
 

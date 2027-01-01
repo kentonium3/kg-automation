@@ -16,11 +16,13 @@ publish evidence-backed technical communication within the authorized work.
   links, symptom-tracking parent issues, or investigated technical reports. This includes
   public output from authorized queue-maintenance automations in their enrolled repos.
   Authorization covers the relevant communication as well as the administrative action.
-- **Exception — spec-kitty and sibling-tooling upstream reports (Kent, 2026-12-31, #1285).**
-  New issues and recurrence comments for spec-kitty or sibling-tooling faults are **not**
+- **Exception — customer-use spec-kitty fault reports (Kent, 2026-12-31, #1285).**
+  New issues and recurrence comments for spec-kitty or sibling-tooling faults hit while *using*
+  spec-kitty as a customer are **not**
   published under this rule. They are parked in `kg-automation/docs/diagnostics/spec-kitty-drafts/`
   for Kent's review and posted only after he approves them (see § "Spec-kitty workflow faults"
-  below). Everything else in this section is unchanged.
+  below). Contribution work on spec-kitty's own source keeps its own carve-out and is not
+  affected. Everything else in this section is unchanged.
 - **Investigate before reporting a new defect.** Perform root-cause analysis, verify the
   finding against the relevant current source/build, and search open and closed issues
   before filing. State what was reproduced or otherwise verified, distinguish a
@@ -73,7 +75,7 @@ On ANY unexpected spec-kitty (or sibling-tooling) workflow behaviour, do these s
 4. **Choose a safe workaround and keep working.** Prefer, in order:
    - a register workaround;
    - one documented upstream;
-   - **a new one you work out yourself.** That is now allowed (Kent, 2026-12-31). A workaround is "safe" when it loses no work and leaves the mission recoverable.
+   - **a new one you work out yourself.** That is now allowed (Kent, 2026-12-31). A workaround is "safe" when it loses no work and leaves the mission recoverable. A safe workaround never bypasses a review, CI, acceptance or merge gate, never records a verdict that was not earned, and never circumvents a permission denial or guard.
 
    Record what you did in the mission record and in the register row. Working around a fault is expected. What stays prohibited is a *silent* workaround: one that skips steps 1–3 or 5, or goes unrecorded.
 5. **Draft the upstream report and park it for Kent's review.** Use the existing templates. Save it as `kg-automation/docs/diagnostics/spec-kitty-drafts/<YYYY-MM-DD>-<slug>.md`, and add or update the register row with status "draft parked for Kent's review". Do not post. Kent reviews the parked queue when he chooses. **For spec-kitty and sibling-tooling reports, this replaces the 2026-11-30 scoped-autonomy permission to publish without review.** That rule still covers all other trusted technical communication. Register rows themselves still need no review.
@@ -81,9 +83,10 @@ On ANY unexpected spec-kitty (or sibling-tooling) workflow behaviour, do these s
 **Stop for Kent only on material loss of work**: when every available workaround would lose committed or uncommitted work, rewrite pushed history, or destroy mission state or the fault evidence. Then present the options with the evidence. Auto-drive does not change this.
 
 **Hand-editing workflow state (ruling D2).** Hand-editing `status.events.jsonl`, `status.json` or `lanes.json` is pre-approved **only when it is the only recovery option**, the alternative being to stall the work. Prefer a supported command first (e.g. `move-task --force` with a reason). If you hand-edit:
-- append rather than rewrite;
-- keep the event log's reduction semantics (lamport clock, timestamp, event_id);
-- record the exact edit, before and after, in the fault record and the parked draft, so Kent sees it when he reviews.
+- `status.events.jsonl`: append a new event only, never edit or delete existing lines, and keep the event log's reduction semantics (lamport clock, timestamp, event_id);
+- `status.json` and `lanes.json` (snapshots): change only the fields that need it, and keep the result valid JSON;
+- preserve the actual pre-edit contents (a copy of the file or a patch), not only hashes; a commit reference counts only when that commit holds the exact pre-edit bytes;
+- record the diff in the fault record and the parked draft, so Kent sees it when he reviews.
 
 Everything kept for Kent elsewhere stays kept: Tier 0, credentials, force-push, pushes to `main`, and the delegated-authority list.
 
@@ -152,7 +155,13 @@ Kent hasn't seen.
   not be recalled.)
 - **Park the draft; do not post it.** Save it under `kg-automation/docs/diagnostics/spec-kitty-drafts/`
   and mark the register row "draft parked for Kent's review". It is filed only after Kent approves
-  it (#1285). Preserve the canonical runbook's deduplication, intent, evidence and attribution
+  it (#1285).
+  - **kg-automation is public**, so a committed draft is visible before Kent reviews it. Write it as
+    public copy: no secrets, no private repository names, paths or content. Keep the raw evidence in
+    the mission record.
+  - **Landing:** from any repo, land the draft and the register row through a separate
+    kg-automation worktree and branch plus a PR, never a push to `main`. The kg-automation lead
+    merges it; keep working on your own task meanwhile. Preserve the canonical runbook's deduplication, intent, evidence and attribution
   requirements. ⚠ **Canonical procedure lives in ONE place:**
   `kg-automation/docs/runbooks/spec-kitty-bug-reporting.md`. Follow it, not a local copy.
 - The only stop for Kent is **material loss of work** (above). Decisions outside the

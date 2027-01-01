@@ -94,15 +94,16 @@ longer exists. Capture-and-continue is the STRICTER stance, not the lazier one: 
 no diagnosis, while continuing needs both a root cause AND a working workaround — and the
 workaround proves itself, because one that let the mission continue has been exercised.
 
-DO NOW, at the fault (perishable):
-  1. the exact command, its exact error, the build SHA, and the surrounding state
-  2. the root cause — measured, not inferred. Filing fast is what produces false root causes:
-     #257 and #258 were both filed with root causes that later measurement disproved.
-  3. proof the workaround works
-  4. capture 1-3 in the register row and a parked draft (docs/diagnostics/spec-kitty-drafts/)
+DO NOW, at the fault, in this order:
+  1. capture: the exact command, its exact error, the build SHA, and the surrounding state
+  2. diagnose: the root cause — measured, not inferred. Filing fast is what produces false root
+     causes: #257 and #258 were both filed with root causes that later measurement disproved.
+  3. check the backlog: docs/diagnostics/spec-kitty-issues.md, then the upstream queue (open and closed)
+  4. apply a safe workaround and prove it works
+  5. record 1-4 in the register row and a parked draft (docs/diagnostics/spec-kitty-drafts/)
 
-DEFER (not perishable): dedupe against docs/spec-kitty-issues.md and the upstream queue, the
-intent check, and formatting to the template. Batch those afterwards.
+DEFER (not perishable): the intent check and formatting the draft to the template. Batch those
+afterwards.
 
 THEN TRACK IT. The fault is recorded in the fault ledger for this session.
 

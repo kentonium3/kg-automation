@@ -17,7 +17,9 @@ version: 4.0.0
 > reporting as an outside user of the open-source project (kentonium3/kg-automation#1216). The
 > spec-kitty-qa original is unchanged and is not maintained from here. **Link rewrites:**
 > `../spec-kitty-issues.md` → `../diagnostics/spec-kitty-issues.md`. The scope follows
-> `.agents/rules/cross-repo-standing-rules.md` and does not include `spec-kitty-qa`.
+> `.agents/rules/cross-repo-standing-rules.md`: every repo where spec-kitty is used as a customer
+> (ruling D1). Ruling D4 only leaves the spec-kitty-qa charter file unedited; it does not exempt
+> that repo from this protocol.
 >
 > **2026-12-12:** fixed the "pre-known" rule (step 2, step 4, STOP-B and the registry section). Superseded
 > on 2026-12-31: a workaround no longer has to be pre-known (see the changelog below).
@@ -149,7 +151,9 @@ Prefer, in order:
    memory note;
 3. **a new one you work out yourself.** That is allowed since 2026-12-31 (#1285).
 
-A workaround is **safe** when it loses no work and leaves the mission recoverable. If every
+A workaround is **safe** when it loses no work and leaves the mission recoverable. A safe
+workaround never bypasses a review, CI, acceptance or merge gate, never records a verdict that was
+not earned, and never circumvents a permission denial or guard. If every
 workaround you can find would lose work, rewrite pushed history, or destroy mission state or the
 fault evidence, that is **[STOP-B]** (below). Otherwise apply it and **continue the mission**.
 
@@ -165,15 +169,18 @@ the only recovery option**, the alternative being to stall the work.
 
 1. **Try a supported command first** — e.g. `spec-kitty agent tasks move-task <WP> --to <lane> --force
    --note "<reason>"` — and record why it could not recover the state.
-2. **Save the before state** (copy the files, or record `git rev-parse HEAD` plus the file hashes) in
-   the fault record, so the edit can be reversed and Kent can see it.
-3. **Append rather than rewrite.** Add a new event; do not edit or delete existing lines.
-4. **Keep the reduction semantics.** The log is reduced by sorting on `(lamport_clock, timestamp,
-   event_id)`, not by file order: give the new event a lamport clock above the current maximum for
-   that WP, a current timestamp and a fresh `event_id`, with an actor that names you. Then confirm
-   the reduced view (`status.json`, or `spec-kitty agent tasks status`) shows the intended lane.
-5. **Record the exact edit, before and after,** in the fault record and in the parked draft (step 5),
-   so Kent sees it when he reviews.
+2. **Preserve the actual pre-edit contents** in the fault record — a copy of each file or a patch
+   that restores it. Hashes alone are not enough. A commit reference counts only when that commit
+   holds the exact pre-edit bytes (the file is committed and unchanged since).
+3. **`status.events.jsonl` — append only.** Add a new event; never edit or delete existing lines.
+   Keep the reduction semantics: the log is reduced by sorting on `(lamport_clock, timestamp,
+   event_id)`, not by file order, so give the new event a lamport clock above the current maximum
+   for that WP, a current timestamp and a fresh `event_id`, with an actor that names you.
+4. **`status.json` and `lanes.json` — snapshots.** Change only the fields that need it, and keep the
+   result valid JSON (parse it after the edit).
+5. **Verify and record.** Confirm the reduced view (`status.json`, or `spec-kitty agent tasks
+   status`) shows the intended state, then record the diff in the fault record and in the parked
+   draft (step 5), so Kent sees it when he reviews.
 
 ### 4. Draft the report the dedup classified
 Per [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md).
@@ -199,13 +206,19 @@ scoped-autonomy permission to publish without review (#1285).
 1. Save the draft as `docs/diagnostics/spec-kitty-drafts/<YYYY-MM-DD>-<slug>.md` in kg-automation
    (see that directory's [README](../diagnostics/spec-kitty-drafts/README.md)). One file per report;
    a recurrence comment names the upstream issue it is for.
-2. Add or update the register row in [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md)
+2. **Write it as public copy.** kg-automation is public, so a committed draft is visible before
+   Kent reviews it: no secrets, no private repository names, paths or content. Keep the raw
+   evidence in the mission record and summarise it in the draft.
+3. Add or update the register row in [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md)
    with the status **"draft parked for Kent's review"** and a link to the draft. Register rows need
-   no review; commit them and the draft through the repo's normal flow.
-3. **Keep working.** Kent reviews the parked queue when he chooses.
-4. After Kent approves, file it per the reporting runbook (*Filing as a user*: set no type, labels,
-   priority, milestone or status), then update the row with the upstream `owner/repo#n` and remove
-   the parked status.
+   no review.
+4. **Land them through a PR.** From any repo, commit the draft and the row on a separate
+   kg-automation worktree and branch and open a PR; never push to `main`. The kg-automation lead
+   merges it.
+5. **Keep working** on your own task meanwhile. Kent reviews the parked queue when he chooses.
+6. After Kent approves, file it per the reporting runbook (*Filing as a user*: set no type, labels,
+   priority, milestone or status). In the same commit, update the row with the upstream
+   `owner/repo#n`, remove the parked status, and delete the draft file.
 
 **[STOP-A]** still applies to any decision beyond the scoped-autonomy rule or an independent team
 approval requirement.
