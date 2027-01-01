@@ -6,8 +6,8 @@ level: howto
 audience: agents_and_humans
 status: active
 owners: [kent]
-last_validated: 2026-12-11
-version: 3.0.0
+last_validated: 2026-12-31
+version: 4.0.0
 ---
 
 # Spec-Kitty Workflow-Fault Detour Protocol
@@ -16,49 +16,56 @@ version: 3.0.0
 > `docs/runbooks/spec-kitty-workflow-fault-protocol.md` at commit `0edd8a27` and rewritten for
 > reporting as an outside user of the open-source project (kentonium3/kg-automation#1216). The
 > spec-kitty-qa original is unchanged and is not maintained from here. **Link rewrites:**
-> `../spec-kitty-issues.md` → `../diagnostics/spec-kitty-issues.md`. The named repo set follows
-> `.agents/rules/cross-repo-standing-rules.md` and no longer includes `spec-kitty-qa`.
+> `../spec-kitty-issues.md` → `../diagnostics/spec-kitty-issues.md`. The scope follows
+> `.agents/rules/cross-repo-standing-rules.md`: every repo where spec-kitty is used as a customer
+> (ruling D1). Ruling D4 only leaves the spec-kitty-qa charter file unedited; it does not exempt
+> that repo from this protocol.
 >
-> **2026-12-12:** fixed the "pre-known" rule (step 2, step 4, STOP-B and the registry section): a row
-> counts only when some authorized source (row, upstream issue, memory) gives an actual workaround for
-> the implementation in use; STOP-B only when none does (post-merge review, two rounds). The source runbook carried this defect.
+> **2026-12-12:** fixed the "pre-known" rule (step 2, step 4, STOP-B and the registry section). Superseded
+> on 2026-12-31: a workaround no longer has to be pre-known (see the changelog below).
+>
+> ⚠ **What reverses (2026-12-31, #1285).** Before 2026-12-31 the rule was to stop on every fault, or,
+> in a named repo set, to halt at **[STOP-B]** when no workaround was pre-known; improvised workarounds
+> were banned; and investigated reports were posted upstream without Kent's review. A session holding
+> the old text will stall work and post reports Kent hasn't seen. Now: capture, diagnose, check the
+> backlog, work around safely (your own workaround counts), record it, and **park** the upstream draft
+> for Kent. **[STOP-B]** is now the material-loss stop.
 
 > **Scope:** spec-kitty and the repos that run missions with it. Third-party tooling is out of
 > scope here. Filing mechanics live in [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md).
 > There is no internal mirror issue and no staging tracker: step 2 is a dedup step.
 
 **What this is.** The canonical response to an unexpected spec-kitty **workflow fault** hit while
-running a mission, so the detour runs **autonomously** without re-instruction, stopping only where
-judgment beyond the authorized scope is genuinely required.
+running a mission, so the detour runs **autonomously** without re-instruction, and work continues.
+The rule it implements is § "Spec-kitty workflow faults" in `.agents/rules/cross-repo-standing-rules.md`
+(Kent, 2026-12-31, #1285); if the two ever disagree, the standing rule wins and this copy is corrected.
 
 **When it triggers.** ANY unexpected spec-kitty workflow condition during a
 mission: missing/inconsistent state; authority confusion (which checkout/branch/
 actor owns a step); source/location errors; ambiguous direction forcing retries;
 permissions issues; unexpected git conditions (branch/worktree/index/stale); a
 command that fails/blocks/produces unexpected output; a gate that won't pass.
-(Same trigger set as the "Stop-and-capture" standing rule — this protocol is
-*how* you respond to it in the named repo set.)
+(Same trigger set as the standing rule — this protocol is *how* you respond to it.)
 
-**Where it applies.** The named repo set, exactly as in `.agents/rules/cross-repo-standing-rules.md`:
-`kg-automation`, `open-kitty/spec-kitty`, `open-kitty/spec-kitty-analyzer` and `vikunja-harness`. Outside that set the general **stop-and-surface** rule applies — stop,
-capture, escalate. If the two lists ever disagree, the standing rule wins; correct this copy.
+**Where it applies.** Every repo where spec-kitty is used as a customer (ruling D1, 2026-12-31). The
+named repo set is retired. It does not cover contribution work on spec-kitty's own source, which has
+its own carve-out in `~/.claude/CLAUDE.md`.
 
 ## Autonomy contract
 
 Run the steps below **autonomously**. The evidence-preservation duty is
-**unchanged** — it is met by the diagnose+dedup steps (1–2), *not* by halting.
-The **only** stops are:
+**unchanged** — it is met by capture, diagnosis and the parked draft (steps 1, 2 and 5), *not* by
+halting. The **only** stops are:
 
 - **[STOP-A]** a decision outside the scoped-autonomy rule in the standing rules (a commitment on
   someone's behalf, a policy change, a sensitive disclosure, an allegation or contentious
-  statement), or an independent team approval requirement. Investigated technical reports and
-  recurrence comments do **not** need per-action copy approval.
-- **[STOP-B]** when there is **no pre-known workaround** — present continue-vs-abandon. A workaround
-  is *pre-known* only when a register row, an upstream issue or a memory note gives an **actual
-  workaround that applies to the implementation in use** (Python or Go). Check **all** of those
-  sources (the row, the issue it cites, memory) before concluding there is none. A `None known` row,
-  or one for the other implementation, is not a workaround by itself; **[STOP-B]** applies only when
-  no source gives one.
+  statement), or an independent team approval requirement. This stop is unchanged.
+- **[STOP-B] Material loss of work.** Stop for Kent only when **every** available workaround would
+  lose committed or uncommitted work, rewrite pushed history, or destroy mission state or the fault
+  evidence. Present the options with the evidence. Auto-drive does not change this.
+
+The lack of a pre-known workaround is **no longer** a stop: work one out (step 3). Posting upstream
+is not a stop either: the draft is parked and work continues (step 5).
 
 Everything else proceeds without asking "how should I proceed."
 
@@ -91,9 +98,9 @@ Both remain testable; do not apply a Python workaround to Go solely because the 
 
 ## The protocol
 
-### 1. Stop the failing action and fully diagnose the root cause
-While the evidence exists and context is fresh. Capture the exact command +
-error, the state (git/worktree/event-log/status), and read the tooling source if
+### 1. Pause the failing action, capture the evidence and diagnose the root cause
+Capture **before any workaround touches the state**, while the evidence exists and context is
+fresh. Capture the exact command + error, the state (git/worktree/event-log/status), and read the tooling source if
 needed. **No band-aid before the cause is understood.** Note the spec-kitty build
 as **line + SHA** — never a version string, which identifies neither the build nor
 the line. Resolve it per [`spec-kitty-upgrade.md`](spec-kitty-upgrade.md) §1a/§1b
@@ -106,12 +113,12 @@ For Go, use the Go build record rather than the Python installer receipt.
 **Before drafting anything.** Read [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md).
 
 - An *Expected symptoms* match ends the detour: no report and no workaround are due.
-- A defect-row match makes the workaround pre-known, so step 4 applies, **only if** the row gives an
-  actual workaround for the implementation in use. A `None known` row, or one for the other
+- A defect-row match gives you a workaround to prefer in step 3 **if** the row gives an actual
+  workaround for the implementation in use. A `None known` row, or one for the other
   implementation, does not end the search: read the upstream issue it cites and any memory note
-  too, and go to step 5 **[STOP-B]** only when none of the three gives an applicable workaround
-  (the row still tells you the defect is already tracked). If every issue the row cites is closed, re-measure on the installed
-  build before you rely on it.
+  too. If none of them gives an applicable workaround, you work one out in step 3 (the row still
+  tells you the defect is already tracked). If every issue the row cites is closed, re-measure on
+  the installed build before you rely on it.
 - In either case, still search the queue below. The register does not catch duplicates.
 
 The register is checked *first* because it is the only surface that says a symptom is **expected**
@@ -131,12 +138,51 @@ Run the reporting runbook's intent check (`rg` over the selected implementation'
 
 Classify: **none** → new report; **open match** → recurrence/persistence comment; **closed match** →
 new issue referencing the closed one; **closed and what you see is the fix** → not a bug, record it
-and stop. This follows reporting runbook v2.3 and supersedes any older closed-issue rule.
+and end the detour. This follows reporting runbook v2.3 and supersedes any older closed-issue rule.
 
 There is no staging tracker. If a finding needs investigation before it can be filed, keep the
 working notes in the mission or in a local diagnostics file, not in a private tracker.
 
-### 3. Draft the report the dedup classified
+### 3. Choose a safe workaround and keep working
+Prefer, in order:
+
+1. a **register** workaround (an actual workaround for the implementation in use);
+2. one **documented upstream** (the issue the row cites, or the issue you found in step 2), or in a
+   memory note;
+3. **a new one you work out yourself.** That is allowed since 2026-12-31 (#1285).
+
+A workaround is **safe** when it loses no work and leaves the mission recoverable. A safe
+workaround never bypasses a review, CI, acceptance or merge gate, never records a verdict that was
+not earned, and never circumvents a permission denial or guard. If every
+workaround you can find would lose work, rewrite pushed history, or destroy mission state or the
+fault evidence, that is **[STOP-B]** (below). Otherwise apply it and **continue the mission**.
+
+**Record what you did**, in the mission record (commit message or the mission's running report) and
+in the register row. If the defect has no row yet, add one: symptom keywords, `owner/repo#n` (or the
+parked draft's path until it is filed), a one-sentence workaround and a retirement condition you can
+test. Working around a fault is expected; what stays prohibited is a **silent** workaround, one that
+skips steps 1, 2 or 5, or goes unrecorded.
+
+#### 3a. Hand-editing workflow state (ruling D2, last resort)
+Hand-editing `status.events.jsonl`, `status.json` or `lanes.json` is **pre-approved only when it is
+the only recovery option**, the alternative being to stall the work.
+
+1. **Try a supported command first** — e.g. `spec-kitty agent tasks move-task <WP> --to <lane> --force
+   --note "<reason>"` — and record why it could not recover the state.
+2. **Preserve the actual pre-edit contents** in the fault record — a copy of each file or a patch
+   that restores it. Hashes alone are not enough. A commit reference counts only when that commit
+   holds the exact pre-edit bytes (the file is committed and unchanged since).
+3. **`status.events.jsonl` — append only.** Add a new event; never edit or delete existing lines.
+   Keep the reduction semantics: the log is reduced by sorting on `(lamport_clock, timestamp,
+   event_id)`, not by file order, so give the new event a lamport clock above the current maximum
+   for that WP, a current timestamp and a fresh `event_id`, with an actor that names you.
+4. **`status.json` and `lanes.json` — snapshots.** Change only the fields that need it, and keep the
+   result valid JSON (parse it after the edit).
+5. **Verify and record.** Confirm the reduced view (`status.json`, or `spec-kitty agent tasks
+   status`) shows the intended state, then record the diff in the fault record and in the parked
+   draft (step 5), so Kent sees it when he reviews.
+
+### 4. Draft the report the dedup classified
 Per [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md).
 
 - **New** → the [external report template](../diagnostics/spec-kitty-bug-report-external-template.md).
@@ -147,29 +193,41 @@ Per [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md).
   naming the acceptance that no longer holds. Do not post a persistence/reopen comment and never
   `@mention` a maintainer.
 
-Publish the investigated report or recurrence comment under the scoped-autonomy rule in
-`.agents/rules/cross-repo-standing-rules.md`: **per-action copy approval is not required** for
-trusted technical reports. **[STOP-A]** applies only to decisions beyond that scope or an
-independent team approval requirement. Set no type, labels, priority, milestone or status when
-filing (see the reporting runbook, *Filing as a user*).
+Include the workaround you applied in step 3, and any D2 hand-edit with its before and after.
 
 *(Etiquette is unchanged: a pristine, high-diligence reproduction before any claim; the AI
 attribution footer on every issue and comment, never claiming a human review that did not happen;
 never link a private repository upstream.)*
 
-### 4. Apply the known workaround
-If a workaround is **pre-known** (an actual workaround, found in the register row, the upstream issue
-it cites or a memory note, that applies to the implementation in use; `None known` does not count,
-but check all three sources first) → **apply it and
-continue the mission.**
-Record what was applied, in the commit or the mission's running report. If the defect is open and
-the workaround is not yet in the register, add a one-line row: symptom keywords, `owner/repo#n`, a
-one-sentence workaround and a retirement condition you can test. Evidence goes in the upstream
-issue.
+### 5. Park the draft for Kent's review
+**Do not post.** For spec-kitty and sibling-tooling reports, this replaces the 2026-11-30
+scoped-autonomy permission to publish without review (#1285).
 
-### 5. No known workaround
-**[STOP-B]** Present the options: **continue** the mission with a scoped manual step, or
-**abandon** it. Include the diagnosis and why no workaround is known. Do **not** improvise one.
+1. Save the draft as `docs/diagnostics/spec-kitty-drafts/<YYYY-MM-DD>-<slug>.md` in kg-automation
+   (see that directory's [README](../diagnostics/spec-kitty-drafts/README.md)). One file per report;
+   a recurrence comment names the upstream issue it is for.
+2. **Write it as public copy.** kg-automation is public, so a committed draft is visible before
+   Kent reviews it: no secrets, no private repository names, paths or content. Keep the raw
+   evidence in the mission record and summarise it in the draft.
+3. Add or update the register row in [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md)
+   with the status **"draft parked for Kent's review"** and a link to the draft. Register rows need
+   no review.
+4. **Land them through a PR.** From any repo, commit the draft and the row on a separate
+   kg-automation worktree and branch and open a PR; never push to `main`. The kg-automation lead
+   merges it.
+5. **Keep working** on your own task meanwhile. Kent reviews the parked queue when he chooses.
+6. After Kent approves, file it per the reporting runbook (*Filing as a user*: set no type, labels,
+   priority, milestone or status). In the same commit, update the row with the upstream
+   `owner/repo#n`, remove the parked status, and delete the draft file.
+
+**[STOP-A]** still applies to any decision beyond the scoped-autonomy rule or an independent team
+approval requirement.
+
+### [STOP-B] Material loss of work
+Only when every available workaround would lose committed or uncommitted work, rewrite pushed
+history, or destroy mission state or the fault evidence. Present the options (for example, a manual
+step that loses the named work, or pausing the mission) with the diagnosis and the evidence. Do
+not choose a lossy option yourself.
 
 ---
 
@@ -178,17 +236,27 @@ issue.
 The registry lives at [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md),
 so it can be read from any context and each row can carry a retirement condition.
 
-That file is what makes step 4 autonomous: if the symptom has a row that gives an actual workaround
-for the implementation in use, the workaround is pre-known and you apply it and continue. If the row
-says `None known`, applies to the other implementation, or there is no row, check the upstream issue
-and memory before deciding; if none of the sources gives an applicable workaround it is **[STOP-B]** — an improvised workaround is a
-silent workaround and is prohibited.
+Check it first (step 2) and prefer its workaround (step 3). If the row says `None known`, applies
+to the other implementation, or there is no row, check the upstream issue and memory; if none of
+them gives an applicable workaround, work one out yourself and record it in a row (step 3). Rows
+also carry the status "draft parked for Kent's review" while a report waits in
+`spec-kitty-drafts/` (step 5).
 
 ## Cross-references
 - Filing mechanics: [`spec-kitty-bug-reporting.md`](spec-kitty-bug-reporting.md).
 - Workaround register: [`../diagnostics/spec-kitty-issues.md`](../diagnostics/spec-kitty-issues.md).
-- The always-on directive that invokes this runbook: `.agents/rules/cross-repo-standing-rules.md` → "Spec-kitty workflow-fault detour protocol (named repo set)".
-- Reconciled with (narrows, for the named set): the "Stop-and-capture on unexpected spec-kitty behavior" standing rule.
+- The always-on rule this runbook implements: `.agents/rules/cross-repo-standing-rules.md` →
+  "Spec-kitty workflow faults: capture, work around, continue" (and "Spec-kitty upstream
+  dispositions and the fault runbook").
+- Parked drafts: [`../diagnostics/spec-kitty-drafts/`](../diagnostics/spec-kitty-drafts/README.md).
 - Build identification and comparison for recurrence notes: [`spec-kitty-upgrade.md`](spec-kitty-upgrade.md)
   §0 rules, §1a/§1b/§1c, §2a — **the canonical source.** (Personal-tree memory about spec-kitty
   versions is pipx- and Mac-shaped and goes stale silently; do not use it to identify a build.)
+
+## Changelog
+- **4.0.0 (2026-12-31, #1285, Kent):** continue with a safe workaround, including one the agent works
+  out itself, and record it; park upstream drafts in `docs/diagnostics/spec-kitty-drafts/` for Kent's
+  review instead of posting; **[STOP-B]** is now material loss of work only; D2 hand-edit procedure
+  added (step 3a); applies in every customer repo, named repo set retired. Steps reordered to
+  capture/diagnose → dedup → workaround → draft → park.
+- **3.0.0 (2026-12-11, #1216):** copied from spec-kitty-qa and rewritten for reporting as an outside user.

@@ -181,8 +181,8 @@ All three runbooks are also listed under *Agent-executable* below.
 
 ### Spec-Kitty procedures (canonical, user-voice)
 
-- [Spec-Kitty Bug Reporting](<./runbooks/spec-kitty-bug-reporting.md>) — **canonical** user-voice procedure for filing spec-kitty defects upstream as an outside user (single-track: no kg-automation tracking issue); dedup → intent check → evidence-backed draft → filing → register (#1216)
-- [Spec-Kitty Workflow-Fault Protocol](<./runbooks/spec-kitty-workflow-fault-protocol.md>) — **canonical** detour protocol for unexpected spec-kitty workflow faults (registry check, upstream dispositions, known workaround or stop)
+- [Spec-Kitty Bug Reporting](<./runbooks/spec-kitty-bug-reporting.md>) — **canonical** user-voice procedure for filing spec-kitty defects upstream as an outside user (single-track: no kg-automation tracking issue); dedup → intent check → evidence-backed draft → park for Kent's review → filing → register (#1216, #1285)
+- [Spec-Kitty Workflow-Fault Protocol](<./runbooks/spec-kitty-workflow-fault-protocol.md>) — **canonical** detour protocol for unexpected spec-kitty workflow faults (capture, registry check, upstream dispositions, safe workaround and continue, park the draft; stop only on material loss of work)
 - [Spec-Kitty Upgrade](<./runbooks/spec-kitty-upgrade.md>) — **canonical** standing upgrade procedure and build-identification rules (never trust a version string)
 - [Spec-Kitty Implementations](<./runbooks/spec-kitty-implementations.md>) — **canonical** companion to the upgrade runbook: the spec-kitty lines/implementations and how to tell them apart
 - Spec-Kitty install / init / upgrade — **retired 2026-09-02.** Canonical procedure is now
@@ -270,6 +270,7 @@ Active troubleshooting and upstream bug reporting.
 - [Spec-Kitty Bug Registry](<./diagnostics/spec-kitty-issues.md>) — **canonical** registry of open upstream issues and their workarounds (row per issue; user-voice)
 - [Spec-Kitty External Bug Report Template](<./diagnostics/spec-kitty-bug-report-external-template.md>) — **canonical** user-voice template for a new upstream bug report
 - [Spec-Kitty Upstream Issue Comment Template](<./diagnostics/spec-kitty-upstream-comment-template.md>) — **canonical** user-voice template for a recurrence or reference comment on an upstream issue
+- [Spec-Kitty Parked Upstream Drafts](<./diagnostics/spec-kitty-drafts/README.md>) — upstream spec-kitty reports parked for Kent's review before posting (#1285): naming, register row status, filing after approval
 
 ---
 

@@ -153,11 +153,15 @@ contain mission specifications, work packages, status event logs, and workflow
 configuration. Reading them is always fine. **Writes the spec-kitty workflow
 instructs are the normal mission path** — authoring spec/plan/tasks/WP artifacts,
 filling the matrices, adding the `meta.json` fields a runbook names, committing
-generated status files. What is prohibited is the **ad hoc workaround**: writing
-here without Kent's permission to get past a workflow fault, to hand-finish a
-command that failed, or to edit lane/review state (`status.events.jsonl`,
-`status.json`, `lanes.json`) instead of moving it through the commands. The
-canonical statement is rule 6 of "Workflow System Rules" in `~/.claude/CLAUDE.md`.
+generated status files. What is prohibited is the **silent or unrecorded
+workaround**: getting past a workflow fault without running the fault procedure
+(capture, diagnose, backlog check, record, park the upstream draft). Working
+around a fault through that procedure is expected (#1285, 2026-12-31).
+Hand-editing lane/review state (`status.events.jsonl`, `status.json`,
+`lanes.json`) is pre-approved only as the last recovery option, and the edit is
+recorded. The rule is § "Spec-kitty workflow faults" in
+`.agents/rules/cross-repo-standing-rules.md`; the write-test is rule 6 of
+"Workflow System Rules" in `~/.claude/CLAUDE.md`.
 
 ## Feature Development Workflow
 
@@ -236,25 +240,19 @@ Sanity check after spec-kitty upgrades: `wc -l ~/.claude/commands/spec-kitty.<st
 **Only stop for:**
 1. Mandatory stops marked in the command file (e.g., "MANDATORY STOP POINT")
 2. Required input from Kent (discovery questions, scope decisions, approvals)
-3. **ANY unexpected spec-kitty (or sibling-tooling) behavior — whether or not
-   you could work around it.** Non-exhaustive triggers: missing or inconsistent
-   state/status; **authority confusion** (which checkout/branch/actor owns a
-   step — the coordination split-authority class); **source or location errors**
-   (wrong path/file/checkout); **ambiguous direction that forces retries or
-   redos** to get it right; **permissions issues**; **unexpected git conditions**
-   (branch, worktree, index, stale state — e.g. a merge that lands but leaves the
-   checkout needing manual git surgery); a command that fails/blocks/produces
-   unexpected output; a gate that won't pass. STOP, capture the exact error +
-   command sequence, and surface it. **Silently working around a resolvable
-   anomaly is prohibited** — it destroys the evidence that is the only way
-   spec-kitty gets better. Happy-path decisions *within* the prescribed path are
-   fine (authoring spec/plan/tasks/matrix artifacts, committing workflow-generated
-   status files) — those are NOT "unexpected."
+3. **Material loss of work**: a fault for which every workaround would lose work
+   (see the fault procedure). Every other unexpected spec-kitty behaviour is
+   captured, diagnosed, worked around, recorded and drafted for Kent's review,
+   and work continues. Rule and procedure: § "Spec-kitty workflow faults" in
+   `.agents/rules/cross-repo-standing-rules.md` (#1285, 2026-12-31). Happy-path
+   decisions *within* the prescribed path are fine (authoring
+   spec/plan/tasks/matrix artifacts, committing workflow-generated status files)
+   — those are NOT "unexpected."
 
 Do not stop to ask "should I proceed to the next step?" — the instruction to
 drive the workflow IS the approval for all subsequent steps until a genuine
-stop condition is hit. This does NOT narrow rule 3: auto-drive removes per-step
-approval, never the duty to stop and surface any unexpected workflow behavior.
+stop condition is hit. Auto-drive removes per-step approval, never the duty to
+capture and report any unexpected workflow behavior.
 
 **Codex review checkpoints (mandatory):** the arc includes two independent Codex
 review-and-fix passes — a **post-plan** review (after `/spec-kitty.plan`, before

@@ -33,8 +33,14 @@ deployment, or Spec Kitty work.
   runbooks and may change between sessions.
 - When available and appropriate, prefer the optional implement-review command
   path that combines implementation and review orchestration.
-- Do not manually edit `kitty-specs/` or `.kittify/`; those paths are owned by
-  Spec Kitty. Reading them for context is allowed.
+- `kitty-specs/` and `.kittify/` are owned by Spec Kitty. Reading them is
+  always fine, and writes the workflow instructs (spec, plan, tasks, WP files,
+  matrices, generated status files) are the normal mission path. What is
+  prohibited is a silent or unrecorded workaround to a workflow fault.
+  Hand-editing lane or review state (`status.events.jsonl`, `status.json`,
+  `lanes.json`) is allowed only as the recorded last resort under ruling D2.
+  Rule: `.agents/rules/cross-repo-standing-rules.md` § "Spec-kitty workflow
+  faults" (#1285).
 - After merge, close the GitHub issue and comment with the merge commit hash
   and relevant notes.
 
