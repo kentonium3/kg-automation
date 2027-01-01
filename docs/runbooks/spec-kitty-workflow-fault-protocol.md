@@ -163,8 +163,8 @@ skips steps 1, 2 or 5, or goes unrecorded.
 Hand-editing `status.events.jsonl`, `status.json` or `lanes.json` is **pre-approved only when it is
 the only recovery option**, the alternative being to stall the work.
 
-1. **Try a supported command first** — e.g. `spec-kitty agent tasks move-task … --force` with a
-   reason — and record why it could not recover the state.
+1. **Try a supported command first** — e.g. `spec-kitty agent tasks move-task <WP> --to <lane> --force
+   --note "<reason>"` — and record why it could not recover the state.
 2. **Save the before state** (copy the files, or record `git rev-parse HEAD` plus the file hashes) in
    the fault record, so the edit can be reversed and Kent can see it.
 3. **Append rather than rewrite.** Add a new event; do not edit or delete existing lines.

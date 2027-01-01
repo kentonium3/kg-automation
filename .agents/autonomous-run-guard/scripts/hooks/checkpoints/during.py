@@ -99,7 +99,7 @@ DO NOW, at the fault (perishable):
   2. the root cause — measured, not inferred. Filing fast is what produces false root causes:
      #257 and #258 were both filed with root causes that later measurement disproved.
   3. proof the workaround works
-  4. capture 1-3 into a tracking issue
+  4. capture 1-3 in the register row and a parked draft (docs/diagnostics/spec-kitty-drafts/)
 
 DEFER (not perishable): dedupe against docs/spec-kitty-issues.md and the upstream queue, the
 intent check, and formatting to the template. Batch those afterwards.
